@@ -82,6 +82,7 @@ class NativeWarpChainTest {
         )
         for(link in links) for(mode in listOf("wireguard","masque")) {
             val profile=ProfileImport.parse(link).outbounds.single()
+            if (profile is app.rawline.mobile.outbound.types.Qwdtt) profile.turnAccount = app.rawline.mobile.outbound.json.jsonObjectOf("provider" to "vk", "token" to "fixture", "device_id" to "fixture-device")
             checkBridge(profile,settings.copy(warpMode=mode,warpMasqueHttpMode=2))
         }
     }

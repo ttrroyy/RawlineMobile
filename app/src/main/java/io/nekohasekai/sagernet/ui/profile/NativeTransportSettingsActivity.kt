@@ -312,7 +312,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         // The account is the launch's: the check stands in for it.
         if(candidate is app.rawline.mobile.outbound.types.Mrtt) candidate.turnAccount=jsonObjectOf("provider" to candidate.provider,"token" to "validation")
         if(candidate is app.rawline.mobile.outbound.types.Freeturn) candidate.vkToken="validation"
-        if (candidate is NativeCarrier) candidate.privateConfig(1080,1081,CarrierBridgeCredentials("validation","validation"))
+        if (candidate is NativeCarrier) app.rawline.mobile.bg.carrier.CarrierPlan.forValidation(candidate).privateConfig(1080,1081,CarrierBridgeCredentials("validation","validation"))
         require(parseFromJson(result))
         if(accountChoice!=null && result.string("provider")!="teams") app.rawline.mobile.bg.carrier.AccountLab.setProfileAccount(type,result.string("server").trim(),
             if(result.contains("server_port")) result.int("server_port") else 0,accountChoice!!)

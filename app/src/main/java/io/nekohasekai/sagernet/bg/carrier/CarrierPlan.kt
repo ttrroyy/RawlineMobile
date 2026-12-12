@@ -66,7 +66,7 @@ class CarrierPlan private constructor(
             profile is Qwdtt && profile.type in listOf("qwdtt","wdttplus") && AccountLab.profileAccount(profile.type,profile.server,profile.serverPort)=="teams" ->
                 copyOf(profile).also { it.teams=true }
             profile is Qwdtt -> {
-                val account = AccountLab.turnAccount(profile.type, profile.server, profile.serverPort, "vk", interactive)
+                val account = profile.turnAccount ?: AccountLab.turnAccount(profile.type, profile.server, profile.serverPort, "vk", interactive)
                 when {
                     account == null -> error("Привяжите аккаунт VK в лаборатории аккаунтов")
                     // CSQTT joins with an account through its own Auto JS: the account's token.
@@ -81,7 +81,8 @@ class CarrierPlan private constructor(
         internal fun forValidation(profile: NativeCarrier): NativeCarrier = when {
             profile is Mrtt -> (copyOf(profile) as Mrtt).also { it.turnAccount = jsonObjectOf("provider" to profile.provider, "token" to "validation") }
             profile is Freeturn -> copyOf(profile).also { it.vkToken = "validation" }
-            profile is Qwdtt && profile.hashSource == "manual" && profile.hashes.isEmpty() && profile !is Csqtt ->
+            profile is Csqtt -> (copyOf(profile) as Csqtt).also { it.hashSource="auto_js"; it.vkAnonPath="auto_js"; it.vkAccessToken="validation" }
+            profile is Qwdtt ->
                 copyOf(profile).also { it.turnAccount = jsonObjectOf("provider" to "vk", "token" to "validation") }
             else -> profile
         }
