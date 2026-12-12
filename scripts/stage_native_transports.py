@@ -149,7 +149,7 @@ for item in sstp['archives']:
 
 assert 'mrtt' in lock, 'Build and pin MRTT before packaging this version'
 mrtt = lock['mrtt']
-# MRTT 2.3: its own go_client and MDTT client, prepared by Rawline's script/prepare_mrtt.py at the pin in the script.
+# MRTT 2.4: its own go_client and MDTT client, prepared by Rawline's script/prepare_mrtt.py at the pin in the script.
 assert {'scripts/build_mrtt.sh'} == set(mrtt['inputs']), 'Rebuild MRTT after adding or removing source files'
 for name, expected in mrtt['inputs'].items():
     assert hashlib.sha256((root / name).read_bytes()).hexdigest() == expected, 'Rebuild MRTT after changing ' + name

@@ -21,9 +21,9 @@ import java.util.zip.GZIPInputStream
 
 /** MRTT's own server release: deploy.sh, the server and MDTT for each architecture. */
 object MrttBundle {
-    const val URL = "https://github.com/ttrroyy/MRTT/releases/download/v2.3/mrtt_server-v2.3.tar.gz"
-    const val SHA256 = "3d18edab75e3197d3a05e23861f233fb6c46eee99b90bbdd12dac67638465e1f"
-    private const val DIR = "mrtt-server-v2.3/"
+    const val URL = "https://github.com/ttrroyy/MRTT/releases/download/v2.4/mrtt_server-v2.4.tar.gz"
+    const val SHA256 = "50c056222ef39b9b319d6df9593814b278f6d047b5fca60da32d622e686604bf"
+    private const val DIR = "mrtt-server-v2.4/"
     fun load(): Map<String,ByteArray> {
         val cached = File(app.cacheDir,"mrtt-server-$SHA256.tar.gz")
         fun digest(file: File): String {
@@ -75,7 +75,7 @@ object MrttBundle {
 class MrttApiException(message: String): IOException(message)
 
 /**
- * An MRTT 2.3 server: its configs go through the qWDTT admin API (QwdttAdmin, tunnelled over SSH), its own VK and MAX
+ * An MRTT 2.4 server: its configs go through the qWDTT admin API (QwdttAdmin, tunnelled over SSH), its own VK and MAX
  * accounts and their bindings to configs over SSH, as ProviderSharing.kt of the app and the desktop's mrttAdmin keep them.
  */
 class MrttAdmin(private val server: DeployServer) {
@@ -97,7 +97,32 @@ class MrttAdmin(private val server: DeployServer) {
     }
     private fun run(script: String,payload: String = "") = SshSessions.use(server) { root(it,script,payload) }
 
-    /** The server's accounts: id → provider. */
+    fun pingExit(id: String, url: String): Long {
+        val target = java.net.URI(url)
+        require(id.matches(Regex("[a-f0-9]{8}")) && url.length <= 2048 &&
+            target.scheme in setOf("https", "http") && target.host != null && target.rawUserInfo == null &&
+            target.rawFragment == null) { "Проверьте адрес проверки и идентификатор выхода" }
+        val script = MrttBundle.load().getValue("cascade-exit.sh").toString(Charsets.UTF_8)
+        val output = run("bash -s -- ping $id " + DeployProtocol.quote(target.toASCIIString()), script)
+        val seconds = output.trim().toDouble()
+        check(seconds in 0.0..120.0) { "Выход не ответил" }
+        return Math.round(seconds * 1000)
+    }
+
+    fun routeOptions(password: String): JSONObject {
+        val query = JSONObject().put("op", "get").put("passwords", JSONArray().put(password))
+        val response = JSONObject(run("/usr/local/bin/mrtt-server --exits", query.toString()))
+        check(response.optInt("outbound_version") >= 1) { "Обновите сервер MRTT до версии 2.4" }
+        return response
+    }
+
+    fun setRoute(password: String, routing: Boolean, id: String) {
+        val query = JSONObject().put("op", if (routing) "routing-config" else "config")
+            .put("password", password).put(if (routing) "routing_id" else "exit", id)
+        val response = JSONObject(run("/usr/local/bin/mrtt-server --exits", query.toString()))
+        check(response.optString("status") == "ok") { "Сервер не сохранил маршрут" }
+    }
+
     fun accounts(): Map<String,String> {
         val output = run("test -d /etc/mrtt/max-accounts && test -s /etc/mrtt/max.key || { echo '{}'; exit 0; }\n$ACCOUNTS --provider-list")
         val json = runCatching { JSONObject(output.trim()) }.getOrElse { throw MrttApiException("Сервер не вернул список аккаунтов. Обновите MRTT на VPS.") }

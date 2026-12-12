@@ -88,6 +88,23 @@ class QwdttAdmin(private val server: DeployServer) {
         diagKey = o.optString("diag_key"), rawPort = o.optInt("raw_port"), directPort = o.optInt("direct_port"),
     )
 
+    data class Subscription(val name: String, val enabled: Boolean, val nodes: List<String>,
+        val devices: Int, val limit: Int, val expires: Long, val members: List<Access>)
+
+    fun mrttSubscriptions(): List<Subscription> {
+        require(server.kind == "mrtt")
+        val rows = call("/admin/subscriptions", null).getJSONArray("subscriptions")
+        return List(rows.length()) { i ->
+            val sub = rows.getJSONObject(i)
+            val nodes = sub.optJSONArray("nodes")
+            val members = sub.getJSONArray("members")
+            Subscription(sub.optString("name").ifBlank { sub.optString("id") }, sub.optBoolean("enabled"),
+                List(nodes?.length() ?: 0) { nodes!!.getString(it) }, sub.optJSONArray("devices")?.length() ?: 0,
+                sub.optInt("max_devices"), sub.optLong("expires_at"),
+                List(members.length()) { parse(members.getJSONObject(it)) }.filter { it.password.isNotEmpty() })
+        }
+    }
+
     fun list(): List<Access> = subscriptions(call("/admin/passwords", null).optJSONArray("passwords")
         ?.let { a -> (0 until a.length()).map { parse(a.getJSONObject(it)) } }.orEmpty())
 

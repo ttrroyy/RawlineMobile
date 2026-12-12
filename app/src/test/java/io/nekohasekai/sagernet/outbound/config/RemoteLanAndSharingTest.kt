@@ -112,6 +112,26 @@ class RemoteLanAndSharingTest {
                 assertFalse(rules.any { it.bool("ip_is_private") && it.string("outbound")=="proxy" && it.array("preferred_by").isEmpty() })
             }
     }
+    @Test fun connectedLanPrecedesBroadVpnIncludesOnlyWhenBypassIsOn() {
+        for (profile in listOf(OpenConnect().apply { server="vpn.example.org" },
+            app.rawline.mobile.outbound.types.OpenVpn().apply { server="vpn.example.org" })) {
+            for (bypass in listOf(true, false)) {
+                val settings = GeneratorSettings(vpnMode=true, bypassLan=bypass,
+                    localLanCidrs=listOf("192.168.31.0/24", "203.0.113.0/24", "0.0.0.0/0"))
+                val result = ConfigGenerator(ProfileProvider { profile }, settings).build(1)
+                assertNull(result.error)
+                val rules = JsonInput.parseObject(result.coreConfig).obj("route").array("rules").filterIsInstance<JsonObject>()
+                val local = rules.indexOfFirst { it.string("outbound") == "direct" && it.array("ip_cidr").contains("192.168.31.0/24") }
+                val vpn = rules.indexOfFirst { it.array("preferred_by").contains("proxy") }
+                assertTrue(vpn >= 0)
+                if (bypass) {
+                    assertTrue(local in 0 until vpn)
+                    assertEquals(1, rules[local].array("ip_cidr").size)
+                } else assertEquals(-1, local)
+            }
+        }
+    }
+
     @Test fun remoteLanUsesAdvertisedRoutesForOpenConnectAndOpenVpn() {
         for(profile in listOf(OpenConnect().apply { server="vpn.example.org" },
             app.rawline.mobile.outbound.types.OpenVpn().apply { server="vpn.example.org" })) {

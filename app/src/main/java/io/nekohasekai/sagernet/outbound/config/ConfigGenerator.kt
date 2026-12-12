@@ -1587,6 +1587,17 @@ class ConfigGenerator @JvmOverloads constructor(
             val primaryVpn = state.endpoints.filterIsInstance<JsonObject>().firstOrNull {
                 it.string("tag") == Tags.PROXY && it.string("type") in listOf("openconnect", "openvpn-client")
             }
+            if (primaryVpn != null && settings.bypassLan) {
+                // A server can include a range covering the local router. Keep explicit
+                // user rules first, then only the connected private subnet, then VPN routes.
+                val privateRanges = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16").mapNotNull { Cidrs.parse(it) }
+                val local = settings.localLanCidrs.filter { cidr ->
+                    val prefix = Cidrs.parse(cidr) ?: return@filter false
+                    privateRanges.any { Cidrs.contains(it, prefix) } && !Cidrs.overlap(cidr, settings.tunIPv4Cidr)
+                }
+                if (local.isNotEmpty()) append(jsonObjectOf("ip_cidr" to JsonArray.of(*local.toTypedArray()),
+                    "action" to "route", "outbound" to Tags.DIRECT), RouteRuleOriginKind.REMOTE_NETWORK)
+            }
             if (primaryVpn != null) append(jsonObjectOf(
                 "ip_is_private" to true, "preferred_by" to JsonArray.of(Tags.PROXY),
                 "action" to "route", "outbound" to Tags.PROXY), RouteRuleOriginKind.REMOTE_NETWORK)

@@ -16,8 +16,14 @@ def has_vpn_network(state):
     # Android 10 includes the underlying link (WIFI|VPN), newer dumps may say only VPN.
     return bool(re.search(r'\bTRANSPORT_VPN\b|\bTransports:\s*(?:[A-Z0-9_]+[| ]+)*VPN\b', state))
 
+def active_tunnels(state):
+    # Only current links count. Event histories can retain deleted tun devices.
+    current = state.partition("Current Networks:")[2] or state
+    current = re.split(r"(?im)^\s*(?:Network Requests|NetworkRequestInfo Logs|NetReassignments|Network Logs):", current, maxsplit=1)[0]
+    return set(re.findall(r"\bInterfaceName:\s*(tun\d+)\b", current))
+
 def tun_interfaces():
-    return set(re.findall(r"^\d+: (tun\d+)(?:@[^:]+)?:", shell("ip", "link", "show"), re.M))
+    return active_tunnels(shell("dumpsys", "connectivity"))
 
 def check_tun_released(active):
     for _ in range(20):
