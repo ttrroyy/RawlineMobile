@@ -260,8 +260,8 @@ object DeployEngine {
             else { update(5,"Создаю постоянную копию перед деплоем...");createPersistentSafetyBackup(server) }
         }
         update(6,"Загрузка официального установщика")
-        val apk = artifact("https://github.com/Ivan4537/WDTT-Plus/releases/download/v20/WDTT-Plus-v20-arm64-v8a-release.apk",
-            "918cc7ab477247ebdaca030c13c0d689ca1a9f59152217f8edf0484a943da0e3")
+        val apk = artifact("https://github.com/Ivan4537/WDTT-Plus/releases/download/v22/TARVIS-v22-arm64-v8a-release.apk",
+            "fdfbb40dbe697895e24ef226f3267ccd3b5a1bf4b63bc03709ce46b235a3cd36")
         val (script,binary) = ZipFile(apk).use { zip ->
             fun entry(name: String): ByteArray {
                 val item = zip.getEntry(name) ?: error("Нет файла установщика $name")
@@ -350,7 +350,7 @@ object DeployEngine {
             }
             val link = WdttPlus().apply {
                 this.server = server["host"]; serverPort = server.port("peerPort"); wgPort = server.port("wgPort"); localPort = server.port("localPort")
-                password = server["password"]; name = server["name"].ifBlank { "WDTT Plus" }
+                password = server["password"]; name = server["name"].ifBlank { "TARVIS (WDTT Plus)" }
             }.exportToLink()
             server.recordInstallation(link);DeployStore.save(server)
             state.update { it.copy(config=link) }

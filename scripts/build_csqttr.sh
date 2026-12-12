@@ -28,6 +28,11 @@ esac
 export GOOS=android CGO_ENABLED=1
 export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}24-clang"
 test -x "$CC"
+if [[ "$ABI" == armeabi-v7a ]]; then
+  builtins=$("$CC" --print-libgcc-file-name)
+  test -f "$builtins"
+  export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="-C link-arg=$builtins"
+fi
 rustup target add --toolchain 1.97.1 "$RUST"
 cargo +1.97.1 install cargo-ndk --version 4.1.2 --locked --root "$RUNNER_TEMP/rawline-cargo-tools"
 export PATH="$RUNNER_TEMP/rawline-cargo-tools/bin:$PATH"

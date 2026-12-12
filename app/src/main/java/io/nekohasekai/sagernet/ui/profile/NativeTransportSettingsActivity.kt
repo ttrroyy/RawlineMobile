@@ -378,7 +378,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "congestion_control" to listOf("bbr","dcubic"), "encryption" to listOf("0","1","2","3","4","5"),
             "configPreset" to app.rawline.mobile.outbound.types.DnsTunnel.COTTEN_PRESETS,
             "method" to listOf("chacha20-ietf-poly1305","aes-256-gcm","aes-128-gcm"),
-            "engine" to listOf("wdttplus","qwdtt"), "csqtt_version" to listOf("2.5.0","2.1.9"),
+            "engine" to listOf("wdttplus","qwdtt"), "csqtt_version" to listOf("2.5.0","2.5.3","2.1.9"),
             "tunnel_mode" to listOf("udp","tcp"), "relay_transport" to listOf("tcp","udp"),
             "obf_profile" to app.rawline.mobile.outbound.types.Freeturn.OBF_PROFILES, "dns_mode" to listOf("auto","plain","doh"))
         if(editingOutbound.type=="freeturn") choices["provider"]=listOf("vk","direct")
@@ -386,7 +386,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "congestion_control" to listOf("BBR","DCUBIC"),"encryption" to listOf("Нет","XOR","ChaCha20","AES-128-GCM","AES-192-GCM","AES-256-GCM"),"configPreset" to listOf("Default","Speed","Survival","TCP Survival","Master/Storm"),"hash_source" to listOf("Вручную","Созданные в клиенте"),"mode" to listOf("RAW","WG"),"turn_tcp" to listOf("UDP","TCP"),
             "vk_anon_path" to listOf("Звонок VK","Капча"),"captcha_mode" to listOf("Автоматически, с переходом в браузер","Окно браузера","Автоматически"),
             "provider" to listOf("Jitsi","Телемост","WBStream","VK Calls","MTS Link","DION","SaluteJazz","MAX","Kontur Talk"),"obfs" to listOf("Аудио","Видео"),
-            "engine" to listOf("WDTT Plus","qWDTT"),"csqtt_version" to listOf("2.5.0 и новее","2.1.9"),
+            "engine" to listOf("TARVIS (WDTT Plus)","qWDTT"),"csqtt_version" to listOf("CSQTT 2.5.0","CSQTTR 2.5.3","CSQTT 2.1.9"),
             "tunnel_mode" to listOf("UDP: встроенный WireGuard","TCP: первое звено цепочки"),"relay_transport" to listOf("TCP/TLS","UDP"),
             "dns_mode" to listOf("Автоматически","UDP/53","DNS-over-HTTPS"))
         if(editingOutbound.type=="freeturn") captions["provider"]=listOf("Через TURN звонка VK","Напрямую к серверу")
@@ -486,7 +486,8 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             editors["raw_port"]?.isEnabled=DataStore.profileCacheStore.getString(cache("mode"))!="wg"
             // A plain WDTT link: qWDTT's mode and RAW port matter only on the qWDTT engine.
             if(editingOutbound.type=="wdttplus") {
-                val qwdttEngine=DataStore.profileCacheStore.getString(cache("engine"))=="qwdtt"
+                editors["engine"]?.isVisible=document.bool("legacy")
+                val qwdttEngine=document.bool("legacy") && DataStore.profileCacheStore.getString(cache("engine"))=="qwdtt"
                 editors["mode"]?.isVisible=qwdttEngine;editors["raw_port"]?.isVisible=qwdttEngine
                 val legacy = (editingOutbound as app.rawline.mobile.outbound.types.WdttPlus).legacy
                 for (i in 5..6) editors["hash_$i"]?.isVisible = !automatic && legacy && qwdttEngine

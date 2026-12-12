@@ -31,9 +31,9 @@ class WdttPlus : Qwdtt() {
     init { type = "wdttplus"; serverPort = 56000; workers = 18; mode = "wg" }
 
     override fun displayType() = when {
-        !legacy -> "WDTT Plus"
+        !legacy -> "TARVIS (WDTT Plus)"
         engine == "qwdtt" -> "WDTT · qWDTT (" + (if (mode == "raw") "RAW" else "WG") + ")"
-        else -> "WDTT Plus"
+        else -> "TARVIS (WDTT Plus)"
     }
 
     override fun parseFromJson(obj: JsonObject): Boolean {
