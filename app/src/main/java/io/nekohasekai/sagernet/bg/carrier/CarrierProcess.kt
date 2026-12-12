@@ -57,7 +57,7 @@ class CarrierProcess private constructor(private val process: Process, private v
     private val startupFailure = java.util.concurrent.atomic.AtomicReference<String?>(null)
     private val unavailableCall = AtomicBoolean(false)
     private class UnavailableCall:IllegalStateException("VK: выбранный хеш недоступен; звонок не найден")
-    private class TransientStartup:IllegalStateException("Временная ошибка авторизации VK; повторите подключение")
+    private class TransientStartup(message: String = "Временная ошибка авторизации VK; повторите подключение"):IllegalStateException(message)
     private val captcha=CarrierCaptchaBridge(process,allowUi=allowInteractions,client=when(kind) { CarrierKind.CSQTT,CarrierKind.MRTT -> "csqtt"; CarrierKind.WDTTPLUS -> "wdttplus"; CarrierKind.OPENFLUX -> "openflux"; CarrierKind.OPENFLUXKEY -> "openfluxkey"; CarrierKind.FREETURN,CarrierKind.FREETURN_TCP -> "freeturn"; else -> "qwdtt" })
     private val health=NativeTransportHealth(
         minimumRecoveryPeak=if(kind==CarrierKind.CSQTT) 10 else if(kind==CarrierKind.MRTT) 1 else 9,
@@ -347,7 +347,11 @@ class CarrierProcess private constructor(private val process: Process, private v
                                 running.startupFailure.get()?.let { throw IllegalStateException(it) }
                                 if(kind==CarrierKind.QWDTT && running.unavailableCall.get()) throw UnavailableCall()
                                 if(kind in listOf(CarrierKind.QWDTT,CarrierKind.CSQTT,CarrierKind.MRTT) && running.health.transientFailure) throw TransientStartup()
-                                error(running.startupFailure.get() ?: "${kind.name} stopped before becoming ready (exit code $exitCode)")
+                                val reason = "${kind.name} stopped before becoming ready (exit code $exitCode)"
+                                // An interface change can terminate the child before it reports its health.
+                                // Explicit configuration/credential failures were handled above.
+                                if (kind == CarrierKind.CSQTT && exitCode == 1) throw TransientStartup(reason)
+                                error(reason)
                             }
                             if (socksReady(socksPort, bridgeCredentials)) {
                                 moe.matsuri.nb4a.utils.CoreLog.write("[Info] [${kind.name}] Native transport ready")

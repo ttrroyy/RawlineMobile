@@ -89,7 +89,10 @@ object ProviderGeoAssets {
                     }
                 }
             } catch (error: Exception) {
-                if (!forTest) throw error
+                if (!forTest) {
+                    status(0, Status(error = error.readableMessage))
+                    throw error
+                }
                 Logs.w("Provider $kind.dat is not available, the test goes without its rules: ${error.readableMessage}")
                 result = withoutGeoRules(result, kind)
                 continue
@@ -138,7 +141,8 @@ object ProviderGeoAssets {
     private fun download(gid: Long, document: JsonObject, kind: String, force: Boolean): File {
         val source = file(document,kind)
         val cachedValid = source.isFile && source.length() in 1..MAX_GEO_BYTES && runCatching { Mobile.validateGeoFile(source.absolutePath) }.isSuccess
-        if (!force && cachedValid && System.currentTimeMillis() - source.lastModified() < 7 * 86400000L) return source
+        // Refresh stale databases during subscription updates. A connection can use a validated local copy immediately.
+        if (!force && cachedValid && (gid == 0L || System.currentTimeMillis() - source.lastModified() < 7 * 86400000L)) return source
         val address = url(document,kind)
         require(address.startsWith("https://") || address.startsWith("http://")) { "Invalid geo file URL" }
         source.parentFile!!.mkdirs()
@@ -177,6 +181,16 @@ object ProviderGeoAssets {
     }
     @Synchronized
     fun resolve(profile: RouteProfile, document: JsonObject, catalog: RuleSetCatalog, localOnly: Boolean = false): RuleSetCatalog {
+        return try {
+            resolveRules(profile, document, catalog, localOnly)
+        } catch (error: Exception) {
+            if (!localOnly) status(0, Status(error = error.readableMessage))
+            throw error
+        }
+    }
+
+    private fun resolveRules(profile: RouteProfile, document: JsonObject, catalog: RuleSetCatalog, localOnly: Boolean): RuleSetCatalog {
+        val sources = mutableMapOf<String, File>()
         val entries = catalog.names().map { it to catalog.urlOf(it)!! }.toMutableList()
         val dir = File(app.filesDir, "provider-geodata")
         if (!localOnly) dir.mkdirs()
@@ -189,7 +203,9 @@ object ProviderGeoAssets {
                     "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/$kind.dat"
                 }
                 require(url.startsWith("https://") || url.startsWith("http://")) { "Invalid geo file URL" }
-                val source = if (localOnly) file(document, kind) else download(0,document,kind,false)
+                val source = sources.getOrPut(kind) {
+                    if (localOnly) file(document, kind) else download(0, document, kind, false)
+                }
                 val key = digest("$url/$selector/${source.lastModified()}")
                 val converted = File(dir, "$key.srs")
                 val tag = "provider-$key"
