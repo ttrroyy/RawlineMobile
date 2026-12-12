@@ -321,19 +321,20 @@ for index,(name,link,slots) in enumerate(native_links):
     edit_profile(name);time.sleep(2)
     assert 'NativeTransportSettingsActivity' in shell('dumpsys','activity','activities')
     capture('33-native-editor-'+str(slots))
-    for slot in range(1,slots+1):
-        tap_text('Хэш VK '+str(slot))
-        dialog=screen_xml()
-        assert 'test_hash_123456789_'+str(slot) in dialog
-        assert 'OK' in dialog and 'Cancel' in dialog
-        if slot==1: capture('34-hash-dialog-'+str(slots))
-        tap_text('Cancel')
+    if slots:
+        value = screen_xml()
+        assert 'Аккаунт VK' in value and 'Хэш VK' not in value and 'test_hash_' not in value
+        tap_text('Аккаунт VK')
+        dialog = screen_xml()
+        assert ('VK Teams' in dialog) == (name == 'qwdtt-editor')
+        capture('34-account-dialog-'+str(slots))
+        shell('input','keyevent','4');time.sleep(1)
     if slots==0:
         value=screen_xml()
         assert 'Use VPN server DNS' in value and any(n.get('checked')=='true' for n in ET.fromstring(value).iter('node')), 'Imported SSTP server DNS checkbox is missing or unchecked'
         tap_text('Use VPN server DNS')
     else:
-        tap_text('Хэш VK 1')
+        tap_text('Название')
         node=next(n for n in ET.fromstring(screen_xml()).iter('node') if n.get('class')=='android.widget.EditText')
         a,b,c,d=map(int,re.findall(r'\d+',node.attrib['bounds']))
         shell('input','tap',str((a+c)//2),str((b+d)//2));shell('input','keyevent','123');shell('input','text','x');tap_text('OK')
@@ -346,9 +347,9 @@ for index,(name,link,slots) in enumerate(native_links):
         shell('input','keyevent','4');time.sleep(1)
     edit_profile(name)
     if slots:
-        tap_text('Хэш VK 1')
+        tap_text('Название')
         saved = next(n.get('text') for n in ET.fromstring(screen_xml()).iter('node') if n.get('class')=='android.widget.EditText')
-        assert saved == 'test_hash_123456789_1', 'Back saved a draft without Apply'
+        assert saved == name, 'Back saved a draft without Apply'
         tap_text('Cancel')
     else:
         value = screen_xml()
