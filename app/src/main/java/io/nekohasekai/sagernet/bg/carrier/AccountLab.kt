@@ -29,6 +29,13 @@ object AccountLab {
 
     class Entry(val id: String, val provider: String, val name: String)
 
+    internal fun checkVkIdentity(slot: String, id: String, linked: Map<String,String>): String? {
+        val current = linked[slot].orEmpty()
+        if (current.isNotBlank() && current != id) return "Войдите в прежний аккаунт VK ID $current"
+        if (current != id && id in linked.values) return "VK ID $id уже добавлен. Выберите его для повторного входа."
+        return null
+    }
+
     fun linkedVk() = vkSlots().filter { vk(it).linked() }
     fun linkedMax() = maxSlots().filter { MaxAccount.current(it) != null }
 

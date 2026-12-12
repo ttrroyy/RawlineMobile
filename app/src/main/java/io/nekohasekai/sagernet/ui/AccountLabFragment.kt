@@ -51,11 +51,13 @@ class AccountLabFragment : PreferenceFragmentCompat() {
 
     private fun reload() = lifecycleScope.launch {
         val (vk, max) = withContext(Dispatchers.IO) {
-            AccountLab.linkedVk().map { slot ->
+            val ids = AccountLab.linkedVk().associateWith { AccountLab.vk(it).uiInfo().displayName }
+            ids.map { (slot, id) ->
                 val store = AccountLab.vk(slot)
-                val id = store.uiInfo().displayName
-                Row(slot, if (store.needsRelink()) "Подтвердить привязку VK" else store.displayName().takeIf { it != "VK ID: " } ?: "VK ID: $id",
-                    if (id.isNotBlank()) "ID: $id" else "")
+                val duplicate = id.isNotBlank() && ids.values.count { it == id } > 1
+                val number = AccountLab.vkSlots().indexOf(slot) + 1
+                val label = if (id.isBlank()) "VK · №$number" else "VK ID: $id" + if (duplicate) " · №$number" else ""
+                Row(slot,label,store.loginStatus() + if (duplicate) " · Дубликат" else "")
             } to AccountLab.linkedMax().map { Row(it, "Аккаунт MAX", "Группа: " + MaxAccount.current(it)?.group.orEmpty()) }
         }
         if (isAdded) build(vk, max)
@@ -87,9 +89,11 @@ class AccountLabFragment : PreferenceFragmentCompat() {
             setOnPreferenceClickListener { click(); true }
         })
 
-        val vkGroup = category("Аккаунты VK", "Профили qWDTT, WDTT, WDTT Plus, CSQTT, FreeTurn и MRTT берут TURN у первого аккаунта, если в профиле не выбран другой")
-        vk.forEach { row -> account(vkGroup, row, R.drawable.ic_mobile_vk, { vkLogin(row.slot, false) }) { unlinkVk(row.slot) } }
-        AccountLab.freeSlot("vk")?.let { slot -> add(vkGroup, if (vk.isEmpty()) "Привязать аккаунт VK" else "Добавить аккаунт VK", R.drawable.ic_mobile_vk) { vkLogin(slot, vk.isNotEmpty()) } }
+        val vkGroup = category("Аккаунты VK", "Профили qWDTT, WDTT, TARVIS (WDTT Plus), CSQTT, FreeTurn и MRTT берут TURN у первого аккаунта, если в профиле не выбран другой")
+        vk.forEach { row -> account(vkGroup, row, R.drawable.ic_mobile_vk, { MobileAlertDialogBuilder(context).setTitle(row.title)
+            .setMessage(row.summary).setPositiveButton("Войти заново") { _, _ -> vkLogin(row.slot, true) }
+            .setNegativeButton(android.R.string.cancel, null).show() }) { unlinkVk(row.slot) } }
+        AccountLab.freeSlot("vk")?.let { slot -> add(vkGroup, if (vk.isEmpty()) "Привязать аккаунт VK" else "Добавить аккаунт VK", R.drawable.ic_mobile_vk) { vkLogin(slot, true) } }
 
         val maxGroup = category("Аккаунты MAX")
         max.forEach { row -> account(maxGroup, row, R.drawable.ic_mobile_max, { maxLogin(row.slot, false) }) { unlinkMax(row.slot) } }

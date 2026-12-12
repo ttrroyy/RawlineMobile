@@ -79,4 +79,11 @@ class AccountLabTest {
         assertNull(TurnAccountHelper.parse("TURN_ACCOUNT|http://127.0.0.1:40123/turn|short"))
         assertNull(TurnAccountHelper.parse("[qwdtt] TURN_ACCOUNT|http://127.0.0.1:1/turn|$key"))
     }
+    @org.junit.Test fun verifiedVkAccountIdentity() {
+        val linked = mapOf("account" to "42")
+        org.junit.Assert.assertNotNull(AccountLab.checkVkIdentity("account-2","42",linked))
+        org.junit.Assert.assertNotNull(AccountLab.checkVkIdentity("account","37",linked))
+        org.junit.Assert.assertNull(AccountLab.checkVkIdentity("account","42",linked))
+        org.junit.Assert.assertNull(AccountLab.checkVkIdentity("account-2","37",linked))
+    }
 }
