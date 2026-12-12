@@ -275,11 +275,27 @@ for cycle in range(2):
         assert profile_latency()==saved_ping, 'Current connection test overwrote profile latency'
         assert int(reading.group(1)) >= 250, 'Current probe did not measure the controlled delay'
         response_delay=0.0
-        # 1500 is selected by default; changing it without applying exercises the reload prompt.
+        # 1500 is selected by default; apply a new MTU while the VPN is running.
         tap('Settings');tap('TUN and proxy settings');tap('MTU');tap('9000')
         (out/'36-themed-reload-panel.png').write_bytes(subprocess.check_output([adb,'exec-out','screencap','-p']))
-        assert 'Apply' in xml(),'Reload action disappeared'
+        tap('Apply', settle=0)
+        for _ in range(40):
+            current = tun_interfaces()
+            assert current, 'Lost VPN during settings reload'
+            if current.isdisjoint(active_tuns):
+                active_tuns = current
+                break
+            time.sleep(.25)
+        else:
+            raise AssertionError('No replacement TUN after settings reload')
         shell('input','keyevent','4');time.sleep(.3);shell('input','keyevent','4');time.sleep(1)
+        wait_for('Connect or disconnect VPN, Connected')
+        previous = len(hits)
+        tap('Check current connection')
+        for _ in range(30):
+            if len(hits) > previous: break
+            time.sleep(.5)
+        assert len(hits) > previous, 'No HTTP through replacement VPN'
     tap('Connect or disconnect VPN, Connected')
     wait_for('Connect or disconnect VPN, Not connected')
     check_tun_released(active_tuns)
