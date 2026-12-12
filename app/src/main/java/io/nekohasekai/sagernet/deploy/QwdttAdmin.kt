@@ -132,6 +132,11 @@ class QwdttAdmin(private val server: DeployServer) {
         }
     }
 
+    fun localProxy(action: String, data: JSONObject?): JSONObject {
+        require(server.kind == "mrtt" && action in listOf("", "/activate", "/delete"))
+        return call("/admin/local-proxy" + action, null, data)
+    }
+
     fun mrttSubscriptions(): List<Subscription> {
         require(server.kind == "mrtt")
         val rows = call("/admin/subscriptions", null).getJSONArray("subscriptions")

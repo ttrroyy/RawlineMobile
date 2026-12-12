@@ -195,7 +195,14 @@ class MrttAdmin(private val server: DeployServer) {
             .put("peer",Hosts.displayAddress(server["host"],server.port("peerPort"))).put("days",days.coerceIn(1,365)).put("password",password).toString())
     }
     /** A config's link, made as the deploy makes the owner's. */
-    fun link(password: String,name: String,diagKey: String = "") = link(server,password,name,server["adminPin"],server["mdttKey"],diagKey)
+    fun link(password: String,name: String,diagKey: String = ""): String {
+        val accounts = binding(password)
+        val provider = listOf("vk", "max").firstOrNull { !accounts[it].isNullOrBlank() }.orEmpty()
+        if (provider.isNotEmpty()) check(server["adminPin"].isNotBlank() && server["mdttKey"].isNotBlank() && server["mdttDomain"].isNotBlank()) {
+            "Для привязки аккаунта сервера нужны домен и ключ MDTT. Проверьте настройки сервера."
+        }
+        return link(server,password,name,server["adminPin"],server["mdttKey"],diagKey,provider)
+    }
 
     companion object {
         private const val ACCOUNTS = "/usr/local/bin/mrtt-server --provider-accounts-dir /etc/mrtt/max-accounts --provider-key-file /etc/mrtt/max.key"
@@ -240,7 +247,7 @@ systemctl is-active --quiet mrtt"""
          * LegacyMrttLink.shareProfile of the app for a config of this server, with serverAccessJson: the API pin, its
          * port when not the default, and MDTT when it is set up.
          */
-        fun link(server: DeployServer,password: String,name: String,pin: String,dnsKey: String,diagKey: String): String {
+        fun link(server: DeployServer,password: String,name: String,pin: String,dnsKey: String,diagKey: String,provider: String = ""): String {
             fun encode(value: String) = URLEncoder.encode(value,"UTF-8")
             val title = name.ifEmpty { "MRTT "+server["host"] }.take(100)
             val fields = mutableListOf("v=2","name="+encode(title),"host="+encode(server["host"].trim()),"peer="+server.port("peerPort"),
@@ -248,6 +255,7 @@ systemctl is-active --quiet mrtt"""
             if(diagKey.isNotEmpty()) fields += "dk="+encode(diagKey)
             if(pin.isNotEmpty()) {
                 val access = jsonObjectOf("pin" to pin)
+                if (provider in listOf("vk", "max")) access["prov"] = provider
                 val apiPort = server["adminPort"].toIntOrNull() ?: Mrtt.BINDING_PORT
                 if(apiPort!=Mrtt.BINDING_PORT && apiPort>0) access["bp"] = apiPort
                 if(server["mdttDomain"].isNotEmpty() && dnsKey.isNotEmpty()) { access["dns"] = server["mdttDomain"]; access["dk"] = dnsKey }

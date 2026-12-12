@@ -160,11 +160,30 @@ class MrttLinkTest {
         assertEquals("xyz", chosen.getValue("second.sh").toString(Charsets.UTF_8))
         assertThrows(java.io.EOFException::class.java) { MrttBundle.untar(header) }
     }
+    @Test fun maxBindingFromDeploymentSurvivesSubscriptionImport() {
+        val server = DeployServer(org.json.JSONObject().put("kind","mrtt").put("host","vpn.example.org")
+            .put("peerPort","46000").put("adminPort","46002").put("mdttDomain","m.example.org"))
+        val link = MrttAdmin.link(server,"secret","test",pin,key,"","max")
+        val sub = Mrtt.encodeSubscription("test",listOf("test" to link))
+        val profile = Mrtt().apply { assertTrue(parseFromLink(Mrtt.decodeSubscription(sub)!!.single().second)) }
+        val old = Mrtt().apply { name="test";provider="vk";useServer=false }
+        NativeHashPolicy.preserve(profile,listOf(old))
+        assertEquals("max",profile.provider)
+        assertTrue(profile.useServer)
+        assertSame(profile, CarrierPlan.withLabAccount(profile,false))
+        assertEquals("https://vpn.example.org:46002/api/turn-binding",profile.serverBinding("max").string("url"))
+    }
+
     @Test fun deployLeavesTheRawPortOff() {
         // MRTT 1.5's -listen-raw (56003) is often the panel's WDTT port: like the PC, the deploy does not enable it.
         val server = DeployServer(org.json.JSONObject().put("kind", "mrtt").put("host", "vpn.example.com").put("peerPort", "46000").put("adminPort", "56002").put("sshPort", "22"))
         val env = app.rawline.mobile.deploy.MrttDeploy.environment(server, "/root/mrtt")
         assertTrue(env.contains("MRTT_DTLS_PORT=46000"))
         assertFalse(env.contains("MRTT_RAW_PORT"))
+        server["manualPorts"]="true"
+        server["mrttRawPort"]="46003"
+        assertTrue(app.rawline.mobile.deploy.MrttDeploy.environment(server,"/tmp").contains(" MRTT_RAW_PORT=46003 "))
+        server["mrttRawPort"]=""
+        assertFalse(app.rawline.mobile.deploy.MrttDeploy.environment(server,"/tmp").contains("MRTT_RAW_PORT"))
     }
 }

@@ -83,6 +83,7 @@ class QwdttAccessActivity : ServerScreenActivity() {
             if (mrtt) {
                 toolbar.title = "Конфиги MRTT"
                 accountsItem.isVisible = true
+                content.addView(ui.button("Управление трафиком · SOCKS5") { localProxy() }, 0)
                 content.addView(ui.button("Подписки MRTT") { subscriptions() }, 0)
             }
             refresh()
@@ -299,10 +300,74 @@ class QwdttAccessActivity : ServerScreenActivity() {
                     val title = member.label.ifBlank { server["host"] }
                     body.addView(ui.button("Добавить в профили · $title") {
                         sheet.dismiss()
-                        addToProfiles(mrttAdmin.link(member.password, title, member.diagKey), title)
+                        request(member.password, { mrttAdmin.link(member.password, title, member.diagKey) }) { addToProfiles(it, title) }
                     })
                 }
             }
+            sheet.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(body) })
+            sheet.show()
+        }
+    }
+
+    private fun localProxy(action: String = "", data: org.json.JSONObject? = null) {
+        request(null, { admin.localProxy(action, data) }) { state ->
+            val sheet = MobileSheetDialog(this)
+            val body = ui.column(20)
+            val active = state.optString("active_profile_id")
+            body.addView(ui.text("Направить в прокси", 20f, bold = true))
+            body.addView(ui.text("SOCKS5 на 127.0.0.1 сервера для всех клиентов MRTT. Частные адреса идут напрямую."))
+            fun submit(path: String, value: org.json.JSONObject) {
+                sheet.dismiss()
+                localProxy(path, value)
+            }
+            fun editProxy(profile: org.json.JSONObject) {
+                sheet.dismiss()
+                val editor = MobileSheetDialog(this)
+                val form = ui.column(20)
+                form.addView(ui.text("Локальный SOCKS5", 20f, bold = true))
+                val name = ui.field(form, "Название", profile.optString("name"))
+                val port = ui.field(form, "Порт", profile.optInt("port", 1080).toString(), number = true)
+                val user = ui.field(form, "Логин", profile.optString("username"))
+                val pass = ui.field(form, "Пароль", profile.optString("password"), secret = true)
+                form.addView(ui.button("Сохранить", primary = true) {
+                    val number = port.text.toString().toIntOrNull() ?: 0
+                    when {
+                        name.text.isBlank() -> name.error = "Укажите название"
+                        number !in 1..65535 -> port.error = "Допустимы порты 1–65535"
+                        user.text.isEmpty() != pass.text.isEmpty() -> pass.error = "Логин и пароль задаются вместе"
+                        else -> {
+                            editor.dismiss()
+                            localProxy("", org.json.JSONObject().put("id", profile.optString("id"))
+                                .put("name", name.text.toString().trim()).put("port", number)
+                                .put("username", user.text.toString()).put("password", pass.text.toString()))
+                        }
+                    }
+                })
+                editor.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(form) })
+                editor.show()
+            }
+            if (active.isEmpty()) body.addView(ui.text("Прокси выключен"))
+            else {
+                if (!state.optBoolean("port_listening", true)) body.addView(ui.text("Порт прокси недоступен. Проверьте SOCKS5 на сервере."))
+                body.addView(ui.textButton("Выключить прокси") { submit("/activate", org.json.JSONObject().put("id", "")) })
+            }
+            val profiles = state.optJSONArray("profiles")
+            for (i in 0 until (profiles?.length() ?: 0)) {
+                val item = profiles?.optJSONObject(i) ?: continue
+                val id = item.optString("id")
+                val label = item.optString("name") + " · 127.0.0.1:" + item.optInt("port")
+                body.addView(ui.text(if (id == active) "✓ $label" else label, 16f, bold = true))
+                body.addView(ui.textButton("Изменить") { editProxy(item) })
+                val ref = org.json.JSONObject().put("id", id)
+                if (id != active) {
+                    body.addView(ui.textButton("Направить в прокси") { submit("/activate", ref) })
+                    body.addView(ui.textButton("Удалить") {
+                        android.app.AlertDialog.Builder(this).setMessage("Удалить $label?")
+                            .setNegativeButton("Отмена", null).setPositiveButton("Удалить") { _, _ -> submit("/delete", ref) }.show()
+                    })
+                }
+            }
+            body.addView(ui.button("Добавить прокси") { editProxy(org.json.JSONObject()) })
             sheet.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(body) })
             sheet.show()
         }
@@ -469,7 +534,11 @@ class QwdttAccessActivity : ServerScreenActivity() {
         }
     }
 
-    private fun details(access: QwdttAdmin.Access) {
+    private fun details(access: QwdttAdmin.Access, resolvedLink: String? = null) {
+        if (mrtt && resolvedLink == null) {
+            request(access.password, { mrttAdmin.link(access.password, access.title, access.diagKey) }) { details(access, it) }
+            return
+        }
         val sheet = MobileSheetDialog(this)
         val body = ui.column(20).apply { setBackgroundColor(MobilePalette.surface) }
         body.addView(LinearLayout(this).apply {
@@ -478,7 +547,7 @@ class QwdttAccessActivity : ServerScreenActivity() {
             addView(ui.iconButton(R.drawable.ic_mobile_edit, "Изменить") { sheet.dismiss(); form(access) }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
         })
         if (mrtt) {
-            val link = mrttAdmin.link(access.password, access.title, access.diagKey)
+            val link = requireNotNull(resolvedLink)
             body.addView(ui.button("Серверная маршрутизация и исходящие") { sheet.dismiss(); routes(access) })
             body.addView(ui.linkRow("Ссылка MRTT", link))
             body.addView(ui.qrRow(link))
