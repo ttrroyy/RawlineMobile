@@ -3,6 +3,8 @@ package app.rawline.mobile.deploy
 import android.util.Base64
 import app.rawline.mobile.outbound.link.LinkCodec
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -57,17 +59,18 @@ class QwdttAdmin(private val server: DeployServer) {
     }
 
     /** MRTT's API port is often filtered on the way to the VPS: the call goes through SSH to its loopback, still pinned. */
-    private fun call(path: String, form: Map<String, String>?): JSONObject {
-        if (server.kind != "mrtt") return call(path, form, 0)
+    private fun call(path: String, form: Map<String, String>?, json: JSONObject? = null): JSONObject {
+        if (server.kind != "mrtt") return call(path, form, 0, json)
         return SshSessions.use(server) { ssh ->
             val local = ssh.setPortForwardingL("127.0.0.1", 0, "127.0.0.1", server.port("adminPort"))
-            try { call(path, form, local) } finally { runCatching { ssh.delPortForwardingL("127.0.0.1", local) } }
+            try { call(path, form, local, json) } finally { runCatching { ssh.delPortForwardingL("127.0.0.1", local) } }
         }
     }
 
-    private fun call(path: String, form: Map<String, String>?, local: Int): JSONObject {
+    private fun call(path: String, form: Map<String, String>?, local: Int, json: JSONObject?): JSONObject {
         val request = Request.Builder().url(url(path, local)).header("Authorization", "Bearer " + server["adminToken"]).apply {
-            if (form == null) get() else post(FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build())
+            if (json != null) post(json.toString().toRequestBody("application/json".toMediaType()))
+            else if (form == null) get() else post(FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build())
         }.build()
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
@@ -90,6 +93,43 @@ class QwdttAdmin(private val server: DeployServer) {
 
     data class Subscription(val name: String, val enabled: Boolean, val nodes: List<String>,
         val devices: Int, val limit: Int, val expires: Long, val members: List<Access>)
+
+    fun nodeAddress() = url("").removePrefix("https://")
+
+    fun createSubscription(name: String, provider: String, days: Int, limit: Int,
+                           sources: Map<QwdttAdmin, List<String>>) {
+        require(sources.isNotEmpty() && sources.keys.first() === this && sources.keys.all { it.server.kind == "mrtt" })
+        val nodes = sources.keys.map { it.nodeAddress() }
+        require(nodes.distinct().size == nodes.size) { "Один сервер выбран дважды" }
+        val id = java.util.UUID.randomUUID().toString()
+        val token = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        fun QwdttAdmin.send(op: String, data: JSONObject = JSONObject()) =
+            call("/admin/subscriptions", null, data.put("id", id).put("op", op))
+        val touched = mutableListOf<QwdttAdmin>()
+        var expiry = 0L
+        try {
+            for ((node, passwords) in sources) {
+                val data = JSONObject().put("name", name).put("provider", provider).put("enabled", false)
+                    .put("sources", org.json.JSONArray(passwords)).put("nodes", org.json.JSONArray(nodes))
+                    .put("max_devices", limit)
+                if (nodes.size > 1) {
+                    val admission = JSONObject().put("token", token)
+                    if (node !== this) admission.put("endpoint", nodes.first()).put("pin", server["adminPin"])
+                    data.put("admission", admission)
+                }
+                if (node === this) data.put("days", days) else data.put("shared_expiry", expiry)
+                touched.add(node)
+                val saved = node.send("save").getJSONArray("subscriptions")
+                val fragment = (0 until saved.length()).map { saved.getJSONObject(it) }.first { it.optString("id") == id }
+                if (node === this) expiry = fragment.optLong("expires_at")
+            }
+            for (node in touched) node.send("enable", JSONObject().put("enabled", true))
+        } catch (failure: Exception) {
+            val checkNodes = touched.asReversed().filter { node -> runCatching { node.send("delete") }.isFailure }
+            if (checkNodes.isNotEmpty()) error("Проверьте подписку «$name» на " + checkNodes.joinToString { it.nodeAddress() })
+            throw failure
+        }
+    }
 
     fun mrttSubscriptions(): List<Subscription> {
         require(server.kind == "mrtt")

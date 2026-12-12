@@ -220,11 +220,73 @@ class QwdttAccessActivity : ServerScreenActivity() {
     }
 
     /** The access with its QR code, both share links, password and bound devices. */
+    private fun newSubscription() {
+        request(null, { DeployStore.all().filter { it.kind == "mrtt" && it.id != server.id && it["adminToken"].isNotBlank() && it["adminPin"].isNotBlank() && it["host"].isNotBlank() && (it["adminPort"].toIntOrNull() ?: 0) in 1..65535 } }) { others ->
+            val sheet = MobileSheetDialog(this)
+            val body = ui.column(20)
+            body.addView(ui.text("Новая подписка MRTT", 20f, bold = true))
+            val title = ui.field(body, "Название")
+            val days = ui.field(body, "Дней (0 — бессрочно)", "30", number = true)
+            val limit = ui.field(body, "Устройств (0 — без ограничения)", "1", number = true)
+            var provider = "vk"
+            ui.dropdown(body, "Аккаунт", listOf("vk" to "VK", "max" to "MAX"), provider) { provider = it }
+            body.addView(ui.text("Устройства учитываются на ${admin.nodeAddress()}. Выберите конфиги для подписки.", 14f, MobilePalette.muted))
+            val selected = linkedMapOf<QwdttAdmin, MutableList<String>>()
+            fun showSources(node: QwdttAdmin, list: List<QwdttAdmin.Access>, parent: LinearLayout) {
+                val chosen = mutableListOf<String>()
+                selected[node] = chosen
+                parent.addView(ui.text(node.nodeAddress(), 16f, bold = true))
+                list.filterNot { it.deactivated }.forEachIndexed { index, item ->
+                    parent.addView(android.widget.CheckBox(this).apply {
+                        text = item.label.ifBlank { "Конфиг #${index + 1}" }
+                        setTextColor(MobilePalette.text)
+                        setOnCheckedChangeListener { _, checked ->
+                            if (checked) chosen.add(item.password) else chosen.remove(item.password)
+                        }
+                    })
+                }
+            }
+            showSources(admin, items, body)
+            for (other in others) {
+                val node = QwdttAdmin(other)
+                val group = ui.column()
+                body.addView(group)
+                group.addView(ui.textButton("Загрузить конфиги · ${node.nodeAddress()}") {
+                    group.getChildAt(0).isEnabled = false
+                    lifecycleScope.launch {
+                        val result = withContext(Dispatchers.IO) { runCatching { node.list() } }
+                        if (!sheet.isShowing) return@launch
+                        result.onSuccess { group.removeAllViews(); showSources(node, it, group) }
+                            .onFailure {
+                                group.getChildAt(0).isEnabled = true
+                                Toast.makeText(this@QwdttAccessActivity, it.message, Toast.LENGTH_LONG).show()
+                            }
+                    }
+                })
+            }
+            body.addView(ui.button("Создать и включить", primary = true) {
+                val name = title.text.toString().trim()
+                val duration = days.text.toString().toIntOrNull() ?: -1
+                val count = limit.text.toString().toIntOrNull() ?: -1
+                val sources = selected.filterValues { it.isNotEmpty() }.mapValues { it.value.toList() }
+                if (name.isBlank() || duration !in 0..365 || count !in 0..10000 || admin !in sources) {
+                    Toast.makeText(this, "Проверьте поля и выберите конфиг текущего сервера", Toast.LENGTH_LONG).show()
+                } else {
+                    sheet.dismiss()
+                    request(null, { admin.createSubscription(name, provider, duration, count, sources) }) { subscriptions() }
+                }
+            })
+            sheet.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(body) })
+            sheet.show()
+        }
+    }
+
     private fun subscriptions() {
         request(null, { admin.mrttSubscriptions() }) { rows ->
             val sheet = MobileSheetDialog(this)
             val body = ui.column(20)
             body.addView(ui.text("Подписки MRTT", 20f, bold = true))
+            body.addView(ui.textButton("Создать подписку") { sheet.dismiss(); newSubscription() })
             if (rows.isEmpty()) body.addView(ui.text("На сервере нет подписок", 14f, MobilePalette.muted))
             for (row in rows) {
                 body.addView(ui.gap(14))
@@ -244,6 +306,51 @@ class QwdttAccessActivity : ServerScreenActivity() {
             sheet.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(body) })
             sheet.show()
         }
+    }
+
+    private fun createRouting(access: QwdttAdmin.Access, exits: org.json.JSONArray?) {
+        val sheet = MobileSheetDialog(this)
+        val body = ui.column(20)
+        body.addView(ui.text("Новый профиль правил", 20f, bold = true))
+        val name = ui.field(body, "Название")
+        val options = mutableListOf("entry" to "Входная нода", "direct" to "Выход подключения", "block" to "Блокировать")
+        for (i in 0 until (exits?.length() ?: 0)) {
+            val row = exits?.optJSONObject(i) ?: continue
+            val id = row.optString("id")
+            if (id.isNotBlank()) options.add(id to row.optString("name").ifBlank { id })
+        }
+        body.addView(ui.text("Правила проверяются сверху вниз. Адреса в одном правиле разделяйте запятой.", 14f, MobilePalette.muted))
+        val rows = ui.column()
+        body.addView(rows)
+        val rules = mutableListOf<() -> Pair<String, List<String>>>()
+        fun addRule() {
+            if (rules.size >= 64) return
+            val row = ui.column()
+            val input = ui.field(row, "Домены, IPv4 или CIDR")
+            var target = "entry"
+            ui.dropdown(row, "Действие", options, target) { target = it }
+            val read = { target to input.text.toString().lowercase(Locale.ROOT).split(',').map { it.trim() }.filter { it.isNotBlank() } }
+            rules.add(read)
+            row.addView(ui.textButton("Удалить правило", danger = true) {
+                rows.removeView(row)
+                rules.remove(read)
+            })
+            rows.addView(row)
+        }
+        addRule()
+        body.addView(ui.textButton("Добавить правило") { addRule() })
+        body.addView(ui.button("Создать", primary = true) {
+            val title = name.text.toString().trim()
+            val entries = rules.map { it() }
+            if (title.isBlank() || entries.any { it.second.size !in 1..64 }) {
+                Toast.makeText(this, "Укажите название и от 1 до 64 адресов в каждом правиле", Toast.LENGTH_LONG).show()
+            } else {
+                sheet.dismiss()
+                request(access.password, { mrttAdmin.createRouting(title, entries) }) { routes(access) }
+            }
+        })
+        sheet.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(body) })
+        sheet.show()
     }
 
     private fun routes(access: QwdttAdmin.Access) {
@@ -277,6 +384,10 @@ class QwdttAccessActivity : ServerScreenActivity() {
             }
             addChoice(false)
             addChoice(true)
+            body.addView(ui.textButton("Создать профиль правил") {
+                sheet.dismiss()
+                createRouting(access, response.optJSONArray("exits"))
+            })
             val exits = response.optJSONArray("exits")
             if (exits != null && exits.length() > 0) {
                 val url = ui.field(body, "Адрес проверки", "https://www.google.com/generate_204")

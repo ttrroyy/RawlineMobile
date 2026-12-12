@@ -116,6 +116,20 @@ class MrttAdmin(private val server: DeployServer) {
         return response
     }
 
+    fun createRouting(name: String, rules: List<Pair<String, List<String>>>) {
+        val entries = JSONArray()
+        for ((target, values) in rules) {
+            val (networks, domains) = values.partition { it.all { c -> c in "0123456789./-" } }
+            entries.put(JSONObject().put("exit", target).put("selectors", JSONArray(values))
+                .put("networks", JSONArray(networks)).put("domains", JSONArray(domains)))
+        }
+        val profile = JSONObject().put("id", java.util.UUID.randomUUID().toString().take(8))
+            .put("name", name).put("rules", entries)
+        val query = JSONObject().put("op", "routing-save").put("routing", profile)
+        val result = JSONObject(run("/usr/local/bin/mrtt-server --exits", query.toString()))
+        check(result.optString("status") == "ok") { "Не удалось создать профиль правил" }
+    }
+
     fun setRoute(password: String, routing: Boolean, id: String) {
         val query = JSONObject().put("op", if (routing) "routing-config" else "config")
             .put("password", password).put(if (routing) "routing_id" else "exit", id)
