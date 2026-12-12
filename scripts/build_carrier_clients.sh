@@ -39,7 +39,7 @@ python3 scripts/prepare_android_qwdtt.py "$SOURCE/Rawline/qwdtt"
 (cd "$SOURCE/Rawline/qwdtt"; gofmt -w creds.go csqtt_bridge.go bridge_config.go vk_account.go; go build -trimpath -buildmode=pie -ldflags='-s -w -checklinkname=0' -o "$OUT/libqwdtt.so" .)
 cp "$SOURCE/Rawline/qwdtt/LICENSE" "$OUT/qWDTT-LICENSE"
 # WDTT Plus: its own native client, built as its Gradle task builds libclient.so.
-WDTTPLUS=d5b1048bf8adceb173bd6bbd6f4b042714a55055
+WDTTPLUS=f706ccd373685bbde20cae33b2b7f400e8335ecc
 fetch_source "$SOURCE/wdttplus" https://github.com/Ivan4537/WDTT-Plus.git "$WDTTPLUS"
 # The bound VK account gives its TURN through the Rawline bridge, as on desktop.
 python3 "$SOURCE/Rawline/script/prepare_wdttplus_account.py" "$SOURCE/wdttplus/go_client"
