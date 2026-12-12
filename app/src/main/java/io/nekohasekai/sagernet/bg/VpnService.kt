@@ -33,20 +33,28 @@ class VpnService : BaseVpnService(),
 
     }
 
-    var conn: ParcelFileDescriptor? = null
+    private val tunnelLock = Any()
+    private var conn: ParcelFileDescriptor? = null
+    private var acceptingTun = false
+
+    private fun detachTun(): ParcelFileDescriptor? = synchronized(tunnelLock) {
+        acceptingTun = false
+        conn.also { conn = null }
+    }
 
     private var metered = false
 
     override var upstreamInterfaceName: String? = null
 
     override suspend fun startProcesses() {
+        synchronized(tunnelLock) { acceptingTun = true }
         DataStore.vpnService = this
         super.startProcesses() // launch proxy instance
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     override suspend fun killProcesses(): Throwable? {
-        val currentConnection = conn
+        val currentConnection = detachTun()
         var cleanupError: Throwable? = null
         Logs.i(
             "VpnLifecycleTrace stage=tun-close begin " +
@@ -61,8 +69,6 @@ class VpnService : BaseVpnService(),
                     "type=${error.javaClass.name} message=${error.message}"
             )
             cleanupError = error
-        } finally {
-            conn = null
         }
         super.killProcesses()?.let { error ->
             if (cleanupError == null) {
@@ -184,9 +190,14 @@ class VpnService : BaseVpnService(),
         updateUnderlyingNetwork(builder)
         metered = DataStore.meteredNetwork
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(metered)
-        val connection = builder.establish() ?: throw NullConnectionException()
-        conn = connection
-        return connection.fd
+        return synchronized(tunnelLock) {
+            check(acceptingTun && data.state.canStop) { "VPN service is stopping" }
+            val connection = builder.establish() ?: throw NullConnectionException()
+            val old = conn
+            conn = connection
+            runCatching { old?.close() }.onFailure { Logs.w("Closing replaced TUN failed: $it") }
+            connection.fd
+        }
     }
 
     fun updateUnderlyingNetwork(builder: Builder? = null) {
@@ -202,7 +213,8 @@ class VpnService : BaseVpnService(),
     override fun onRevoke() = stopRunner()
 
     override fun onDestroy() {
-        DataStore.vpnService = null
+        runCatching { detachTun()?.close() }.onFailure { Logs.w("Closing TUN on destroy failed: $it") }
+        if (DataStore.vpnService === this) DataStore.vpnService = null
         super.onDestroy()
         data.binder.close()
     }

@@ -1615,10 +1615,11 @@ class MobileHomeFragment : ToolbarFragment() {
         // The row under the button holds nothing while disconnected: it gives its room to the list; the dock's speeds keep theirs.
         sheetSpeed?.visibility=if(state.connected) View.VISIBLE else if(sheetSpeed?.getTag(R.id.home_part)!=null) View.GONE else View.INVISIBLE
         if(!state.connected) { lastDown=0L;lastUp=0L }
-        val pendingMode = host().modeSwitch.pendingMode
+        val stopping = state == app.rawline.mobile.bg.BaseService.State.Stopping
         modeSwitches.forEach { (mode,switch) ->
-            switch.isChecked = (state.canStop || (pendingMode != null && state == app.rawline.mobile.bg.BaseService.State.Stopping)) &&
-                (pendingMode ?: DataStore.serviceMode) == mode
+            // Stopping still owns the old interface. Only Stopped confirms teardown.
+            switch.isChecked = (state.canStop || stopping) && DataStore.serviceMode == mode
+            switch.isEnabled = !stopping
         }
         val test=TestSessionClient.state.value
         val testing=test.running && test.kind==TestSpec.KIND_URL

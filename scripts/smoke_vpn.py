@@ -16,6 +16,16 @@ def has_vpn_network(state):
     # Android 10 includes the underlying link (WIFI|VPN), newer dumps may say only VPN.
     return bool(re.search(r'\bTRANSPORT_VPN\b|\bTransports:\s*(?:[A-Z0-9_]+[| ]+)*VPN\b', state))
 
+def tun_interfaces():
+    return set(re.findall(r"^\d+: (tun\d+)(?:@[^:]+)?:", shell("ip", "link", "show"), re.M))
+
+def check_tun_released(active):
+    for _ in range(20):
+        if not active.intersection(tun_interfaces()):
+            return
+        time.sleep(.25)
+    raise AssertionError("Android still has a TUN interface after disconnect")
+
 def normalize_labels(value):
     tree=ET.fromstring(value)
     for node in tree.iter('node'):
@@ -210,6 +220,14 @@ for cycle in range(2):
     assert 'Check current connection' in xml(), 'Current connection ping did not reset after reconnect'
     state=shell('dumpsys','connectivity')
     assert has_vpn_network(state), 'No Android VPN network'
+    active_tuns = tun_interfaces()
+    assert active_tuns, 'VPN started without an Android TUN interface'
+    shell('cmd', 'statusbar', 'expand-notifications')
+    time.sleep(1)
+    shell('cmd', 'statusbar', 'collapse')
+    time.sleep(1)
+    wait_for('Connect or disconnect VPN, Connected')
+    assert active_tuns == tun_interfaces(), 'TUN changed while using the notification shade'
     # A different Android UID must not obtain an unauthenticated local SOCKS path.
     subprocess.check_call([adb,'forward','tcp:18880','tcp:2080'])
     reply=b''
@@ -258,6 +276,7 @@ for cycle in range(2):
         shell('input','keyevent','4');time.sleep(.3);shell('input','keyevent','4');time.sleep(1)
     tap('Connect or disconnect VPN, Connected')
     wait_for('Connect or disconnect VPN, Not connected')
+    check_tun_released(active_tuns)
 # Independent speedometers accept a second request while the first probe waits.
 probe_gate.clear()
 ping_profile('VPN-smoke');ping_profile('VPN-queued')
