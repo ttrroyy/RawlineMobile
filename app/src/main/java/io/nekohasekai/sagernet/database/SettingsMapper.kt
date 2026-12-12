@@ -118,6 +118,7 @@ object SettingsMapper {
             fakeIpDisableIpv6 = routeDns.fakeIpDisableIpv6,
             resolveDomainStrategy = DataStore.domainStrategy,
             rulesetMirror = DataStore.rulesetMirror,
+            directPublicRuleSets = !app.rawline.mobile.ktx.appRequestsViaProxy(),
             adblockEnable = DataStore.adblockEnable,
             enableDnsRouting = routeDns.enableDnsRouting,
             enableTunRouting = DataStore.enableTunRouting,

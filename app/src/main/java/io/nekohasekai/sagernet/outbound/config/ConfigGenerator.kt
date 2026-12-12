@@ -1706,6 +1706,15 @@ class ConfigGenerator @JvmOverloads constructor(
             // (rule_set_remote.go:97-140); the updater then fetches such a set right away (rule_set_updater.go:45-50).
             ruleSet["initial_path"] = EMPTY_RULE_SET_PATH
         }
+        if (settings.directPublicRuleSets && !settings.deferRuleSets) {
+            val uri = runCatching { java.net.URI(url) }.getOrNull()
+            if (uri != null && uri.scheme == "https" && uri.port in listOf(-1, 443) && uri.rawUserInfo == null &&
+                uri.rawQuery == null && uri.rawFragment == null && uri.rawPath?.endsWith(".srs") == true &&
+                uri.host in setOf("raw.githubusercontent.com", "cdn.jsdelivr.net", "testingcf.jsdelivr.net",
+                    "fastly.jsdelivr.net", "gcore.jsdelivr.net", "quantil.jsdelivr.net")) {
+                ruleSet["rawline_direct_first"] = true
+            }
+        }
         if (downloadDetour.isNotEmpty()) ruleSet["http_client"] = jsonObjectOf("detour" to downloadDetour)
         return ruleSet
     }
