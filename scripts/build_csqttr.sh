@@ -28,10 +28,16 @@ esac
 export GOOS=android CGO_ENABLED=1
 export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}24-clang"
 test -x "$CC"
-if [[ "$ABI" == armeabi-v7a ]]; then
+if [[ "$ABI" == armeabi-v7a || "$ABI" == arm64-v8a ]]; then
   builtins=$("$CC" --print-libgcc-file-name)
   test -f "$builtins"
-  export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="-C link-arg=$builtins"
+  llvm_nm="$(dirname "$CC")/llvm-nm"
+  "$llvm_nm" --defined-only "$builtins" | grep ' __clear_cache$'
+  if [[ "$ABI" == arm64-v8a ]]; then
+    export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=$builtins"
+  else
+    export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="-C link-arg=$builtins"
+  fi
 fi
 rustup target add --toolchain 1.97.1 "$RUST"
 cargo +1.97.1 install cargo-ndk --version 4.1.2 --locked --root "$RUNNER_TEMP/rawline-cargo-tools"
