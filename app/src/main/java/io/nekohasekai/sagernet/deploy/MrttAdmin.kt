@@ -256,6 +256,7 @@ systemctl is-active --quiet mrtt"""
             if(pin.isNotEmpty()) {
                 val access = jsonObjectOf("pin" to pin)
                 if (provider in listOf("vk", "max")) access["prov"] = provider
+                else access["server_selected"] = false
                 val apiPort = server["adminPort"].toIntOrNull() ?: Mrtt.BINDING_PORT
                 if(apiPort!=Mrtt.BINDING_PORT && apiPort>0) access["bp"] = apiPort
                 if(server["mdttDomain"].isNotEmpty() && dnsKey.isNotEmpty()) { access["dns"] = server["mdttDomain"]; access["dk"] = dnsKey }

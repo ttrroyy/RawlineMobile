@@ -171,6 +171,12 @@ class MrttLinkTest {
         assertEquals("max",profile.provider)
         assertTrue(profile.useServer)
         assertSame(profile, CarrierPlan.withLabAccount(profile,false))
+        val unbound = Mrtt().apply { assertTrue(parseFromLink(MrttAdmin.link(server,"secret","test",pin,key,""))) }
+        assertFalse(unbound.useServer)
+        unbound.provider = "max"
+        val shared = Mrtt().apply { assertTrue(parseFromLink(unbound.exportToLink())) }
+        assertEquals("max",shared.provider)
+        assertFalse(shared.useServer)
         assertEquals("https://vpn.example.org:46002/api/turn-binding",profile.serverBinding("max").string("url"))
     }
 

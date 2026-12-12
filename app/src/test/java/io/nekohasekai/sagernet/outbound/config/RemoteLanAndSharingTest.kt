@@ -36,6 +36,42 @@ class RemoteLanAndSharingTest {
         assertFalse(app.rawline.mobile.outbound.types.WireGuard().parseFromLink(config.replace("10.8.0.0/24", "invalid")))
     }
 
+    @Test fun wireGuardRoutesBrowsersByDomainAndAppsByPackage() {
+        val wg = app.rawline.mobile.outbound.types.WireGuard()
+        assertTrue(wg.parseFromLink("""
+            [Interface]
+            PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+            Address = 10.0.0.2/32
+            [Peer]
+            PublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=
+            AllowedIPs = 0.0.0.0/0, ::/0
+            Endpoint = 192.0.2.1:51820
+        """.trimIndent()))
+        val route = app.rawline.mobile.route.RouteProfile.defaultProfile().apply {
+            default_outbound_id = app.rawline.mobile.route.OutboundIds.DIRECT
+            rules.add(app.rawline.mobile.route.RouteRule().apply {
+                domain_suffix.add("example.org")
+                outbound_id = app.rawline.mobile.route.OutboundIds.PROXY
+            })
+            rules.add(app.rawline.mobile.route.RouteRule().apply {
+                package_name.add("org.example.app")
+                outbound_id = app.rawline.mobile.route.OutboundIds.PROXY
+            })
+        }
+        for (block in listOf(false,true)) {
+            val result = ConfigGenerator(ProfileProvider { wg }, GeneratorSettings(vpnMode=true,blockQuic=block),
+                routing=RoutingInput(route,app.rawline.mobile.route.RuleSetCatalog(emptyList()))).build(1)
+            assertNull(result.error)
+            val config = JsonInput.parseObject(result.coreConfig).obj("route")
+            assertEquals("direct",config.string("final"))
+            val rules = config.array("rules").filterIsInstance<JsonObject>()
+            val sniff = rules.indexOfFirst { it.string("action")=="sniff" }
+            val site = rules.indexOfFirst { it.array("domain_suffix").contains("example.org") && it.string("outbound")=="proxy" }
+            assertTrue(sniff >= 0 && site > sniff)
+            assertTrue(rules.any { it.array("package_name").contains("org.example.app") && it.string("outbound")=="proxy" })
+        }
+    }
+
     @Test fun sstpServerDnsUsesItsAuthenticatedBridgeAndLeavesSavedDnsAlone() {
         val profile=app.rawline.mobile.outbound.types.Sstp().apply { server="vpn.example.org";username="user";password="secret" }
         val settings=GeneratorSettings(vpnMode=true,remoteDns="https://cloudflare-dns.com/dns-query")

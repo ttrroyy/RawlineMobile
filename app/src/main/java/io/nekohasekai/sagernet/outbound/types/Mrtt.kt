@@ -79,7 +79,14 @@ class Mrtt:Qwdtt() {
         val query=mutableListOf(if(binding.isEmpty()) "v=2" else "v=3","name="+encode(name.take(100)),"host="+encode(server),"peer=$serverPort",
             "password="+encode(password),"client=$clientPort","workers=$workers")
         if(diagKey.isNotEmpty()) query+="dk="+encode(diagKey)
-        if(serverAccess.isNotEmpty()) query+="sa="+encode(serverAccess)
+        if(serverAccess.isNotEmpty()) {
+            val access = jsonObject(serverAccess)
+            if(binding.isEmpty() && access != null && provider != "teams") {
+                if(provider == "max" || access.contains("prov")) access["prov"] = provider
+                if(!useServer || access.contains("server_selected")) access["server_selected"] = useServer
+                query+="sa="+encode(access.toCompact())
+            } else query+="sa="+encode(serverAccess)
+        }
         if(binding.isNotEmpty()) {
             val saved=requireNotNull(jsonObject(binding))
             if(saved.contains("bindings") && bindingGrants(saved).any { it.string("provider")==provider })
@@ -260,6 +267,7 @@ class Mrtt:Qwdtt() {
                 if(parsed.contains("server_selected")) obj["use_server"]=parsed.bool("server_selected")
                 obj["provider"]=selected
             } else {
+                if (accessJson?.contains("server_selected") == true) obj["use_server"] = accessJson.bool("server_selected")
                 val prov=accessJson?.string("prov").orEmpty()
                 obj["provider"]=if(prov=="vk" || prov=="max") prov else if("max" in values || value("transport")=="max") "max" else "vk"
             }
