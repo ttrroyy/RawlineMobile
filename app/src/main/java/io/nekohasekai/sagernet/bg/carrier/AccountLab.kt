@@ -49,16 +49,24 @@ object AccountLab {
     }
     fun setHashAccount(slot: String) { DataStore.configurationStore.putString(HASH_ACCOUNT, slot) }
 
-    fun profileKey(type: String, server: String, port: Int) = "$type|$server:$port"
+    fun profileKey(type: String, server: String, port: Int, password: String = ""): String {
+        val endpoint = "$type|$server:$port"
+        if (password.isEmpty() || type !in listOf("mrtt", "qwdtt", "wdttplus", "csqtt")) return endpoint
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("$endpoint\u0000$password".toByteArray())
+        return endpoint + "|" + digest.joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
 
     /** The profile's account: empty for the first bound one, a slot, or [HASHES]. */
-    fun profileAccount(type: String, server: String, port: Int): String = if (!app.rawline.mobile.SagerNet.hasApplication) "" else runCatching {
-        JSONObject(DataStore.configurationStore.getString(SELECTION, "{}").orEmpty().ifEmpty { "{}" }).optString(profileKey(type, server, port))
+    fun profileAccount(type: String, server: String, port: Int, password: String = ""): String = if (!app.rawline.mobile.SagerNet.hasApplication) "" else runCatching {
+        val all = JSONObject(DataStore.configurationStore.getString(SELECTION, "{}").orEmpty().ifEmpty { "{}" })
+        all.optString(profileKey(type, server, port, password), all.optString(profileKey(type, server, port)))
     }.getOrDefault("")
 
-    @Synchronized fun setProfileAccount(type: String, server: String, port: Int, slot: String) {
+    @Synchronized fun setProfileAccount(type: String, server: String, port: Int, slot: String, password: String = "") {
         val all = runCatching { JSONObject(DataStore.configurationStore.getString(SELECTION, "{}").orEmpty().ifEmpty { "{}" }) }.getOrElse { JSONObject() }
-        if (slot.isEmpty()) all.remove(profileKey(type, server, port)) else all.put(profileKey(type, server, port), slot)
+        // An explicit default must override a previous endpoint-wide choice.
+        all.put(profileKey(type, server, port, password), slot)
         DataStore.configurationStore.putString(SELECTION, all.toString())
     }
 
@@ -74,8 +82,8 @@ object AccountLab {
     }
 
     /** The turn_account of a launch config, or null when the profile works by its hashes. */
-    fun turnAccount(type: String, server: String, port: Int, provider: String = "vk", interactive: Boolean = true): JsonObject? {
-        val slot = chooseSlot(type, profileAccount(type, server, port), if (provider == "max") linkedMax() else linkedVk(), provider) ?: return null
+    fun turnAccount(type: String, server: String, port: Int, provider: String = "vk", interactive: Boolean = true, password: String = ""): JsonObject? {
+        val slot = chooseSlot(type, profileAccount(type, server, port, password), if (provider == "max") linkedMax() else linkedVk(), provider) ?: return null
         return slotTurnAccount(slot, interactive)
     }
 

@@ -235,8 +235,10 @@ class WdttPlusClientsActivity : ServerScreenActivity() {
         })
         if (access.deviceId.isNotBlank()) {
             body.addView(ui.text("Устройство", 14f, MobilePalette.muted).apply { setPadding(0, ui.dp(16), 0, ui.dp(4)) })
-            body.addView(ui.text(listOf(access.deviceName, access.deviceIp).filter(String::isNotBlank).joinToString(" · ").ifBlank { access.deviceId }, 14f))
-            body.addView(ui.button("Отвязать устройство") { sheet.dismiss(); request(access.password, { admin.action("unbind", access.password) }) { refresh() } })
+            val name = listOf(access.deviceName, access.deviceIp).filter(String::isNotBlank).joinToString(" · ")
+            body.addView(ui.deviceRow(access.deviceId, name) {
+                sheet.dismiss(); request(access.password, { admin.action("unbind", access.password) }) { refresh() }
+            })
         }
         body.addView(ui.section("Изменить"))
         val label = ui.field(body, "Имя", access.label)

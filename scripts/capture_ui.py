@@ -218,6 +218,19 @@ tap_text('Server list', first=True)
 tap_text('Demo subscription')
 assert 'Demo subscription description' in scroll_to_text('Subscription-Finland'), 'Profiles appeared before their stored description'
 
+if os.environ.get('TEST_ANDROID_API') == '25':
+    for _ in range(3):
+        tap_text('Demo subscription', first=True)
+        tap_text('Server list')
+        assert 'Finland-demo' in scroll_to_text('Finland-demo')
+        tap_text('Server list', first=True)
+        tap_text('Demo subscription')
+        assert 'Subscription-Finland' in scroll_to_text('Subscription-Finland')
+    capture('07-nougat-group-switch')
+    assert 'FATAL EXCEPTION' not in subprocess.check_output([adb, 'logcat', '-b', 'crash', '-d'], text=True)
+    print('PASS: Android 7.1 subscription switching')
+    raise SystemExit(0)
+
 def profile_bounds(label, tile=False):
     root = ET.fromstring(scroll_to_text(label))
     for node in root.iter('node'):

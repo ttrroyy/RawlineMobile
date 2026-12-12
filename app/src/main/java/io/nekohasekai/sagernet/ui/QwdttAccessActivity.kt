@@ -273,12 +273,8 @@ class QwdttAccessActivity : ServerScreenActivity() {
         if (access.deviceIds.isNotEmpty()) {
             body.addView(ui.text("Привязанные устройства", 14f, MobilePalette.muted).apply { setPadding(0, ui.dp(16), 0, ui.dp(4)) })
             access.deviceIds.forEach { device ->
-                body.addView(LinearLayout(this).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(ui.text(device, 13f, mono = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(ui.button("Отвязать") {
-                        sheet.dismiss(); request(access.password, { admin.unbind(access.password, device) }) { refresh(); details(it) }
-                    })
+                body.addView(ui.deviceRow(device) {
+                    sheet.dismiss(); request(access.password, { admin.unbind(access.password, device) }) { refresh(); details(it) }
                 })
             }
         }

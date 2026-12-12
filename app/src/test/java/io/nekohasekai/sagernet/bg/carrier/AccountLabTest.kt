@@ -20,6 +20,15 @@ class AccountLabTest {
         assertEquals("max", AccountLab.chooseSlot("mrtt", "account-2", listOf("max"), "max"))
     }
 
+    @Test fun sameEndpointDifferentCredentialsDoNotShareAccountChoices() {
+        for (type in listOf("mrtt", "qwdtt", "wdttplus", "csqtt")) {
+            fun key(password: String) = AccountLab.profileKey(type, "vpn.example.com", 46000, password)
+            assertNotEquals(key("one-secret"), key("other-secret"))
+            assertFalse(key("one-secret").contains("one-secret"))
+            assertEquals(key("one-secret"), key("one-secret"))
+        }
+    }
+
     @Test fun slotsAndKeys() {
         assertEquals(AccountLab.SLOTS, AccountLab.vkSlots().size)
         assertEquals("account", AccountLab.vkSlots().first()); assertEquals("max-9", AccountLab.maxSlots().last())

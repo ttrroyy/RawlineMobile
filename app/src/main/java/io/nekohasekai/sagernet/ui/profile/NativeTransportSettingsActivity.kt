@@ -315,7 +315,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         if (candidate is NativeCarrier) app.rawline.mobile.bg.carrier.CarrierPlan.forValidation(candidate).privateConfig(1080,1081,CarrierBridgeCredentials("validation","validation"))
         require(parseFromJson(result))
         if(accountChoice!=null && result.string("provider")!="teams") app.rawline.mobile.bg.carrier.AccountLab.setProfileAccount(type,result.string("server").trim(),
-            if(result.contains("server_port")) result.int("server_port") else 0,accountChoice!!)
+            if(result.contains("server_port")) result.int("server_port") else 0,accountChoice!!,result.string("password"))
     }
 
     override suspend fun saveAndExit() {
@@ -442,8 +442,9 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         val lab=app.rawline.mobile.bg.carrier.AccountLab
         val accountType=editingOutbound.type
         fun cachedServer()=DataStore.profileCacheStore.getString(cache("server")).orEmpty().trim()
+        fun cachedPassword()=DataStore.profileCacheStore.getString(cache("password")).orEmpty()
         fun cachedPort()=DataStore.profileCacheStore.getString(cache("server_port"))?.toIntOrNull() ?: 0
-        if(accountType in listOf("qwdtt","csqtt","wdttplus","freeturn","mrtt")) accountChoice=lab.profileAccount(accountType,cachedServer(),cachedPort())
+        if(accountType in listOf("qwdtt","csqtt","wdttplus","freeturn","mrtt")) accountChoice=lab.profileAccount(accountType,cachedServer(),cachedPort(),cachedPassword())
         val accountPick=Preference(requireContext()).apply { isPersistent=false;setIcon(R.drawable.ic_mobile_people);isVisible=accountChoice!=null }
         fun accountProvider()=if(accountType=="mrtt" && DataStore.profileCacheStore.getString(cache("provider"))=="max") "max" else "vk"
         /** The picker's choices: the first bound account, each bound one, and the hashes where the type has them. */
@@ -674,7 +675,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             app.rawline.mobile.ui.MobileAlertDialogBuilder(requireContext()).setTitle(accountPick.title)
                 .setSingleChoiceItems(options.map { it.second }.toTypedArray(),current) { dialog,which ->
                     accountChoice=options[which].first
-                    lab.setProfileAccount(accountType,cachedServer(),cachedPort(),accountChoice!!)
+                    lab.setProfileAccount(accountType,cachedServer(),cachedPort(),accountChoice!!,cachedPassword())
                     dialog.dismiss();refreshEditors()
                 }.setNegativeButton(android.R.string.cancel,null).show()
             true
@@ -793,15 +794,21 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                     summary="Привязано ${status.boundDevices} из ${status.maxDevices}, активно ${status.activeDevices}"+
                         if(status.currentBound) ". Это устройство привязано" else ". Это устройство не привязано"
                     if(!status.currentBound) return@launch
-                    app.rawline.mobile.ui.MobileAlertDialogBuilder(requireContext()).setTitle("Отвязать устройство")
-                        .setMessage("Отвязать это устройство от пароля? Место на сервере освободится, а следующее подключение привяжет устройство снова, если место будет свободно.")
-                        .setPositiveButton("Отвязать") { _,_ ->
+                    val ui = app.rawline.mobile.ui.ServerUi(requireContext())
+                    val content = ui.column(20)
+                    val dialog = app.rawline.mobile.ui.MobileAlertDialogBuilder(requireContext())
+                        .setTitle("Устройства на сервере").setView(content)
+                        .setNegativeButton(android.R.string.cancel, null).create()
+                    content.addView(ui.text("Привязано ${status.boundDevices} из ${status.maxDevices}, активно ${status.activeDevices}", 14f))
+                    content.addView(ui.deviceRow("", "Это устройство") {
+                            dialog.dismiss()
                             lifecycleScope.launch {
                                 val ok=withContext(Dispatchers.IO) { app.rawline.mobile.deploy.QwdttProfileApi.unbind(qwdtt) }
                                 Toast.makeText(requireContext(),if(ok) "Устройство отвязано" else "Не удалось отвязать устройство",Toast.LENGTH_SHORT).show()
                                 if(ok) summary="Это устройство отвязано"
                             }
-                        }.setNegativeButton(android.R.string.cancel,null).show()
+                    })
+                    dialog.show()
                 }
                 true
             }

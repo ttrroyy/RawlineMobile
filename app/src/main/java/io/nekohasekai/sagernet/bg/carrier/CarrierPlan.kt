@@ -28,7 +28,7 @@ class CarrierPlan private constructor(
          */
         fun qwdtt(profileId:Long, profile:NativeCarrier, withAccount:Boolean=true, interactive:Boolean=true):CarrierPlan {
             val identity=(profile as app.rawline.mobile.outbound.Outbound).exportToJson().also { it.remove("name");it.remove("tag") }.toCompact()
-            val selection=if(withAccount) AccountLab.profileAccount(profile.type,profile.server,profile.serverPort) else "validation"
+            val selection=if(withAccount) AccountLab.profileAccount(profile.type,profile.server,profile.serverPort,(profile as? Qwdtt)?.password.orEmpty()) else "validation"
             val key=java.security.MessageDigest.getInstance("SHA-256").digest((identity+"\u0000"+selection).toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
             CarrierPool.activePlan(key)?.let { return it }
             val runtimeProfile = if(withAccount) withLabAccount(profile, interactive) else forValidation(profile)
@@ -51,7 +51,7 @@ class CarrierPlan private constructor(
          */
         internal fun withLabAccount(profile: NativeCarrier, interactive: Boolean): NativeCarrier = when {
             profile is Mrtt -> if(profile.provider=="teams" || (profile.useServer && profile.hasServerBinding())) profile
-                else (copyOf(profile) as Mrtt).also { it.turnAccount = AccountLab.turnAccount("mrtt", profile.server, profile.serverPort, profile.provider, interactive) }
+                else (copyOf(profile) as Mrtt).also { it.turnAccount = AccountLab.turnAccount("mrtt", profile.server, profile.serverPort, profile.provider, interactive, profile.password) }
             profile is Freeturn -> {
                 if(profile.provider == "direct") profile
                 else {
@@ -63,10 +63,10 @@ class CarrierPlan private constructor(
                     base.also { it.vkToken = token }
                 }
             }
-            profile is Qwdtt && profile.type in listOf("qwdtt","wdttplus") && AccountLab.profileAccount(profile.type,profile.server,profile.serverPort)=="teams" ->
+            profile is Qwdtt && profile.type in listOf("qwdtt","wdttplus") && AccountLab.profileAccount(profile.type,profile.server,profile.serverPort,(profile as? Qwdtt)?.password.orEmpty())=="teams" ->
                 copyOf(profile).also { it.teams=true }
             profile is Qwdtt -> {
-                val account = profile.turnAccount ?: AccountLab.turnAccount(profile.type, profile.server, profile.serverPort, "vk", interactive)
+                val account = profile.turnAccount ?: AccountLab.turnAccount(profile.type, profile.server, profile.serverPort, "vk", interactive, profile.password)
                 when {
                     account == null -> error("Привяжите аккаунт VK в лаборатории аккаунтов")
                     // CSQTT joins with an account through its own Auto JS: the account's token.
