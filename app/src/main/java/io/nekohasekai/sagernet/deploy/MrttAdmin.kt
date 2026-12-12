@@ -24,7 +24,7 @@ object MrttBundle {
     const val URL = "https://github.com/ttrroyy/MRTT/releases/download/v2.4/mrtt_server-v2.4.tar.gz"
     const val SHA256 = "50c056222ef39b9b319d6df9593814b278f6d047b5fca60da32d622e686604bf"
     private const val DIR = "mrtt-server-v2.4/"
-    fun load(): Map<String,ByteArray> {
+    @Synchronized fun load(vararg names: String): Map<String,ByteArray> {
         val cached = File(app.cacheDir,"mrtt-server-$SHA256.tar.gz")
         fun digest(file: File): String {
             val hash = java.security.MessageDigest.getInstance("SHA-256")
@@ -39,18 +39,32 @@ object MrttBundle {
             }
             check(digest(cached)==SHA256) { cached.delete(); "Контрольная сумма файлов сервера не совпала" }
         }
-        return untar(GZIPInputStream(ByteArrayInputStream(cached.readBytes())).readBytes())
+        return GZIPInputStream(cached.inputStream().buffered()).use { untar(it, names.toSet()) }
     }
-    /** Plain files of a ustar archive, named without the release folder. */
-    internal fun untar(data: ByteArray): Map<String,ByteArray> {
+    internal fun untar(data: ByteArray) = untar(data.inputStream(), emptySet())
+
+    internal fun untar(input: java.io.InputStream, names: Set<String>): Map<String,ByteArray> {
         val files = linkedMapOf<String,ByteArray>()
-        var at = 0
-        while(at+512<=data.size && data[at]!=0.toByte()) {
-            val name = String(data,at,100,Charsets.US_ASCII).substringBefore('\u0000').removePrefix("./").removePrefix(DIR)
-            val size = String(data,at+124,12,Charsets.US_ASCII).trim { it=='\u0000' || it==' ' }.toLong(8).toInt()
-            val kind = data[at+156].toInt().toChar()
-            if(kind=='0' || kind=='\u0000') files[name] = data.copyOfRange(at+512,at+512+size)
-            at += 512+(size+511)/512*512
+        val stream = java.io.DataInputStream(input)
+        val header = ByteArray(512)
+        val discard = ByteArray(32768)
+        while (true) {
+            stream.readFully(header)
+            if (header[0] == 0.toByte()) break
+            val name = String(header,0,100,Charsets.US_ASCII).substringBefore('\u0000').removePrefix("./").removePrefix(DIR)
+            val size = String(header,124,12,Charsets.US_ASCII).trim { it=='\u0000' || it==' ' }.toInt(8)
+            val kind = header[156].toInt().toChar()
+            var remaining = (size + 511) / 512 * 512
+            if ((kind=='0' || kind=='\u0000') && (names.isEmpty() || name in names)) {
+                files[name] = ByteArray(size).also { stream.readFully(it) }
+                if (names.isNotEmpty() && files.keys.containsAll(names)) break
+                remaining -= size
+            }
+            while (remaining > 0) {
+                val count = minOf(remaining, discard.size)
+                stream.readFully(discard, 0, count)
+                remaining -= count
+            }
         }
         return files
     }
@@ -81,11 +95,11 @@ class MrttApiException(message: String): IOException(message)
 class MrttAdmin(private val server: DeployServer) {
     val available: Boolean get() = server["installed"]=="true" && server["adminPin"].startsWith("sha256/") && server["adminToken"].isNotBlank()
 
-    private fun root(ssh: Session,script: String,payload: String): String {
+    private fun root(ssh: Session,script: String,payload: String, binary: ByteArray = byteArrayOf()): String {
         val plan = rootStdinPlan("bash -c "+DeployProtocol.quote(script),server["sudoPassword"].ifBlank { server["sshPassword"] },payload)
         val channel = ssh.openChannel("exec") as ChannelExec
         channel.setCommand(plan.command+" 2>&1")
-        channel.setInputStream(plan.input.byteInputStream())
+        channel.setInputStream(java.io.SequenceInputStream(plan.input.byteInputStream(), binary.inputStream()))
         val input = channel.inputStream
         channel.connect(30_000)
         try {
@@ -97,12 +111,26 @@ class MrttAdmin(private val server: DeployServer) {
     }
     private fun run(script: String,payload: String = "") = SshSessions.use(server) { root(it,script,payload) }
 
+    fun createExit(kind: String, name: String, host: String, port: Int, secret: String) {
+        require(kind in setOf("mrtt", "xray") && secret.toByteArray().size in 1..524288)
+        val arch = if (kind == "mrtt") MrttBundle.arch(run("uname -m")) else ""
+        val bundle = if (arch.isEmpty()) MrttBundle.load("cascade-exit.sh")
+            else MrttBundle.load("cascade-exit.sh", "cascade-linux-$arch")
+        val binary = if (arch.isEmpty()) byteArrayOf() else bundle.getValue("cascade-linux-$arch")
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(binary).joinToString("") { "%02x".format(it) }
+        val payload = JSONObject().put("kind", kind).put("name", name).put("host", host).put("port", port)
+            .put("secret", secret).put("size", binary.size).put("digest", digest)
+            .put("script", bundle.getValue("cascade-exit.sh").toString(Charsets.UTF_8))
+        val installer = app.assets.open("mrtt_outbound.py").bufferedReader().use { it.readText() }
+        SshSessions.use(server) { root(it, "python3 -c " + DeployProtocol.quote(installer), "$payload\n", binary) }
+    }
+
     fun pingExit(id: String, url: String): Long {
         val target = java.net.URI(url)
         require(id.matches(Regex("[a-f0-9]{8}")) && url.length <= 2048 &&
             target.scheme in setOf("https", "http") && target.host != null && target.rawUserInfo == null &&
             target.rawFragment == null) { "Проверьте адрес проверки и идентификатор выхода" }
-        val script = MrttBundle.load().getValue("cascade-exit.sh").toString(Charsets.UTF_8)
+        val script = MrttBundle.load("cascade-exit.sh").getValue("cascade-exit.sh").toString(Charsets.UTF_8)
         val output = run("bash -s -- ping $id " + DeployProtocol.quote(target.toASCIIString()), script)
         val seconds = output.trim().toDouble()
         check(seconds in 0.0..120.0) { "Выход не ответил" }

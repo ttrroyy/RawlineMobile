@@ -122,6 +122,7 @@ class QwdttAdmin(private val server: DeployServer) {
                 val saved = node.send("save").getJSONArray("subscriptions")
                 val fragment = (0 until saved.length()).map { saved.getJSONObject(it) }.first { it.optString("id") == id }
                 if (node === this) expiry = fragment.optLong("expires_at")
+                check(days == 0 || expiry > 0) { "Не удалось подтвердить срок подписки" }
             }
             for (node in touched) node.send("enable", JSONObject().put("enabled", true))
         } catch (failure: Exception) {

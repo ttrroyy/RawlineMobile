@@ -164,7 +164,12 @@ object MrttDeploy {
         val machine = exec(run,ssh,server,"uname -m",30_000,root = false).second.trim()
         val arch = if(uninstall) "" else MrttBundle.arch(machine)
         step(run.id,5,"Загрузка файлов сервера")
-        val bundle = MrttBundle.load()
+        val files = mutableListOf("deploy.sh")
+        if (!uninstall) {
+            files.add("mrtt-server-linux-$arch")
+            if (server["mdttDomain"].isNotEmpty()) files.add("mdtt-server-linux-$arch")
+        }
+        val bundle = MrttBundle.load(*files.toTypedArray())
         currentCoroutineContext().ensureActive()
         // A private folder of the SSH user: SFTP writes there without root, deploy.sh reads it as root.
         val dir = exec(run,ssh,server,"mktemp -d /tmp/mrtt-deploy.XXXXXXXX",30_000,root = false).second.trim()

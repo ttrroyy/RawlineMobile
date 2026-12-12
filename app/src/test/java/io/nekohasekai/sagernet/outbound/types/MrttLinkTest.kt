@@ -108,6 +108,13 @@ class MrttLinkTest {
         header[156] = '0'.code.toByte()
         val files = MrttBundle.untar(header + "abc".toByteArray().copyOf(512) + ByteArray(1024))
         assertEquals("abc", files.getValue("deploy.sh").toString(Charsets.UTF_8))
+        val next = header.clone()
+        "mrtt-server-v2.4/second.sh".toByteArray().copyInto(next)
+        val data = header + ByteArray(512) + next + "xyz".toByteArray().copyOf(512)
+        val chosen = MrttBundle.untar(data.inputStream(), setOf("second.sh"))
+        assertEquals(setOf("second.sh"), chosen.keys)
+        assertEquals("xyz", chosen.getValue("second.sh").toString(Charsets.UTF_8))
+        assertThrows(java.io.EOFException::class.java) { MrttBundle.untar(header) }
     }
     @Test fun deployLeavesTheRawPortOff() {
         // MRTT 1.5's -listen-raw (56003) is often the panel's WDTT port: like the PC, the deploy does not enable it.

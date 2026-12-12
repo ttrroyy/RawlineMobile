@@ -308,6 +308,42 @@ class QwdttAccessActivity : ServerScreenActivity() {
         }
     }
 
+    private fun newExit(access: QwdttAdmin.Access) {
+        val sheet = MobileSheetDialog(this)
+        val body = ui.column(20)
+        body.addView(ui.text("Новое исходящее MRTT", 20f, bold = true))
+        val name = ui.field(body, "Название")
+        val host = ui.field(body, "Адрес выхода")
+        val cascade = ui.column()
+        val port = ui.field(cascade, "Порт", "46000", number = true)
+        val password = ui.field(cascade, "Пароль конфига", secret = true)
+        val xray = ui.column().apply { visibility = View.GONE }
+        val outbound = ui.field(xray, "Исходящее Xray (JSON)", multiline = true)
+        var kind = "mrtt"
+        ui.dropdown(body, "Тип", listOf("mrtt" to "Каскад MRTT", "xray" to "Xray · VLESS, Hysteria 2, WARP MASQUE"), kind) {
+            kind = it
+            cascade.visibility = if (it == "mrtt") View.VISIBLE else View.GONE
+            xray.visibility = if (it == "xray") View.VISIBLE else View.GONE
+        }
+        body.addView(cascade)
+        body.addView(xray)
+        body.addView(ui.button("Добавить исходящее", primary = true) {
+            val label = name.text.toString().trim()
+            val address = host.text.toString().trim()
+            val number = port.text.toString().toIntOrNull() ?: 0
+            val secret = if (kind == "mrtt") password.text.toString() else outbound.text.toString()
+            if (label.isBlank() || address.isBlank() || secret.isBlank() || (kind == "mrtt" && number !in 1..65535) ||
+                (kind == "xray" && runCatching { org.json.JSONObject(secret) }.isFailure)) {
+                Toast.makeText(this, "Проверьте параметры исходящего", Toast.LENGTH_LONG).show()
+            } else {
+                sheet.dismiss()
+                request(access.password, { mrttAdmin.createExit(kind, label, address, number, secret) }) { routes(access) }
+            }
+        })
+        sheet.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(body) })
+        sheet.show()
+    }
+
     private fun createRouting(access: QwdttAdmin.Access, exits: org.json.JSONArray?) {
         val sheet = MobileSheetDialog(this)
         val body = ui.column(20)
@@ -383,6 +419,7 @@ class QwdttAccessActivity : ServerScreenActivity() {
                 }
             }
             addChoice(false)
+            body.addView(ui.textButton("Добавить исходящее") { sheet.dismiss(); newExit(access) })
             addChoice(true)
             body.addView(ui.textButton("Создать профиль правил") {
                 sheet.dismiss()
