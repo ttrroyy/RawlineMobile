@@ -276,7 +276,7 @@ for cycle in range(2):
         assert int(reading.group(1)) >= 250, 'Current probe did not measure the controlled delay'
         response_delay=0.0
         # 1500 is selected by default; apply a new MTU while the VPN is running.
-        tap('Settings');tap('TUN and proxy settings');tap('MTU');tap('9000')
+        tap('Settings');tap('TUN and proxy settings');tap('MTU');tap('9000', settle=.45)
         (out/'36-themed-reload-panel.png').write_bytes(subprocess.check_output([adb,'exec-out','screencap','-p']))
         tap('Apply', settle=0)
         for _ in range(40):
@@ -287,6 +287,8 @@ for cycle in range(2):
                 break
             time.sleep(.25)
         else:
+            (out/'reload-failed.xml').write_text(xml())
+            (out/'reload-connectivity.txt').write_text(shell('dumpsys','connectivity'))
             raise AssertionError('No replacement TUN after settings reload')
         shell('input','keyevent','4');time.sleep(.3);shell('input','keyevent','4');time.sleep(1)
         wait_for('Connect or disconnect VPN, Connected')
