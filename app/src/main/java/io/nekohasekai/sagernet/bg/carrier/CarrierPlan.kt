@@ -56,11 +56,7 @@ class CarrierPlan private constructor(
                 if(profile.provider == "direct") profile
                 else {
                     val token = AccountLab.turnAccount("freeturn", profile.server, profile.serverPort, "vk", interactive)?.string("token").orEmpty()
-                    val hashes = AccountLab.hashAccount()
-                    val base = if(profile.hashSource == "auto")
-                        profile.withCalls(hashes.selectedHashes(hashes.selectionKey(profile.type, profile.server, profile.serverPort)).ifEmpty { hashes.hashes(1, interactive) })
-                        else copyOf(profile)
-                    base.also { it.vkToken = token }
+                    copyOf(profile).also { it.vkToken = token }
                 }
             }
             profile is Qwdtt && profile.type in listOf("qwdtt","wdttplus") && AccountLab.profileAccount(profile.type,profile.server,profile.serverPort,(profile as? Qwdtt)?.password.orEmpty())=="teams" ->

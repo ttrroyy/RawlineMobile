@@ -17,7 +17,6 @@ import app.rawline.mobile.R
 import app.rawline.mobile.deploy.DeployServer
 import app.rawline.mobile.deploy.DeployStore
 import app.rawline.mobile.deploy.QwdttAdmin
-import app.rawline.mobile.outbound.types.VkCallHash
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,7 +154,7 @@ class QwdttAccessActivity : ServerScreenActivity() {
             .setPositiveButton("Удалить") { _, _ -> request(access.password, { admin.delete(access.password) }) { refresh() } }.show()
     }
 
-    /** Create or edit: name, VK hashes one per field (sent comma-joined), days and devices. */
+    /** Create or edit: name, days and devices. */
     private fun form(existing: QwdttAdmin.Access?) {
         if (mrtt && existing != null) request(existing.password, { mrttAdmin.binding(existing.password) }) { form(existing, it) }
         else form(existing, emptyMap())
@@ -185,29 +184,6 @@ class QwdttAccessActivity : ServerScreenActivity() {
                 else "С аккаунтом сервера конфиг получает TURN от сервера через MDTT; без него клиент работает через свой аккаунт VK или MAX.", 13f, MobilePalette.muted)
                 .apply { setPadding(0, ui.dp(8), 0, 0) })
         }
-        val hashTitle = ui.text("VK хеши", 14f, MobilePalette.muted).apply { setPadding(0, ui.dp(14), 0, 0) }
-        if (!mrtt) body.addView(hashTitle)
-        val hashBox = ui.column()
-        fun addHash(value: String) {
-            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            val field = ui.input("VK хеш или ссылка на звонок", value)
-            row.addView(field, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(ui.iconButton(R.drawable.ic_navigation_close, "Убрать хеш") { if (hashBox.childCount > 1) hashBox.removeView(row) else field.setText("") },
-                LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
-            hashBox.addView(row)
-        }
-        (existing?.hashes?.ifEmpty { null } ?: listOf("")).forEach(::addHash)
-        if (!mrtt) body.addView(hashBox)
-        if (!mrtt) body.addView(LinearLayout(this).apply {
-            addView(ui.textButton("+ Добавить хеш") { addHash("") })
-        })
-        if (!mrtt) ui.createdCallsButton(body, 16) { picked ->
-            val present = (0 until hashBox.childCount).map { ((hashBox.getChildAt(it) as LinearLayout).getChildAt(0) as android.widget.EditText).text.toString().let(VkCallHash::strip) }
-            for (hash in picked.filter { it !in present }) {
-                val empty = (0 until hashBox.childCount).map { (hashBox.getChildAt(it) as LinearLayout).getChildAt(0) as android.widget.EditText }.firstOrNull { it.text.isBlank() }
-                if (empty != null) empty.setText(hash) else addHash(hash)
-            }
-        }
         val left = ui.column(); val right = ui.column()
         val days = ui.field(left, if (existing == null) "Дней" else "Продлить на дней (пусто — без изменений)", if (existing == null) "30" else "", number = true)
         val devices = ui.field(right, "Устройств", (existing?.maxDevices ?: 1).toString(), number = true)
@@ -217,10 +193,6 @@ class QwdttAccessActivity : ServerScreenActivity() {
         })
         body.addView(ui.gap(12))
         body.addView(ui.button(if (existing == null) "Создать" else "Сохранить", primary = true) {
-            val hashes = (0 until hashBox.childCount).mapNotNull { index ->
-                ((hashBox.getChildAt(index) as LinearLayout).getChildAt(0) as android.widget.EditText).text.toString()
-                    .let(VkCallHash::strip).takeIf { it.isNotEmpty() }
-            }.distinct()
             val maxDevices = devices.text.toString().toIntOrNull()?.takeIf { it in 1..100 }
                 ?: return@button Toast.makeText(this, "Устройств: от 1 до 100", Toast.LENGTH_SHORT).show()
             val dayCount = days.text.toString().toIntOrNull()
@@ -236,8 +208,8 @@ class QwdttAccessActivity : ServerScreenActivity() {
                 val left = ((saved.expiresAt - System.currentTimeMillis() / 1000 + 86399) / 86400).coerceIn(1, 365).toInt()
                 mrttAdmin.bind(saved.password, accounts, left)
             }
-            if (existing == null) request(null, { admin.create(label.text.toString().trim(), hashes, dayCount!!, maxDevices).also(::bindAfter) }) { refresh(); details(it) }
-            else request(existing.password, { admin.update(existing.password, label.text.toString().trim(), if (mrtt) null else hashes, maxDevices, dayCount).also(::bindAfter) }) { refresh(); details(it) }
+            if (existing == null) request(null, { admin.create(label.text.toString().trim(), emptyList(), dayCount!!, maxDevices).also(::bindAfter) }) { refresh(); details(it) }
+            else request(existing.password, { admin.update(existing.password, label.text.toString().trim(), null, maxDevices, dayCount).also(::bindAfter) }) { refresh(); details(it) }
         })
         sheet.setContentView(ScrollView(MobilePalette.scrollContext(this)).apply { addView(body) }); sheet.show()
     }
