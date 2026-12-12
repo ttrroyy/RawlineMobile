@@ -9,6 +9,7 @@ import app.rawline.mobile.outbound.json.JsonInput
 import app.rawline.mobile.outbound.json.jsonObjectOf
 import org.junit.Assert.*
 import org.junit.Test
+import app.rawline.mobile.bg.carrier.*
 
 /** MRTT 1.5 links (LegacyMrttLink of the app), server bindings and the server bundle. */
 class MrttLinkTest {
@@ -50,6 +51,41 @@ class MrttLinkTest {
         val plain = "connect?v=3&host=vpn.example.com&peer=46000&password=p&binding=" + encode(grant)
         assertEquals("vk", Mrtt.importLink(link(plain))!!.string("provider"))
         assertNull(Mrtt.importLink(link(plain.replace("peer=46000", "peer=46001"))))
+    }
+    @Test fun v3AccountModeSurvivesSharingAndLatencyProbes() {
+        val peer = "vpn.example.com:46000"
+        val grants = listOf("vk","max").map { service ->
+            jsonObjectOf("provider" to service, "peer" to peer, "url" to "https://vpn.example.com:56002/api/turn-binding",
+                "grant" to Mrtt.bindingGrant(service,"p"), "pin" to pin, "dns" to "m.example.org", "dk" to key)
+        }
+        val binding = jsonObjectOf("selected" to "max", "server_selected" to false,
+            "bindings" to app.rawline.mobile.outbound.json.JsonArray.of(*grants.toTypedArray()))
+        val profile = Mrtt()
+        assertTrue(profile.parseFromLink(link("connect?v=3&host=vpn.example.com&peer=46000&password=p&binding="+encode(binding.toCompact()))))
+        assertFalse(profile.useServer)
+        assertEquals("max",profile.provider)
+        for (service in listOf("vk","max")) for (bound in listOf(false,true)) {
+            profile.provider=service
+            profile.useServer=bound
+            val copy=Mrtt()
+            assertTrue(copy.parseFromLink(profile.exportToLink()))
+            assertEquals(service,copy.provider)
+            assertEquals(bound,copy.useServer)
+            copy.turnAccount=jsonObjectOf("provider" to service,"token" to "fixture")
+            val config=copy.privateConfig(1080,1081,CarrierBridgeCredentials.fresh())
+            val probe=JsonInput.parseObject(NativeSessionPolicy.probeConfig(CarrierKind.MRTT,config.toCompact(),false))
+            for (runtime in listOf(config,probe)) {
+                assertEquals(bound,runtime.contains("binding"))
+                assertEquals(!bound,runtime.contains("turn_account"))
+                assertEquals(service,runtime.obj(if(bound) "binding" else "turn_account").string("provider"))
+                assertFalse(runtime.contains("teams"))
+            }
+            assertTrue(NativeSessionPolicy.sharesRemoteSession(CarrierKind.MRTT,config.toCompact(),CarrierKind.MRTT,probe.toCompact()))
+        }
+        profile.provider="teams"
+        val guest=profile.privateConfig(1080,1081,CarrierBridgeCredentials.fresh())
+        assertTrue(guest.bool("teams"))
+        assertFalse(guest.contains("binding") || guest.contains("turn_account"))
     }
     @Test fun sharingADeployedClientUpdatesOnlyThePeerPort() {
         val stale = "connect?v=2&host=vpn.example.com&peer=43000&password=a%2Bb&future=%2B"

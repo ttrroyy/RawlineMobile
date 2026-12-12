@@ -143,10 +143,10 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             DataStore.profileCacheStore.putString(cache("options"),rest.toCompact())
         }
         val order = when(type) {
-            "qwdtt" -> listOf("name","server","server_port","mode","password","hash_source") + (1..app.rawline.mobile.outbound.types.Qwdtt.MAX_HASHES).map { "hash_$it" } + listOf("raw_port","direct_port","diag_key","workers","turn_tcp","custom_turn_ips","vk_anon_path","captcha_mode","obfs","go_dns","device_id")
+            "qwdtt" -> listOf("name","server","server_port","mode","password","raw_port","direct_port","diag_key","workers","turn_tcp","custom_turn_ips","obfs","go_dns","device_id")
             "mrtt" -> listOf("name","server","server_port","password","provider","use_server","workers","turn_transport","srtp_mode","custom_turn_ips")
-            "csqtt" -> listOf("name","server","server_port","csqtt_version","password","hash_source","vk_access_token") + (1..6).map { "hash_$it" } + listOf("workers","turn_transport","srtp_mode","vk_anon_path","captcha_mode","obfs","fingerprint","client_ids","custom_turn_ips","device_id")
-            "wdttplus" -> listOf("name","server","server_port","engine","mode","raw_port","wg_port","local_port","password","hash_source") + (1..if (document.bool("legacy")) 6 else 4).map { "hash_$it" } + listOf("workers","captcha_mode","tcp_only","turn_sni","rt_masque","rt_masque_server_bootstrap","device_id")
+            "csqtt" -> listOf("name","server","server_port","csqtt_version","password","workers","turn_transport","srtp_mode","obfs","fingerprint","client_ids","custom_turn_ips","device_id")
+            "wdttplus" -> listOf("name","server","server_port","engine","mode","raw_port","wg_port","local_port","password","workers","tcp_only","turn_sni","rt_masque","rt_masque_server_bootstrap","device_id")
             "openflux" -> listOf("name","secret") + openFluxKinds.map { "transport_$it" } + listOf("context")
             "dnstt" -> listOf("name","domain","pubkey","resolvers") + backendFields
             "vaydns" -> listOf("name","domain","pubkey","resolvers","record_type","dnstt_compat","clientid_size","idle_timeout","keepalive") + backendFields
@@ -170,13 +170,6 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             for(i in 1..freeturnSlots()) {
                 fields["hash_$i"]=calls.getOrElse(i-1) { "" }
                 DataStore.profileCacheStore.putString(cache("hash_$i"),calls.getOrElse(i-1) { "" })
-            }
-        }
-        if(type in listOf("qwdtt","csqtt","wdttplus")) {
-            val hashes=document.array("hashes").strings()
-            for(i in 1..order.count { it.matches(Regex("hash_[0-9]+")) }) {
-                fields["hash_$i"]=hashes.getOrElse(i-1) { "" }
-                DataStore.profileCacheStore.putString(cache("hash_$i"),hashes.getOrElse(i-1) { "" })
             }
         }
         if(type=="openflux") for(kind in openFluxKinds) {
@@ -234,11 +227,6 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         if(type=="freeturn") result["hash_source"]="manual"
         if(type=="freeturn")
             result["links"]=fields.keys.filter { it.startsWith("hash_") && it != "hash_source" }.map { DataStore.profileCacheStore.getString(cache(it))?.trim().orEmpty() }.filter { it.isNotEmpty() }.joinToString("\n")
-        if(type in listOf("qwdtt","csqtt","wdttplus")) {
-            result["hashes"]=JsonArray.of(*fields.keys.filter { it.startsWith("hash_") && it != "hash_source" }.map { DataStore.profileCacheStore.getString(cache(it))?.trim().orEmpty() }.filter { it.isNotEmpty() }.toTypedArray())
-            // Hand-edited slots win over the subscription's on the next refresh.
-            if(result.array("hashes").strings()!=document.array("hashes").strings()) result["manual_hashes_override"]=true
-        }
         if(type=="olcrtc") {
             val transport=DataStore.profileCacheStore.getString(cache("transport")).orEmpty()
             val options=result.obj("options")
@@ -284,7 +272,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         if(candidate is app.rawline.mobile.outbound.types.Freeturn) candidate.vkToken="validation"
         if (candidate is NativeCarrier) app.rawline.mobile.bg.carrier.CarrierPlan.forValidation(candidate).privateConfig(1080,1081,CarrierBridgeCredentials("validation","validation"))
         require(parseFromJson(result))
-        if(accountChoice!=null && result.string("provider")!="teams") app.rawline.mobile.bg.carrier.AccountLab.setProfileAccount(type,result.string("server").trim(),
+        if(accountChoice!=null && result.string("provider")!="teams" && !(this is app.rawline.mobile.outbound.types.Mrtt && useServer && hasServerBinding())) app.rawline.mobile.bg.carrier.AccountLab.setProfileAccount(type,result.string("server").trim(),
             if(result.contains("server_port")) result.int("server_port") else 0,accountChoice!!,result.string("password"))
     }
 
@@ -449,8 +437,9 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             if(editingOutbound.type=="mrtt") {
                 // The server's account only where the link carries a server binding (MDTT).
                 val teams=DataStore.profileCacheStore.getString(cache("provider"))=="teams"
-                accountPick.isVisible=!teams
-                editors["use_server"]?.isVisible=!teams && (editingOutbound as app.rawline.mobile.outbound.types.Mrtt).hasServerBinding()
+                val canUseServer=!teams && (editingOutbound as app.rawline.mobile.outbound.types.Mrtt).hasServerBinding()
+                accountPick.isVisible=!teams && !(canUseServer && DataStore.profileCacheStore.getString(cache("use_server")).toBoolean())
+                editors["use_server"]?.isVisible=canUseServer
                 (editors["workers"] as? ListPreference)?.apply {
                     entries=(1..app.rawline.mobile.outbound.types.Mrtt.MAX_WORKERS).map(Int::toString).toTypedArray();entryValues=entries
                     value=(DataStore.profileCacheStore.getString(cache("workers"))?.toIntOrNull() ?: app.rawline.mobile.outbound.types.Mrtt.DEFAULT_WORKERS)
@@ -459,7 +448,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             }
             // With a lab account the call is the account's: the hashes matter only in the hash mode.
             if(editingOutbound.type in listOf("qwdtt","csqtt","wdttplus")) {
-                for((key,editor) in editors) if(key.startsWith("hash_") || key in listOf("vk_access_token","vk_anon_path","captcha_mode")) editor.isVisible=false
+                for((key,editor) in editors) if(key.startsWith("hash_") || key in listOf("vk_access_token")) editor.isVisible=false
             }
             refreshAccountPick()
             if(editingOutbound.type in listOf("qwdtt","csqtt","wdttplus")) {
@@ -493,7 +482,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                     // With a data store the framework re-reads a non-persistent switch on attach and finds only the default value.
                     isChecked = DataStore.profileCacheStore.getString(cache(path)).toBoolean()
                     setDefaultValue(isChecked)
-                    setOnPreferenceChangeListener { _, next -> DataStore.profileCacheStore.putString(cache(path), next.toString()); true }
+                    setOnPreferenceChangeListener { _, next -> DataStore.profileCacheStore.putString(cache(path), next.toString()); refreshEditors(); true }
                 }
                 choices.containsKey(key) || key=="workers" -> SimpleMenuPreference(requireContext()).apply {
                     if(key == "hash_source") optionEnabled = { index -> index != 1 || (editingOutbound.type in listOf("qwdtt","csqtt","mrtt","wdttplus","freeturn") && app.rawline.mobile.bg.carrier.AccountLab.hashAccount().linked() && !app.rawline.mobile.bg.carrier.AccountLab.hashAccount().needsRelink()) }

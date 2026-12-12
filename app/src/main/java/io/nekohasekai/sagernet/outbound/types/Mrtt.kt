@@ -43,7 +43,12 @@ class Mrtt:Qwdtt() {
         provider=obj.string("provider").ifEmpty { if(obj.string("transport")=="max") "max" else "vk" }
         serverAccess=obj.string("server_access").takeIf { jsonObject(it)!=null }.orEmpty()
         binding=obj.string("binding")
-        useServer=if(obj.contains("use_server")) obj.bool("use_server") else true
+        val saved=jsonObject(binding)
+        useServer=when {
+            obj.contains("use_server") -> obj.bool("use_server")
+            saved?.contains("server_selected")==true -> saved.bool("server_selected")
+            else -> true
+        }
         workers=(if(obj.contains("workers")) obj.int("workers") else DEFAULT_WORKERS).coerceIn(1,MAX_WORKERS)
         clientPort=if(obj.contains("client_port")) obj.int("client_port") else 9000
         diagKey=obj.string("diag_key")
@@ -75,7 +80,13 @@ class Mrtt:Qwdtt() {
             "password="+encode(password),"client=$clientPort","workers=$workers")
         if(diagKey.isNotEmpty()) query+="dk="+encode(diagKey)
         if(serverAccess.isNotEmpty()) query+="sa="+encode(serverAccess)
-        if(binding.isNotEmpty()) query+="binding="+encode(binding)
+        if(binding.isNotEmpty()) {
+            val saved=requireNotNull(jsonObject(binding))
+            if(saved.contains("bindings") && bindingGrants(saved).any { it.string("provider")==provider })
+                saved["selected"]=provider
+            saved["server_selected"]=useServer && provider!="teams"
+            query+="binding="+encode(saved.toCompact())
+        }
         return SCHEME+encrypt("connect?"+query.joinToString("&"))
     }
 
@@ -246,6 +257,7 @@ class Mrtt:Qwdtt() {
                 val active=bindingGrants(parsed).lastOrNull { it.string("provider")==selected }?.let { validGrant(it,Hosts.displayAddress(host,port)) } ?: false
                 if(secret.isBlank() || !active) return null
                 obj["binding"]=bindingText
+                if(parsed.contains("server_selected")) obj["use_server"]=parsed.bool("server_selected")
                 obj["provider"]=selected
             } else {
                 val prov=accessJson?.string("prov").orEmpty()
