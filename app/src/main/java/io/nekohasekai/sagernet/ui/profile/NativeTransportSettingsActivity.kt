@@ -39,7 +39,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
     /** The profile's lab account: empty for the first bound one, a slot, or AccountLab.HASHES; null where the type has none. */
     private var accountChoice: String? = null
     /** A lab account gives this profile its calls; otherwise its hashes do. */
-    private fun accountMode() = accountChoice != app.rawline.mobile.bg.carrier.AccountLab.HASHES && app.rawline.mobile.bg.carrier.AccountLab.linkedVk().isNotEmpty()
+
     /** FreeTurn's calls, one per line or comma, as its client reads them. */
     private fun freeturnCalls() = document.string("links").split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
     /** Six fields as CSQTT has; a profile that came with more calls keeps a field for each. */
@@ -124,7 +124,10 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 document["backend"]=backend
             }
         }
-        if (type in listOf("l2tp", "ikev2") && !document.contains("server_port")) document["server_port"] = 500
+        if (type in listOf("l2tp", "ikev2")) {
+            if (!document.contains("server")) document["server"] = ""
+            if (!document.contains("server_port")) document["server_port"] = 500
+        }
         if(type == "sstp") {
             for((key,value) in mapOf("server" to "","server_port" to 443,"username" to "","password" to "","sni" to "","allow_insecure" to false,"use_server_dns" to false))
                 if(!document.contains(key)) document[key]=value
@@ -309,9 +312,9 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         // The account is the launch's: the check stands in for it.
         if(candidate is app.rawline.mobile.outbound.types.Mrtt) candidate.turnAccount=jsonObjectOf("provider" to candidate.provider,"token" to "validation")
         if(candidate is app.rawline.mobile.outbound.types.Freeturn) candidate.vkToken="validation"
-        (candidate as NativeCarrier).privateConfig(1080,1081,CarrierBridgeCredentials("validation","validation"))
+        if (candidate is NativeCarrier) candidate.privateConfig(1080,1081,CarrierBridgeCredentials("validation","validation"))
         require(parseFromJson(result))
-        if(accountChoice!=null) app.rawline.mobile.bg.carrier.AccountLab.setProfileAccount(type,result.string("server").trim(),
+        if(accountChoice!=null && result.string("provider")!="teams") app.rawline.mobile.bg.carrier.AccountLab.setProfileAccount(type,result.string("server").trim(),
             if(result.contains("server_port")) result.int("server_port") else 0,accountChoice!!)
     }
 
@@ -408,8 +411,8 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             captions["transport"]=listOf("Яндекс Документы","Яндекс Волга","MAX","Яндекс Доски","Mail.ru","МТС Линк","Телемост","Cups.online","Авито","Яндекс Документы, несколько")
         }
         if(editingOutbound.type=="mrtt") {
-            choices["provider"]=listOf("vk","max")
-            captions["provider"]=listOf("VK","MAX")
+            choices["provider"]=listOf("vk","max","teams")
+            captions["provider"]=listOf("VK","MAX","VK Teams (без аккаунта)")
             choices["turn_transport"]=listOf("udp","tcp")
             captions["turn_transport"]=listOf("UDP","TCP")
             choices["srtp_mode"]=listOf("auto","wrap","dtls")
@@ -448,20 +451,17 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             val provider=accountProvider()
             val first="" to "Первый аккаунт ${provider.uppercase()} (по умолчанию)"
             val bound=lab.accounts().filter { it.provider==provider }.map { it.id to it.name }
-            val hashes=if(accountType in listOf("qwdtt","csqtt","wdttplus")) listOf(lab.HASHES to "Режим хешей") else emptyList()
-            return listOf(first)+bound+hashes
+            return listOf(first)+bound+if(accountType in listOf("qwdtt","wdttplus")) listOf("teams" to "VK Teams (без аккаунта)") else emptyList()
         }
         fun refreshAccountPick() {
             if(accountChoice==null) return
             val provider=accountProvider()
             accountPick.title=if(provider=="max") "Аккаунт MAX" else "Аккаунт VK"
             val options=accountOptions()
-            val linked=options.size>1+(if(accountType in listOf("qwdtt","csqtt","wdttplus")) 1 else 0)
-            val choice=accountChoice!!.takeIf { it==lab.HASHES || it.startsWith(if(provider=="max") "max" else "account") }.orEmpty()
+            val choice=accountChoice!!.takeIf { it=="teams" || it.startsWith(if(provider=="max") "max" else "account") }.orEmpty()
             accountPick.summary=when {
-                choice==lab.HASHES -> "Режим хешей: звонок по хешам профиля"
-                !linked -> if(accountType in listOf("qwdtt","csqtt","wdttplus")) "Аккаунтов нет: профиль работает по хешам. Привяжите аккаунт в лаборатории аккаунтов"
-                    else "Аккаунтов нет: привяжите ${provider.uppercase()} в лаборатории аккаунтов"
+                choice=="teams" -> "VK Teams (без аккаунта)"
+                options.none { it.first.startsWith("account") || it.first.startsWith("max") } -> "Привяжите ${provider.uppercase()} в лаборатории аккаунтов"
                 else -> options.firstOrNull { it.first==choice }?.second ?: "Аккаунт отвязан: выберите другой"
             }
         }
@@ -474,9 +474,9 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         }
         fun refreshEditors() {
             val source=DataStore.profileCacheStore.getString(cache("hash_source"))
-            val automatic = source in listOf("auto","auto_js")
+            val automatic = editingOutbound.type in listOf("qwdtt","csqtt","wdttplus") || source in listOf("auto","auto_js")
             hashPick.isVisible=source=="auto" && editingOutbound.type!="freeturn"
-            if(hashPick.isVisible) refreshHashPick()
+            if(hashPick.isVisible && editingOutbound.type !in listOf("qwdtt","csqtt","wdttplus")) refreshHashPick()
             editors["vk_access_token"]?.isVisible=source=="auto_js"
             (editors["vk_access_token"] as? EditTextPreference)?.dialogMessage="Необязательно: если поле пустое, токен берётся из общей привязки VK в разделе «Деплой протоколов»."
             editors["rt_masque_server_bootstrap"]?.isEnabled=DataStore.profileCacheStore.getString(cache("rt_masque")) == "true"
@@ -493,7 +493,9 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             }
             if(editingOutbound.type=="mrtt") {
                 // The server's account only where the link carries a server binding (MDTT).
-                editors["use_server"]?.isVisible=(editingOutbound as app.rawline.mobile.outbound.types.Mrtt).hasServerBinding()
+                val teams=DataStore.profileCacheStore.getString(cache("provider"))=="teams"
+                accountPick.isVisible=!teams
+                editors["use_server"]?.isVisible=!teams && (editingOutbound as app.rawline.mobile.outbound.types.Mrtt).hasServerBinding()
                 (editors["workers"] as? ListPreference)?.apply {
                     entries=(1..app.rawline.mobile.outbound.types.Mrtt.MAX_WORKERS).map(Int::toString).toTypedArray();entryValues=entries
                     value=(DataStore.profileCacheStore.getString(cache("workers"))?.toIntOrNull() ?: app.rawline.mobile.outbound.types.Mrtt.DEFAULT_WORKERS)
@@ -501,7 +503,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 }
             }
             // With a lab account the call is the account's: the hashes matter only in the hash mode.
-            if(editingOutbound.type in listOf("qwdtt","csqtt","wdttplus") && accountMode()) {
+            if(editingOutbound.type in listOf("qwdtt","csqtt","wdttplus")) {
                 hashPick.isVisible=false;checkButton.isVisible=false
                 for((key,editor) in editors) if(key.startsWith("hash_") || key in listOf("vk_access_token","vk_anon_path","captcha_mode")) editor.isVisible=false
             }

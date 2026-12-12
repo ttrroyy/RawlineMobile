@@ -62,17 +62,13 @@ object AccountLab {
         DataStore.configurationStore.putString(SELECTION, all.toString())
     }
 
-    /**
-     * RelayTurnAccount of the desktop: [HASHES] gives null (the profile's hashes), none chosen the first bound account
-     * of [provider]. A chosen account that was unbound is an error, and so is MRTT without any account.
-     */
+    // Legacy hash selections fall back to the first linked account.
     internal fun chooseSlot(type: String, chosen: String, linked: List<String>, provider: String): String? {
-        if (chosen == HASHES) return null
         val family = if (provider == "max") "max" else "account"
         // An account of the other service (MRTT switched from VK to MAX) counts as none chosen.
         val wanted = chosen.takeIf { it.startsWith(family) }.orEmpty()
         if (wanted.isEmpty()) return linked.firstOrNull()
-            ?: if (type == "mrtt") error("Привяжите аккаунт ${provider.uppercase()} в лаборатории аккаунтов: профиль MRTT работает через него") else null
+            ?: error("Привяжите аккаунт ${provider.uppercase()} в лаборатории аккаунтов для ${type.uppercase()}")
         check(wanted in linked) { "Аккаунт ${provider.uppercase()} профиля отвязан. Выберите другой аккаунт в профиле" }
         return wanted
     }

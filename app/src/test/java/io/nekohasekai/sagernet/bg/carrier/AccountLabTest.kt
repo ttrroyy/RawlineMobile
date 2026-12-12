@@ -11,9 +11,8 @@ class AccountLabTest {
         val linked = listOf("account-2", "account-5")
         assertEquals("account-2", AccountLab.chooseSlot("qwdtt", "", linked, "vk"))
         assertEquals("account-5", AccountLab.chooseSlot("qwdtt", "account-5", linked, "vk"))
-        assertNull(AccountLab.chooseSlot("qwdtt", AccountLab.HASHES, linked, "vk"))
-        // Without accounts the relay profile keeps its hashes; MRTT 1.3 has none and needs an account.
-        assertNull(AccountLab.chooseSlot("csqtt", "", emptyList(), "vk"))
+        assertEquals("account-2", AccountLab.chooseSlot("qwdtt", AccountLab.HASHES, linked, "vk"))
+        assertThrows(IllegalStateException::class.java) { AccountLab.chooseSlot("csqtt", "", emptyList(), "vk") }
         assertThrows(IllegalStateException::class.java) { AccountLab.chooseSlot("mrtt", "", emptyList(), "max") }
         // A chosen account that was unbound is an error, never a silent switch to another one.
         assertThrows(IllegalStateException::class.java) { AccountLab.chooseSlot("qwdtt", "account-3", linked, "vk") }

@@ -31,7 +31,7 @@ class Mrtt:Qwdtt() {
     var turnTransport="udp"
     var srtpMode="auto"
     init { type="mrtt";serverPort=46000;workers=DEFAULT_WORKERS;turnTcp=false }
-    override fun displayType()="MRTT ("+(if(provider=="max") "MAX" else "VK")+")"
+    override fun displayType()="MRTT ("+(if(provider=="max") "MAX" else if(provider=="teams") "VK Teams" else "VK")+")"
 
     override fun parseFromJson(obj:JsonObject):Boolean {
         if(obj.string("type")!="mrtt") return false
@@ -54,7 +54,7 @@ class Mrtt:Qwdtt() {
         deviceIdProvided=obj.string("device_id").isNotEmpty()
         if(deviceIdProvided) deviceId=obj.string("device_id")
         hashes=emptyList();hashSource="manual"
-        return server.isNotEmpty() && serverPort in 1..65535 && provider in listOf("vk","max") &&
+        return server.isNotEmpty() && serverPort in 1..65535 && provider in listOf("vk","max","teams") &&
             password.toByteArray(Charsets.UTF_8).size<=256 && password.none { it=='|' || it.isISOControl() } &&
             srtpMode in listOf("auto","wrap","dtls") && clientPort in 1..65535 && diagKey.length<=512 &&
             serverAccess.length<=2048 && binding.length<=8192
@@ -115,7 +115,8 @@ class Mrtt:Qwdtt() {
             "listen" to Hosts.displayAddress("127.0.0.1",udpPort),"socks" to Hosts.displayAddress("127.0.0.1",port),
             "socks_user" to credentials.username,"socks_pass" to credentials.password)
         var limit=MAX_WORKERS
-        if(useServer && hasServerBinding()) {
+        if(provider=="teams") config["teams"]=true
+        else if(useServer && hasServerBinding()) {
             val grant=runCatching { serverBinding(provider) }.getOrElse { throw IllegalArgumentException("MRTT: "+it.message) }
             limit=if(grant.contains("workers")) grant.int("workers") else MAX_WORKERS
             config["binding"]=jsonObjectOf("provider" to grant.string("provider"),"url" to grant.string("url"),"grant" to grant.string("grant"),

@@ -282,7 +282,15 @@ abstract class ProfileSettingsActivity<T : Outbound>(
     /** Opens the JSON editor on the ExportToJson of the outbound with the screen's pending edits applied. */
     fun openRawJsonEditor() {
         val outbound = ensureEditingOutbound()
-        outbound.serialize()
+        try {
+            outbound.serialize()
+        } catch (e: IllegalArgumentException) {
+            Toast.makeText(this, e.message ?: getString(R.string.raw_json_invalid), Toast.LENGTH_LONG).show()
+            return
+        } catch (e: IllegalStateException) {
+            Toast.makeText(this, e.message ?: getString(R.string.raw_json_invalid), Toast.LENGTH_LONG).show()
+            return
+        }
         val text = ProfileJson.text(outbound)
         DataStore.profileCacheStore.putString(KEY_RAW_JSON, text)
         rawJsonSynced = text

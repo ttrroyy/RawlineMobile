@@ -21,10 +21,9 @@ import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
 /**
  * The account lab: up to nine VK and nine MAX accounts, bound as MRTT 1.3 binds them. Relay profiles take TURN from
- * the first bound account unless their editor picks another; "#" creates call hashes with the chosen VK account.
+ * the first bound account unless their editor picks another.
  */
 class AccountLabFragment : PreferenceFragmentCompat() {
-    private var hashItem: MenuItem? = null
     private class Row(val slot: String, val title: String, val summary: String)
 
     override fun onCreateAnimator(transit: Int, enter: Boolean, nextAnim: Int): android.animation.Animator? =
@@ -41,21 +40,6 @@ class AccountLabFragment : PreferenceFragmentCompat() {
     override fun onResume() {
         super.onResume()
         reload()
-        hashItem = (parentFragment as? ToolbarFragment)?.toolbar?.menu?.add("#")?.apply {
-            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            setOnMenuItemClickListener { openHashes(); true }
-        }
-    }
-
-    override fun onPause() {
-        hashItem?.let { (parentFragment as? ToolbarFragment)?.toolbar?.menu?.removeItem(it.itemId) }
-        hashItem = null
-        super.onPause()
-    }
-
-    private fun openHashes() {
-        if (AccountLab.linkedVk().isEmpty()) Toast.makeText(requireContext(), "Сначала привяжите аккаунт VK", Toast.LENGTH_LONG).show()
-        else startActivity(Intent(requireContext(), VkHashesActivity::class.java))
     }
 
     private fun vkLogin(slot: String, fresh: Boolean) = startActivity(Intent(requireContext(), VkRelayActivity::class.java)
@@ -111,21 +95,6 @@ class AccountLabFragment : PreferenceFragmentCompat() {
         max.forEach { row -> account(maxGroup, row, R.drawable.ic_mobile_max, { maxLogin(row.slot, false) }) { unlinkMax(row.slot) } }
         AccountLab.freeSlot("max")?.let { slot -> add(maxGroup, if (max.isEmpty()) "Привязать MAX" else "Добавить аккаунт MAX", R.drawable.ic_mobile_max) { maxLogin(slot, max.isNotEmpty()) } }
 
-        val hashes = category("Хеши звонков")
-        val ready = vk.isNotEmpty()
-        hashes.addPreference(SimpleMenuPreference(context).apply {
-            key = "vkRelayDefaultHashes"; title = "Хеши новых профилей qWDTT, CSQTT и WDTT Plus"; setIcon(R.drawable.ic_mobile_hash)
-            isPersistent = false; entries = arrayOf("Вручную", "Авто"); entryValues = arrayOf("manual", "auto")
-            optionEnabled = { index -> index != 1 || ready }
-            value = DataStore.configurationStore.getString(VkRelayAccount.DEFAULT_SOURCE, "manual").takeIf { it == "auto" && ready } ?: "manual"
-            summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
-            setOnPreferenceChangeListener { _, next -> if (next == "auto" && !ready) false else { DataStore.configurationStore.putString(VkRelayAccount.DEFAULT_SOURCE, next as String); true } }
-        })
-        if (ready) add(hashes, "Генерация хешей", R.drawable.ic_mobile_hash) { openHashes() }
-        hashes.addPreference(Preference(context).apply {
-            summary = "В режиме Авто повышенные риски бана аккаунта ВК, используйте на свой страх и риск."
-            isSelectable = false; isPersistent = false; isIconSpaceReserved = false
-        })
         view?.let { MobileSettingsStyle.apply(this, it) }
     }
 

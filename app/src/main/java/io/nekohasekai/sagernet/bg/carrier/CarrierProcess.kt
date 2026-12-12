@@ -206,6 +206,19 @@ class CarrierProcess private constructor(private val process: Process, private v
                         val command = if (launchConfig != null) {
                             val args = launchConfig.getJSONArray("args")
                             val flags = (0 until args.length()).map { args.getString(it) }
+                            if ("-vk-teams=true" in flags) {
+                                val state = File(app.rawline.mobile.ktx.app.noBackupFilesDir, "wdttplus/teams")
+                                check(state.isDirectory || state.mkdirs()) { "Cannot create private VK Teams state" }
+                                val start = launchConfig.getJSONObject("start")
+                                val peer = flags[flags.indexOf("-peer")+1]
+                                val device = flags[flags.indexOf("-device-id")+1]
+                                val password = start.getString("connection_password")
+                                fun digest(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+                                val id = digest("wdttplus/teams/id\u0000$peer\u0000$device\u0000$password").take(16).joinToString("") { "%02x".format(it.toInt() and 255) }
+                                val secret = digest("wdttplus/teams/key\u0000$device\u0000$password\u0000$peer")
+                                start.put("teams_store",File(state,"$id.enc").absolutePath)
+                                start.put("teams_key",android.util.Base64.encodeToString(secret,android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING))
+                            }
                             val masque = if ("-rt-masque=true" in flags) {
                                 val state = File(app.rawline.mobile.ktx.app.noBackupFilesDir,"wdttplus")
                                 check(state.isDirectory || state.mkdirs()) { "Cannot create private WDTT Plus state" }
