@@ -309,13 +309,20 @@ class CarrierProcess private constructor(private val process: Process, private v
                                 send(command)
                             }
                         }
-                        runCatching { onStatus(if (kind in listOf(CarrierKind.QWDTT, CarrierKind.CSQTT, CarrierKind.MRTT, CarrierKind.WDTTPLUS, CarrierKind.FREETURN, CarrierKind.FREETURN_TCP)) NativeConnectionStage.AUTHORIZING else NativeConnectionStage.CONNECTING) }
+                        val authStage = if (kind == CarrierKind.MRTT)
+                            mrttAuthorization(app.rawline.mobile.outbound.json.JsonInput.parseObject(privateJson))
+                        else NativeConnectionStage.AUTHORIZING
+                        runCatching { onStatus(if (kind in listOf(CarrierKind.QWDTT, CarrierKind.CSQTT, CarrierKind.MRTT, CarrierKind.WDTTPLUS, CarrierKind.FREETURN, CarrierKind.FREETURN_TCP)) authStage else NativeConnectionStage.CONNECTING) }
                         val redactor = CarrierLogRedactor(privateJson, bridgeCredentials)
                         val totalWorkers = configuredWorkers(kind, privateJson)
                         moe.matsuri.nb4a.utils.CoreLog.write("[Info] [${kind.name}] Starting native transport")
                         val outputReader=Thread({ runCatching { child.inputStream.bufferedReader().use { input ->
                             input.forEachLine { line ->
-                                runCatching { onStatus(running.health.accept(line)) }
+                                runCatching {
+                                    val stage = running.health.accept(line)
+                                    onStatus(if (kind == CarrierKind.MRTT && (stage == NativeConnectionStage.AUTHORIZING ||
+                                        stage == NativeConnectionStage.PREPARING || stage == NativeConnectionStage.WAITING_VK)) authStage else stage)
+                                }
                                 if (totalWorkers > 0) running.health.activeWorkers()?.let { runCatching { onWorkers(it.coerceAtMost(totalWorkers), totalWorkers) } }
                                 running.captcha.accept(line)
                                 if(NativeSessionPolicy.unavailableCall(line)) running.unavailableCall.set(true)

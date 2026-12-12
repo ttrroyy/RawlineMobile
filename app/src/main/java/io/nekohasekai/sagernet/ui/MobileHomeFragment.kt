@@ -1631,6 +1631,10 @@ class MobileHomeFragment : ToolbarFragment() {
         val stage=if(testing && test.testCurrent) null else snapshot?.stage
         val caption=if(state == app.rawline.mobile.bg.BaseService.State.Stopping) getString(R.string.stopping)
         else if(testing || state.canStop || state.connected) getString(when(stage) {
+            app.rawline.mobile.bg.carrier.NativeConnectionStage.AUTH_MAX -> R.string.mrtt_auth_max
+            app.rawline.mobile.bg.carrier.NativeConnectionStage.BIND_MAX -> R.string.mrtt_bind_max
+            app.rawline.mobile.bg.carrier.NativeConnectionStage.BIND_VK -> R.string.mrtt_bind_vk
+            app.rawline.mobile.bg.carrier.NativeConnectionStage.AUTH_TEAMS -> R.string.mrtt_auth_teams
             app.rawline.mobile.bg.carrier.NativeConnectionStage.AUTHORIZING -> R.string.qmobile_vk_authorizing
             app.rawline.mobile.bg.carrier.NativeConnectionStage.CAPTCHA -> R.string.qmobile_vk_captcha
             app.rawline.mobile.bg.carrier.NativeConnectionStage.WAITING_VK -> R.string.qmobile_vk_waiting

@@ -224,6 +224,8 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 options[key]=when(text) { "true" -> true; "false" -> false; else -> text.toLongOrNull() ?: throw IllegalArgumentException("MasterDNS: в поле $key нужно число") }
             }
         }
+        // The form edits name, MRTT stores the display name in tag.
+        if (type=="mrtt") result["tag"]=result.string("name")
         if(type=="freeturn") result["hash_source"]="manual"
         if(type=="freeturn")
             result["links"]=fields.keys.filter { it.startsWith("hash_") && it != "hash_source" }.map { DataStore.profileCacheStore.getString(cache(it))?.trim().orEmpty() }.filter { it.isNotEmpty() }.joinToString("\n")
@@ -440,11 +442,6 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 val canUseServer=!teams && (editingOutbound as app.rawline.mobile.outbound.types.Mrtt).hasServerBinding()
                 accountPick.isVisible=!teams && !(canUseServer && DataStore.profileCacheStore.getString(cache("use_server")).toBoolean())
                 editors["use_server"]?.isVisible=canUseServer
-                (editors["workers"] as? ListPreference)?.apply {
-                    entries=(1..app.rawline.mobile.outbound.types.Mrtt.MAX_WORKERS).map(Int::toString).toTypedArray();entryValues=entries
-                    value=(DataStore.profileCacheStore.getString(cache("workers"))?.toIntOrNull() ?: app.rawline.mobile.outbound.types.Mrtt.DEFAULT_WORKERS)
-                        .coerceIn(1,app.rawline.mobile.outbound.types.Mrtt.MAX_WORKERS).toString()
-                }
             }
             // With a lab account the call is the account's: the hashes matter only in the hash mode.
             if(editingOutbound.type in listOf("qwdtt","csqtt","wdttplus")) {
@@ -483,6 +480,17 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                     isChecked = DataStore.profileCacheStore.getString(cache(path)).toBoolean()
                     setDefaultValue(isChecked)
                     setOnPreferenceChangeListener { _, next -> DataStore.profileCacheStore.putString(cache(path), next.toString()); refreshEditors(); true }
+                }
+                key=="workers" && editingOutbound.type=="mrtt" -> androidx.preference.SeekBarPreference(requireContext()).apply {
+                    isPersistent=false
+                    min=1
+                    max=app.rawline.mobile.outbound.types.Mrtt.MAX_WORKERS
+                    seekBarIncrement=1
+                    showSeekBarValue=true
+                    val initial=(DataStore.profileCacheStore.getString(cache(path))?.toIntOrNull()
+                        ?: app.rawline.mobile.outbound.types.Mrtt.DEFAULT_WORKERS).coerceIn(min,max)
+                    setDefaultValue(initial)
+                    this.value=initial
                 }
                 choices.containsKey(key) || key=="workers" -> SimpleMenuPreference(requireContext()).apply {
                     if(key == "hash_source") optionEnabled = { index -> index != 1 || (editingOutbound.type in listOf("qwdtt","csqtt","mrtt","wdttplus","freeturn") && app.rawline.mobile.bg.carrier.AccountLab.hashAccount().linked() && !app.rawline.mobile.bg.carrier.AccountLab.hashAccount().needsRelink()) }

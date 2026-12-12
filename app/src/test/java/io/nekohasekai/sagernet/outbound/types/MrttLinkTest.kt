@@ -74,7 +74,14 @@ class MrttLinkTest {
             copy.turnAccount=jsonObjectOf("provider" to service,"token" to "fixture")
             val config=copy.privateConfig(1080,1081,CarrierBridgeCredentials.fresh())
             val probe=JsonInput.parseObject(NativeSessionPolicy.probeConfig(CarrierKind.MRTT,config.toCompact(),false))
+            val expected = when {
+                bound && service=="max" -> NativeConnectionStage.BIND_MAX
+                bound -> NativeConnectionStage.BIND_VK
+                service=="max" -> NativeConnectionStage.AUTH_MAX
+                else -> NativeConnectionStage.AUTHORIZING
+            }
             for (runtime in listOf(config,probe)) {
+                assertEquals(expected,mrttAuthorization(runtime))
                 assertEquals(bound,runtime.contains("binding"))
                 assertEquals(!bound,runtime.contains("turn_account"))
                 assertEquals(service,runtime.obj(if(bound) "binding" else "turn_account").string("provider"))
@@ -85,6 +92,7 @@ class MrttLinkTest {
         profile.provider="teams"
         val guest=profile.privateConfig(1080,1081,CarrierBridgeCredentials.fresh())
         assertTrue(guest.bool("teams"))
+        assertEquals(NativeConnectionStage.AUTH_TEAMS,mrttAuthorization(guest))
         assertFalse(guest.contains("binding") || guest.contains("turn_account"))
     }
     @Test fun sharingADeployedClientUpdatesOnlyThePeerPort() {

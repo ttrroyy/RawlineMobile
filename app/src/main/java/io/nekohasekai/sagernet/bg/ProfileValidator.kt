@@ -103,7 +103,7 @@ object ProfileValidator {
                 fullConfig = true
             }
             if (outbound.subtype == Custom.CUSTOM_XRAY_FULL_CONFIG) {
-                val xrayConf = JsonInput.parseObjectOrNull(outbound.config)?.takeIf { it.isNotEmpty() }
+                val xrayConf = runCatching { outbound.xrayRuntimeConfig() }.getOrNull()?.takeIf { it.isNotEmpty() }
                     ?: return invalid("Custom Xray full config is not valid JSON")
                 // Rawline never runs these; it prepends its own bridge inbound instead.
                 xrayConf.remove("inbounds")
