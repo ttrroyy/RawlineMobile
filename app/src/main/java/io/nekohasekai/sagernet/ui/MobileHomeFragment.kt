@@ -560,13 +560,33 @@ class MobileHomeFragment : ToolbarFragment() {
         val gid=GroupRepo.currentId()
         if(gid>0) startActivity(Intent(requireContext(),ProviderRoutingActivity::class.java).putExtra("groupId",gid))
     }
-    /** What decides the routing of the subscription in use, and where to change it, above the profiles. */
+    /** The provider's routing for the subscription in use again. */
+    private fun useProviderRouting(name: String) {
+        val gid=GroupRepo.currentId()
+        viewLifecycleOwner.lifecycleScope.launch {
+            app.rawline.mobile.ui.route.RouteQuickSwitch.useProvider(gid)
+            refresh()
+            snackbar(getString(R.string.qmobile_route_label_provider,name)).show()
+        }
+    }
+    /** A client profile for the subscription in use, whose provider's routing goes off when it was deciding. */
+    private fun useClientRoute(id: Long, name: String, locked: Boolean) {
+        val gid=GroupRepo.currentId()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val switch=app.rawline.mobile.ui.route.RouteQuickSwitch
+            val kept=if(locked) switch.leaveProvider(gid,id) else switch.switchTo(id)
+            refresh()
+            snackbar(switch.switchedMessage(this@MobileHomeFragment,name,kept)).show()
+        }
+    }
+    /** What decides the routing of the subscription in use above the profiles; the provider's own is chosen here too. */
     private fun routeSourceNotice(source: app.rawline.mobile.route.RouteSource.Info, close: () -> Unit)=LinearLayout(requireContext()).apply {
         // The card pads itself, as the rows under it do: text() padding on top set its text deeper than theirs.
         orientation=LinearLayout.VERTICAL;minimumHeight=dp(52);gravity=Gravity.CENTER_VERTICAL;setPadding(dp(16),dp(12),dp(16),dp(12));background=tile(source.providerLocked)
-        addView(text(routeText(source),15f).apply { setTypeface(typeface,Typeface.BOLD);setPadding(0,0,0,0) })
-        addView(text(getString(if(source.providerLocked) R.string.qmobile_route_locked else R.string.qmobile_route_group_hint),12f,muted).apply { setPadding(0,dp(4),0,0) })
-        if(source.providerLocked) { isFocusable=true;setOnClickListener { close();openProviderRouting() };MobileFeedback.apply(this) }
+        val offered=source.provider.takeUnless { source.providerLocked }
+        addView(text(offered?.let { getString(R.string.qmobile_route_label_provider,it) } ?: routeText(source),15f).apply { setTypeface(typeface,Typeface.BOLD);setPadding(0,0,0,0) })
+        addView(text(getString(when { source.providerLocked -> R.string.qmobile_route_locked;offered!=null -> R.string.qmobile_route_offered;else -> R.string.qmobile_route_group_hint }),12f,muted).apply { setPadding(0,dp(4),0,0) })
+        if(source.provider!=null) { isFocusable=true;setOnClickListener { close();if(offered!=null) useProviderRouting(offered) else openProviderRouting() };MobileFeedback.apply(this) }
     }
     /** The routing profiles as the subscriptions' sheet shows them: switch, add, manage; hold one to move it, in the same order as the routing settings. */
     private fun routePicker() {
@@ -580,7 +600,7 @@ class MobileHomeFragment : ToolbarFragment() {
             body.addView(handle,LinearLayout.LayoutParams(dp(36),dp(4)).apply { gravity=Gravity.CENTER_HORIZONTAL;bottomMargin=dp(14) })
             val list=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL }
             val scroller=androidx.core.widget.NestedScrollView(MobilePalette.scrollContext(requireContext())).apply { addView(list) }
-            if(source!=null && source.kind!=app.rawline.mobile.route.RouteSource.Kind.CLIENT) body.addView(routeSourceNotice(source) { sheet.dismiss() },LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
+            if(source!=null && (source.kind!=app.rawline.mobile.route.RouteSource.Kind.CLIENT || source.provider!=null)) body.addView(routeSourceNotice(source) { sheet.dismiss() },LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
             val drag=MobileReorder(list,scroller,{},{ ids ->
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                     // Profiles the sheet does not show keep their places.
@@ -596,17 +616,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     background=tile(!locked && route.id==DataStore.currentRouteId);isFocusable=true
                     contentDescription=route.name+if(!locked && route.id==DataStore.currentRouteId) ", "+getString(R.string.route_profile_current) else ""
                     addView(text(route.name,15f).apply { setTypeface(typeface,Typeface.BOLD);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(0,0,0,0) })
-                    if(locked) alpha=.45f
-                    setOnClickListener {
-                        // A toast cuts a long text at two lines: the short one says it, the card above says where to change it.
-                        if(locked) { Toast.makeText(requireContext(),R.string.qmobile_route_locked_short,Toast.LENGTH_SHORT).show();return@setOnClickListener }
-                        sheet.dismiss()
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            val kept=app.rawline.mobile.ui.route.RouteQuickSwitch.switchTo(route.id)
-                            refresh()
-                            snackbar(app.rawline.mobile.ui.route.RouteQuickSwitch.switchedMessage(this@MobileHomeFragment,route.name,kept)).show()
-                        }
-                    }
+                    setOnClickListener { sheet.dismiss();useClientRoute(route.id,route.name,locked) }
                     MobileFeedback.apply(this)
                 }
                 drag.bind(row,row,route.id)
@@ -2034,23 +2044,15 @@ class MobileHomeFragment : ToolbarFragment() {
             if(!anchor.isAttachedToWindow) return@launch
             val popup=androidx.appcompat.widget.PopupMenu(requireContext(),anchor)
             val locked=source?.providerLocked==true
-            // The provider's routing replaces the client's for this subscription: it is shown chosen, the others greyed.
-            if(locked) {
-                popup.menu.add(0, android.view.Menu.NONE, android.view.Menu.NONE, routeChipText(source)).apply { isCheckable=true;isChecked=true }
-                    .setOnMenuItemClickListener { openProviderRouting();true }
+            // The provider's routing replaces the client's for this subscription: one tap switches to it and back.
+            source?.provider?.let { provider ->
+                popup.menu.add(0, android.view.Menu.NONE, android.view.Menu.NONE, if(locked) routeChipText(source) else provider).apply { isCheckable=true;isChecked=locked }
+                    .setOnMenuItemClickListener { if(locked) openProviderRouting() else useProviderRouting(provider);true }
             }
             routes.forEach { route ->
                 popup.menu.add(1, android.view.Menu.NONE, android.view.Menu.NONE, route.name).apply {
                     isCheckable=true;isChecked=!locked && route.id==DataStore.currentRouteId
-                    setOnMenuItemClickListener {
-                        // Still tappable while the provider decides, to say why nothing changes.
-                        if(locked) { Toast.makeText(requireContext(),R.string.qmobile_route_locked_short,Toast.LENGTH_SHORT).show();return@setOnMenuItemClickListener true }
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            val kept=app.rawline.mobile.ui.route.RouteQuickSwitch.switchTo(route.id)
-                            refresh()
-                            snackbar(app.rawline.mobile.ui.route.RouteQuickSwitch.switchedMessage(this@MobileHomeFragment,route.name,kept)).show()
-                        };true
-                    }
+                    setOnMenuItemClickListener { useClientRoute(route.id,route.name,locked);true }
                 }
             }
             androidx.core.view.MenuCompat.setGroupDividerEnabled(popup.menu,true)

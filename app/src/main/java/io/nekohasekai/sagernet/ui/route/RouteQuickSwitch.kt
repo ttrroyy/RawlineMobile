@@ -6,7 +6,10 @@ import app.rawline.mobile.ui.MobileAlertDialogBuilder as MobileAlertDialogBuilde
 import app.rawline.mobile.R
 import app.rawline.mobile.SagerNet
 import app.rawline.mobile.database.DataStore
+import app.rawline.mobile.database.GroupRepo
+import app.rawline.mobile.database.ProfileManager
 import app.rawline.mobile.database.RouteManager
+import app.rawline.mobile.database.SagerDatabase
 import app.rawline.mobile.ktx.snackbar
 import app.rawline.mobile.route.RouteProfile
 import app.rawline.mobile.ui.MainActivity
@@ -58,6 +61,26 @@ object RouteQuickSwitch {
         RouteManager.groupKeepingRunningRoute()?.let { return@withContext it.displayName() }
         SagerNet.reloadService()
         null
+    }
+
+    /** Picks [id] for the subscription [gid] too: its provider's routing goes off, as the user's own choice. */
+    suspend fun leaveProvider(gid: Long, id: Long): String? {
+        withContext(Dispatchers.IO) { setProvider(gid, false) }
+        return switchTo(id)
+    }
+
+    /** The provider's routing of the subscription [gid] again; a running server of it reloads. */
+    suspend fun useProvider(gid: Long) = withContext(Dispatchers.IO) {
+        setProvider(gid, true)
+        if (DataStore.serviceState.started && ProfileManager.runningProfileId().let { SagerDatabase.proxyDao.getById(it)?.groupId } == gid)
+            SagerNet.reloadService()
+    }
+
+    private fun setProvider(gid: Long, enabled: Boolean) = SagerDatabase.instance.runInTransaction {
+        val group = GroupRepo.get(gid) ?: return@runInTransaction
+        group.subOptions.providerRoutingEnabled = enabled
+        group.subOptions.providerRoutingManual = true
+        SagerDatabase.groupDao.update(group)
     }
 
     /** route_switched, followed by why the running profile did not follow when a group [kept] its own. */

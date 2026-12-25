@@ -134,8 +134,9 @@ object CoreConfigs {
             "mixed-in", "http-in" -> settings.copy(vpnMode = false, rootMode = false, mixedInboundEnabled = true)
             else -> settings
         }
-        // The subscription's own apps (per-app-proxy) replace the user's app mode while its server runs.
-        options?.takeUnless { it.providerIgnoreImport }?.providerApps?.let { app.rawline.mobile.group.ProviderApps.fromJson(it) }?.let { apps ->
+        // The subscription's own apps (per-app-proxy) replace the user's app mode while its server runs, unless its
+        // routing is off, as the subscription's card shows it (RouteSource.of).
+        options?.takeUnless { it.providerIgnoreImport || !it.providerRoutingEnabled }?.providerApps?.let { app.rawline.mobile.group.ProviderApps.fromJson(it) }?.let { apps ->
             settings = settings.copy(
                 perAppEnabled = !apps.off, perAppBypass = apps.bypass, perAppPackages = apps.packages,
                 perAppAllowedUids = if (apps.off) emptyList() else app.rawline.mobile.outbound.config.VpnAppGuard.allowedUids(
@@ -159,8 +160,9 @@ object CoreConfigs {
                 settings = settings.copy(remoteDns = tunnel.remoteDns, dnsPredefinedRules = tunnel.dnsPredefinedRules, fakeDns = false)
                 routing = SettingsMapper.routingInput(app.rawline.mobile.route.RouteProfile.defaultProfile())
             } else {
-                settings = app.rawline.mobile.route.ProviderRouting.settings(document, settings)
+                // First: a lost geo list may turn the document's direct default into the server.
                 val catalog = app.rawline.mobile.route.ProviderGeoAssets.resolve(route, document, routing.catalog, localOnly = diagnostic)
+                settings = app.rawline.mobile.route.ProviderRouting.settings(document, settings)
                 routing = RoutingInput(route, catalog, routing.selectors, routing.memberCheck)
             }
         }

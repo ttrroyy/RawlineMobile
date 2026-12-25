@@ -179,18 +179,42 @@ object ProviderGeoAssets {
             return source
         } finally { temp.delete() }
     }
+    /**
+     * Points [profile]'s geosite: / geoip: selectors at the provider's own files. A category or a file that is not there
+     * costs only its own rules, never the connection. When a list of the server's sites is lost and the rest was to go
+     * past the VPN, everything goes through it: [document]'s GlobalProxy says so to the DNS as well.
+     */
     @Synchronized
     fun resolve(profile: RouteProfile, document: JsonObject, catalog: RuleSetCatalog, localOnly: Boolean = false): RuleSetCatalog {
-        return try {
-            resolveRules(profile, document, catalog, localOnly)
-        } catch (error: Exception) {
-            if (!localOnly) status(0, Status(error = error.readableMessage))
-            throw error
-        }
+        val skipped = linkedMapOf<String, String>()
+        val result = resolveRules(profile, document, catalog, localOnly, skipped)
+        if (skipped.isEmpty()) return result
+        if (dropLost(profile, skipped.keys)) document["GlobalProxy"] = true
+        val text = skipped.entries.joinToString("; ") { "${it.key}: ${it.value}" }
+        moe.matsuri.nb4a.utils.CoreLog.write("[Warning] Routing \"${profile.name}\": rules without geo data are skipped: $text")
+        if (!localOnly) status(0, Status(error = app.getString(app.rawline.mobile.R.string.provider_geo_skipped, skipped.keys.joinToString(limit = 5))))
+        return result
     }
 
-    private fun resolveRules(profile: RouteProfile, document: JsonObject, catalog: RuleSetCatalog, localOnly: Boolean): RuleSetCatalog {
-        val sources = mutableMapOf<String, File>()
+    /** Takes the [lost] selectors out of [profile]; true when what was left to go direct now goes through the server. */
+    internal fun dropLost(profile: RouteProfile, lost: Set<String>): Boolean {
+        var proxy = false
+        val rules = profile.rules.iterator()
+        while (rules.hasNext()) {
+            val rule = rules.next()
+            if (!rule.rule_set.removeAll(lost)) continue
+            proxy = proxy || rule.outbound_id == OutboundIds.PROXY
+            // Without any condition left the rule would match everything.
+            if (rule.domain.isEmpty() && rule.domain_suffix.isEmpty() && rule.domain_keyword.isEmpty() && rule.domain_regex.isEmpty() &&
+                rule.rule_set.isEmpty() && rule.ip_cidr.isEmpty()) rules.remove()
+        }
+        if (!proxy || profile.default_outbound_id != OutboundIds.DIRECT) return false
+        profile.default_outbound_id = OutboundIds.PROXY
+        return true
+    }
+
+    private fun resolveRules(profile: RouteProfile, document: JsonObject, catalog: RuleSetCatalog, localOnly: Boolean, skipped: MutableMap<String, String>): RuleSetCatalog {
+        val sources = mutableMapOf<String, Result<File>>()
         val entries = catalog.names().map { it to catalog.urlOf(it)!! }.toMutableList()
         val dir = File(app.filesDir, "provider-geodata")
         if (!localOnly) dir.mkdirs()
@@ -199,27 +223,32 @@ object ProviderGeoAssets {
                 val selector = rule.rule_set[i]
                 val kind = selector.substringBefore(':')
                 if (kind != "geosite" && kind != "geoip") continue
-                val url = document.string(if (kind == "geoip") "Geoipurl" else "Geositeurl").ifBlank {
-                    "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/$kind.dat"
+                val url = url(document, kind)
+                // An unavailable file is asked for once.
+                val loaded = sources.getOrPut(kind) {
+                    runCatching { if (localOnly) file(document, kind) else download(0, document, kind, false) }
                 }
-                require(url.startsWith("https://") || url.startsWith("http://")) { "Invalid geo file URL" }
-                val source = sources.getOrPut(kind) {
-                    if (localOnly) file(document, kind) else download(0, document, kind, false)
-                }
+                val source = loaded.getOrNull()
+                if (source == null) { skipped[selector] = loaded.exceptionOrNull()!!.readableMessage; continue }
                 val key = digest("$url/$selector/${source.lastModified()}")
                 val converted = File(dir, "$key.srs")
                 val tag = "provider-$key"
-                rule.rule_set[i] = tag
                 if (localOnly && !converted.isFile) {
                     // The stripped core reports rules using an unavailable remote rule-set as skipped.
+                    rule.rule_set[i] = tag
                     entries.add(tag to url)
                     continue
                 }
                 if (!converted.isFile) {
                     val temp = File(dir, "$key.${android.os.Process.myPid()}.${System.nanoTime()}.tmp")
-                    Mobile.convertGeoRuleSet(source.absolutePath, temp.absolutePath, kind, selector.substringAfter(':'))
-                    check(temp.renameTo(converted)) { "Cannot save routing rules" }
+                    val failure = runCatching {
+                        Mobile.convertGeoRuleSet(source.absolutePath, temp.absolutePath, kind, selector.substringAfter(':'))
+                        check(temp.renameTo(converted)) { "Cannot save routing rules" }
+                    }.exceptionOrNull()
+                    temp.delete()
+                    if (failure != null) { skipped[selector] = failure.readableMessage; continue }
                 }
+                rule.rule_set[i] = tag
                 entries.add(tag to "file://${converted.absolutePath}")
             }
         }
