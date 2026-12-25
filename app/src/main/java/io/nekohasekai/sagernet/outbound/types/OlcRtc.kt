@@ -33,9 +33,9 @@ class OlcRtc:Outbound("olcrtc"),NativeCarrier {
     }
     private fun valid():Boolean {
         val provider=data.string("provider");val transport=data.string("transport");val room=data.string("room")
-        if(provider !in listOf("jitsi","telemost","wbstream","vkcalls","vkteams","mtslink","dion","salutejazz","max","ktalk") || transport !in listOf("datachannel","vp8channel","seichannel","videochannel")) return false
+        if(provider !in listOf("jitsi","telemost","wbstream","vkcalls","vkteams","mtslink","dion","salutejazz","max","ktalk","bitrix24") || transport !in listOf("datachannel","vp8channel","seichannel","videochannel")) return false
         if(provider in listOf("vkcalls","vkteams","mtslink","dion") && transport!="vp8channel") return false
-        if(provider in listOf("salutejazz","max","ktalk") && transport!="datachannel") return false
+        if(provider in listOf("salutejazz","max","ktalk","bitrix24") && transport!="datachannel") return false
         if(provider=="max" && data.string("token").isBlank()) return false
         if(provider=="telemost" && transport in listOf("datachannel","seichannel")) return false
         if(provider=="wbstream" && transport=="datachannel" && data.string("token").isEmpty()) return false
@@ -44,6 +44,8 @@ class OlcRtc:Outbound("olcrtc"),NativeCarrier {
             val url=LinkParser.parse(if(isUrl(room)) room else "https://"+room)
             if(!url.isValid || !url.scheme.equals("https",ignoreCase=true) || url.host.isEmpty() || url.path.length<2 || url.userName.isNotEmpty()) return false
         }
+        // As upstream auth/bitrix24 ParseRoom reads it: <portal>/<conference> or the whole conference link.
+        if(provider=="bitrix24" && !BITRIX_ROOM.matches(room.trim())) return false
         val dns=LinkParser.parse("tcp://"+data.string("dns"))
         if(!dns.isValid || dns.host.isEmpty() || dns.port !in 1..65535 || dns.path.isNotEmpty() || dns.userName.isNotEmpty()) return false
         val options=data.obj("options")
@@ -101,6 +103,7 @@ class OlcRtc:Outbound("olcrtc"),NativeCarrier {
     }
     override fun build(ctx:BuildContext)=BuildResult(JsonObject(),"olcRTC requires a prepared native transport bridge")
     companion object {
+        private val BITRIX_ROOM=Regex("""^(https://)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.bitrix24\.(ru|by|kz|com|de|eu|es|fr|it|pl|uk|in|com\.br|com\.tr)/(video/)?[A-Za-z0-9]{4,32}/?([?#].*)?$""",RegexOption.IGNORE_CASE)
         private const val DEFAULT_DNS="8.8.8.8:53"
         private fun isUrl(room:String)=room.startsWith("https://",ignoreCase=true)
         private fun isHex(c:Char)=c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
