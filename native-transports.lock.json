@@ -252,7 +252,7 @@
     ]
   },
   "csqtt_compat": {
-    "build_commit": "becefff60209335821be71246473c73e54fd7a3e",
+    "build_commit": "d48d52e7f448714125e5776cb67b7357325a3e9b",
     "core_commit": "19f623aaad2a953680e3a5a0833dc71142b258f4",
     "csqtt_commit": "446293aa2e873ac5323ef6fd2316d9b81d966c11",
     "inputs": {
@@ -260,40 +260,40 @@
       "scripts/prepare_csqtt_compat.py": "6c14a2faf66adc603c118d7ac953835ab7df1cc74e6d9c637da9f76c7b85301d",
       "scripts/prepare_private_csqtt.py": "475a90ed087356041821b1dfe7e827806909874762e1ac07fb0440f5e45425d2",
       "scripts/csqtt_compat_archive.py": "67ac44170c303f173f22adec654e9c72e799526f6dbc409840bf609c71a2bb77",
-      "scripts/csqtt_turn_account.py": "c49ae0281b69804186b4ebb15c0ec050c2184a5ed6f4dd1f951242c41af146a5"
+      "scripts/csqtt_turn_account.py": "c52d8cdb09e4d573cb88c64b452000b7000331b5deec0708cb3e9b0eb7397787"
     },
     "archives": [
       {
         "abi": "arm64-v8a",
-        "url": "https://github.com/ttrroyy/RawlineMobile/releases/download/v1.0.0/rawline-csqtt-compat-becefff6-arm64-v8a.tar.gz",
-        "sha256": "085ee445c3b93010dd727f2be16817635b1b239a34da0c807b66a7b2a8b87e57",
-        "sources": "Rawline 19f623aaad2a953680e3a5a0833dc71142b258f4\nCSQTT compatibility 446293aa2e873ac5323ef6fd2316d9b81d966c11\nAndroid ABI arm64-v8a\nPrivate IPC becefff60209335821be71246473c73e54fd7a3e\n",
-        "name": "rawline-csqtt-compat-becefff6-arm64-v8a.tar.gz",
+        "url": "https://github.com/ttrroyy/RawlineMobile/releases/download/v1.0.0/rawline-csqtt-compat-d48d52e7-arm64-v8a.tar.gz",
+        "sha256": "4a89ab4c1156be03051f11131ebfbea3572d8b624736773e83e45ee5b438c32f",
+        "sources": "Rawline 19f623aaad2a953680e3a5a0833dc71142b258f4\nCSQTT compatibility 446293aa2e873ac5323ef6fd2316d9b81d966c11\nAndroid ABI arm64-v8a\nPrivate IPC d48d52e7f448714125e5776cb67b7357325a3e9b\n",
+        "name": "rawline-csqtt-compat-d48d52e7-arm64-v8a.tar.gz",
         "artifact": {
-          "id": 17000817508,
-          "sha256": "0262881956f1a9e6459b8ab4db0d26a8219795142455a0889122f920c52168fc"
+          "id": 17854988270,
+          "sha256": "72e73b530765b67f351006ec837f7bc1559d47a46df7539e7b79d5f704f2305c"
         }
       },
       {
         "abi": "armeabi-v7a",
-        "url": "https://github.com/ttrroyy/RawlineMobile/releases/download/v1.0.0/rawline-csqtt-compat-becefff6-armeabi-v7a.tar.gz",
-        "sha256": "f6c03f5d0c1da98492a1882dbdebce5027ce341a44bac8666bcb486e5ee8b239",
-        "sources": "Rawline 19f623aaad2a953680e3a5a0833dc71142b258f4\nCSQTT compatibility 446293aa2e873ac5323ef6fd2316d9b81d966c11\nAndroid ABI armeabi-v7a\nPrivate IPC becefff60209335821be71246473c73e54fd7a3e\n",
-        "name": "rawline-csqtt-compat-becefff6-armeabi-v7a.tar.gz",
+        "url": "https://github.com/ttrroyy/RawlineMobile/releases/download/v1.0.0/rawline-csqtt-compat-d48d52e7-armeabi-v7a.tar.gz",
+        "sha256": "f66c2c1965f5b6a7435efd9523a20dee5d1ce892f8ca3d1ac1f48f5297e2dd11",
+        "sources": "Rawline 19f623aaad2a953680e3a5a0833dc71142b258f4\nCSQTT compatibility 446293aa2e873ac5323ef6fd2316d9b81d966c11\nAndroid ABI armeabi-v7a\nPrivate IPC d48d52e7f448714125e5776cb67b7357325a3e9b\n",
+        "name": "rawline-csqtt-compat-d48d52e7-armeabi-v7a.tar.gz",
         "artifact": {
-          "id": 17000351719,
-          "sha256": "dac5f1c42624ead93287a7d5ec9a00e800d1b1ed032238f0cf0a71c8094e8b0d"
+          "id": 17856626303,
+          "sha256": "a9442bf01304719d1bbd301b6c464a0ad07fbfcff8cd9226fe1c3a001de2ec9e"
         }
       },
       {
         "abi": "x86_64",
-        "url": "https://github.com/ttrroyy/RawlineMobile/releases/download/v1.0.0/rawline-csqtt-compat-becefff6-x86_64.tar.gz",
-        "sha256": "2efef98e4cd1c25813f6251d6f4ea4535562951a289f4b06037a7c840f63a9cf",
-        "sources": "Rawline 19f623aaad2a953680e3a5a0833dc71142b258f4\nCSQTT compatibility 446293aa2e873ac5323ef6fd2316d9b81d966c11\nAndroid ABI x86_64\nPrivate IPC becefff60209335821be71246473c73e54fd7a3e\n",
-        "name": "rawline-csqtt-compat-becefff6-x86_64.tar.gz",
+        "url": "https://github.com/ttrroyy/RawlineMobile/releases/download/v1.0.0/rawline-csqtt-compat-d48d52e7-x86_64.tar.gz",
+        "sha256": "d0592ad9a8516e2ed1458b7db9718e3c7d8eb23f94260f363fb05e292fc55ee7",
+        "sources": "Rawline 19f623aaad2a953680e3a5a0833dc71142b258f4\nCSQTT compatibility 446293aa2e873ac5323ef6fd2316d9b81d966c11\nAndroid ABI x86_64\nPrivate IPC d48d52e7f448714125e5776cb67b7357325a3e9b\n",
+        "name": "rawline-csqtt-compat-d48d52e7-x86_64.tar.gz",
         "artifact": {
-          "id": 16999737464,
-          "sha256": "aa0deb896f2801f16d84951f06b38fa375d18cc029fded9fdeacd6fac7933a0c"
+          "id": 17855997270,
+          "sha256": "953a1f735096ba011ea8d0c0dd916c83a727daa03cbaaab8bece0122b3b1a8a3"
         }
       }
     ]

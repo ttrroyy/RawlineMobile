@@ -273,6 +273,8 @@ class MasqueClient : Outbound("masque-client") {
             }
         }
         if (obj.contains("capsule_include_context_id")) capsule_include_context_id = obj.bool("capsule_include_context_id")
+        // Its name since sing-box 1.15.0-beta.5.
+        if (obj.contains("disable_capsule_context_id")) capsule_include_context_id = !obj.bool("disable_capsule_context_id")
         // Listable: the core accepts a bare string as well as an array.
         if (obj.contains("address")) address = Masque.hostPrefixed(jsonStringList(obj["address"], "address"))
         if (ParseDiag.active()) address = address.filterTo(ArrayList()) { acceptOptional("address", Validation.cidr(it), it) }
@@ -370,6 +372,10 @@ class MasqueClient : Outbound("masque-client") {
         if (name.isNotEmpty()) obj["tag"] = name
         obj.merge(baseBuild(ctx))
         writeFields(obj)
+        if (!capsule_include_context_id) {
+            obj.remove("capsule_include_context_id")
+            obj["disable_capsule_context_id"] = true
+        }
         // REALITY, the only TLS build error, is dropped here.
         val tlsObject = tls.build(ctx)
         tlsObject.remove("reality")

@@ -82,10 +82,15 @@ class Custom : Outbound("custom") {
         // Xray ignores the top-level mux now and reads the same counts from settings.multiplex of VLESS and VMess.
         fun mux(out: JsonObject) {
             val protocol = out.string("protocol").lowercase()
-            if ((protocol != "vless" && protocol != "vmess") || !out.contains("mux")) return
+            if (protocol != "vless" && protocol != "vmess") return
+            val settings = out.obj("settings").copy()
+            (settings["multiplex"] as? JsonObject)?.let {
+                settings["multiplex"] = app.rawline.mobile.outbound.common.XrayMuxSettings.currentMultiplex(it)
+                out["settings"] = settings
+            }
+            if (!out.contains("mux")) return
             val multiplex = app.rawline.mobile.outbound.common.XrayMuxSettings.fromLegacyMux(out.obj("mux"))
             out.remove("mux")
-            val settings = out.obj("settings").copy()
             if (multiplex.isEmpty() || settings.contains("multiplex")) return
             settings["multiplex"] = multiplex
             out["settings"] = settings

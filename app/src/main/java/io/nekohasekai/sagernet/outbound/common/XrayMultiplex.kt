@@ -69,14 +69,26 @@ data class XrayMuxSettings(
         val udp = if (xudp_concurrency >= 0) xudp_concurrency else if (tcp > 0) 1 else 0
         if (tcp == 0 && udp == 0) return JsonObject()
         val obj = JsonObject()
-        if (tcp > 0) obj["concurrency"] = tcp
-        if (udp > 0) obj["xudpConcurrency"] = udp
+        if (tcp > 0) obj["maxInnerConns"] = tcp
+        if (udp > 0) obj["xudpMaxInnerConns"] = udp
         if (max_connections > 0) obj["maxConnections"] = max_connections
         if (xudp_proxy_udp443.isNotEmpty()) obj["xudpProxyUDP443"] = xudp_proxy_udp443
         return obj
     }
 
     companion object {
+        /** Xray 26.12.22 renamed both counts of settings.multiplex and ignores the old names, which would switch Mux off. */
+        fun currentMultiplex(multiplex: JsonObject): JsonObject {
+            val out = multiplex.copy()
+            for ((old, now) in listOf("concurrency" to "maxInnerConns", "xudpConcurrency" to "xudpMaxInnerConns")) {
+                if (!out.contains(old)) continue
+                val value = out[old]
+                out.remove(old)
+                if (!out.contains(now)) out[now] = value
+            }
+            return out
+        }
+
         /** xrayMultiplex::FromLegacyMux: the settings.multiplex of an outbound that still carries the old top-level mux. */
         fun fromLegacyMux(mux: JsonObject): JsonObject = if (!mux.bool("enabled")) JsonObject() else XrayMuxSettings(
             mux.int("concurrency"), mux.int("maxConnections"), mux.int("xudpConcurrency"), mux.string("xudpProxyUDP443"),
@@ -183,8 +195,9 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
 
     /** xrayMultiplex::ParseFromMultiplex: Xray's own settings.multiplex, where a count of 0 turns that pool off. */
     fun parseFromMultiplex(obj: JsonObject) {
-        val tcp = readMultiplexCount(obj, "concurrency")
-        val xudp = readMultiplexCount(obj, "xudpConcurrency")
+        val renamed = XrayMuxSettings.currentMultiplex(obj)
+        val tcp = readMultiplexCount(renamed, "maxInnerConns")
+        val xudp = readMultiplexCount(renamed, "xudpMaxInnerConns")
         val connections = readMultiplexCount(obj, "maxConnections")
         var udp443 = XrayMuxSettings().xudp_proxy_udp443
         if (obj.contains("xudpProxyUDP443")) {
