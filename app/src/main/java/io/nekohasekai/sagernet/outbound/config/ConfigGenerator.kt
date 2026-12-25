@@ -1221,6 +1221,7 @@ class ConfigGenerator @JvmOverloads constructor(
             group["failback_delay"] = "${selector.failbackDelaySec}s"
             if (selector.failbackInterrupt) group["failback_interrupt"] = true
         }
+        if (selector.stallCheck) group["stall_check"] = true
         if (selector.passive) {
             group["passive"] = jsonObjectOf("enabled" to true, "site_memory" to "${selector.siteMemoryMins}m")
         }

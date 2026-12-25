@@ -1528,6 +1528,12 @@
     <string name="autosel_state_degraded">Unstable</string>
     <string name="autosel_state_untested">Not checked</string>
     <string name="autosel_state_dead">Failing</string>
+    <string name="autosel_stall">Drop servers that stall</string>
+    <string name="autosel_stall_tip">Some networks let a server send only its first kilobytes and then freeze the connection, which a latency check does not notice. On: the selector also loads up to 32 KB through the profiles it may use, one at a time, and sets aside those that freeze: for 5 minutes, then 30 minutes, then 3 hours. The profile in use is checked again about every 5 minutes. This takes a little traffic.</string>
+    <string name="autosel_state_suspect">Suspect</string>
+    <string name="autosel_state_stalled">Stalls</string>
+    <string name="autosel_note_suspect">real connections are failing</string>
+    <string name="autosel_note_stalled">froze while loading data, will be checked again later</string>
     <string name="autosel_state_cooldown">Paused</string>
     <string name="autosel_ms">%d ms</string>
     <string name="autosel_last_ok_short">OK %s</string>

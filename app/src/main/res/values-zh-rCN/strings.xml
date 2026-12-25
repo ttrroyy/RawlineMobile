@@ -559,6 +559,12 @@
     <string name="autosel_skip_unavailable">上次测试失败</string>
     <string name="autosel_skip_unsupported">此构建无法使用的类型</string>
     <string name="autosel_skip_xray_chained">Xray 完整配置无法与分组的代理组合</string>
+    <string name="autosel_stall">排除会卡住的服务器</string>
+    <string name="autosel_stall_tip">有些网络只放行服务器最初的几千字节，随后连接就会卡住，而延迟检查发现不了。开启后，会逐个通过可能使用的配置加载最多 32 KB 数据，并搁置卡住的配置：先 5 分钟，再 30 分钟，然后 3 小时。会消耗少量流量。</string>
+    <string name="autosel_state_suspect">可疑</string>
+    <string name="autosel_state_stalled">会卡住</string>
+    <string name="autosel_note_suspect">真实连接失败</string>
+    <string name="autosel_note_stalled">加载数据时卡住，稍后重新检查</string>
     <string name="autosel_state_cooldown">已暂停</string>
     <string name="autosel_state_dead">故障</string>
     <string name="autosel_state_degraded">不稳定</string>

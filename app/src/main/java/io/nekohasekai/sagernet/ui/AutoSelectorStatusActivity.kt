@@ -402,6 +402,8 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
                 if (secs > 0) getString(R.string.autosel_note_cooldown, secs) else getString(R.string.autosel_note_cooldown_now)
             }
 
+            member.state == AutoSelectorStatus.STATE_SUSPECT -> getString(R.string.autosel_note_suspect)
+            member.state == AutoSelectorStatus.STATE_STALLED -> getString(R.string.autosel_note_stalled)
             member.isDead -> member.lastError.ifEmpty { getString(R.string.autosel_note_dead) }
             member.qualified -> getString(R.string.autosel_note_qualified)
             member.state == AutoSelectorStatus.STATE_UNTESTED ->
@@ -418,6 +420,8 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
         AutoSelectorStatus.STATE_UNTESTED -> getString(R.string.autosel_state_untested)
         AutoSelectorStatus.STATE_DEAD -> getString(R.string.autosel_state_dead)
         AutoSelectorStatus.STATE_COOLDOWN -> getString(R.string.autosel_state_cooldown)
+        AutoSelectorStatus.STATE_SUSPECT -> getString(R.string.autosel_state_suspect)
+        AutoSelectorStatus.STATE_STALLED -> getString(R.string.autosel_state_stalled)
         else -> member.state
     }
 

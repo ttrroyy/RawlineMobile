@@ -104,6 +104,7 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
         pbm.bool("excludeUnavailable")
         pbm.bool("interruptOnSwitch")
         pbm.bool("passive")
+        pbm.bool("stallCheck")
         pbm.text("balanceMode")
         pbm.text("testURL")
         pbm.text("connectivityURL")

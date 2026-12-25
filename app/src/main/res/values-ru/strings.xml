@@ -501,6 +501,12 @@
     <string name="autosel_skip_unavailable">последний тест неудачен</string>
     <string name="autosel_skip_unsupported">тип, недоступный в этой сборке</string>
     <string name="autosel_skip_xray_chained">полную конфигурацию Xray нельзя сочетать с прокси группы</string>
+    <string name="autosel_stall">Отсеивать зависающие серверы</string>
+    <string name="autosel_stall_tip">Некоторые сети пропускают от сервера только первые килобайты, а потом соединение замирает, и проверка задержки этого не видит. Включено: автовыбор ещё загружает до 32 КБ через профили, которые может использовать, по одному, и откладывает зависшие: на 5 минут, затем на 30 минут, затем на 3 часа. Рабочий профиль проверяется снова примерно раз в 5 минут. Это тратит немного трафика.</string>
+    <string name="autosel_state_suspect">Под подозрением</string>
+    <string name="autosel_state_stalled">Зависает</string>
+    <string name="autosel_note_suspect">реальные соединения падают</string>
+    <string name="autosel_note_stalled">завис при загрузке данных, проверим позже</string>
     <string name="autosel_state_cooldown">Пауза</string>
     <string name="autosel_state_dead">Отказ</string>
     <string name="autosel_state_degraded">Нестабильно</string>

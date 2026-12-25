@@ -520,6 +520,12 @@
     <string name="autosel_skip_unavailable">آخرین آزمایش شکست خورد</string>
     <string name="autosel_skip_unsupported">نوعی که این بیلد نمی‌تواند استفاده کند</string>
     <string name="autosel_skip_xray_chained">پیکربندی کامل Xray را نمی‌توان با پراکسی‌های گروه ترکیب کرد</string>
+    <string name="autosel_stall">کنار گذاشتن سرورهایی که متوقف می‌شوند</string>
+    <string name="autosel_stall_tip">برخی شبکه‌ها فقط چند کیلوبایت اول سرور را عبور می‌دهند و سپس اتصال متوقف می‌شود؛ بررسی تأخیر این را نمی‌بیند. روشن: تا ۳۲ کیلوبایت از طریق پروفایل‌ها بارگیری می‌شود و پروفایل‌های متوقف‌شده ۵ دقیقه، سپس ۳۰ دقیقه و سپس ۳ ساعت کنار گذاشته می‌شوند. کمی ترافیک مصرف می‌کند.</string>
+    <string name="autosel_state_suspect">مشکوک</string>
+    <string name="autosel_state_stalled">متوقف می‌شود</string>
+    <string name="autosel_note_suspect">اتصال‌های واقعی شکست می‌خورند</string>
+    <string name="autosel_note_stalled">هنگام بارگیری متوقف شد، بعداً دوباره بررسی می‌شود</string>
     <string name="autosel_state_cooldown">متوقف</string>
     <string name="autosel_state_dead">در حال شکست</string>
     <string name="autosel_state_degraded">نامتعادل</string>
