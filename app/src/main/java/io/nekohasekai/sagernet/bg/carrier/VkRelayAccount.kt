@@ -56,7 +56,9 @@ open class VkAccountStore(val slot: String) {
         try { output.write(bytes); file.finishWrite(output) } catch(error: Exception) { file.failWrite(output); throw error }
     }
     @Synchronized private fun writeCurrent(session: JSONObject) {
-        check(read().optJSONObject("cookies")?.toString()==session.optJSONObject("cookies")?.toString()) { "Привязка VK была изменена" }
+        val stored=read()
+        // Renewed cookies are still the same binding; an unlinked or newly linked account is another one.
+        check(stored.has("cookies")==session.has("cookies") && stored.optString("bindingId")==session.optString("bindingId")) { "Привязка VK была изменена" }
         write(session)
     }
     fun linked() = read().optJSONObject("cookies")?.toString()?.contains("remixsid=") == true
@@ -81,6 +83,7 @@ open class VkAccountStore(val slot: String) {
         val sameSession=oldCookies!=null && cookies.any { (host,value) -> value==oldCookies.optString(host) && value.contains("remixsid=") }
         val session=if(sameSession) previous else JSONObject()
         session.put("cookies",JSONObject(cookies)).put("userAgent",userAgent).put("authClient","qwdtt-account-turn")
+            .put("bindingId",java.util.UUID.randomUUID().toString())
         write(session)
     }
     fun userId() = read().optString("user")
@@ -101,7 +104,7 @@ open class VkAccountStore(val slot: String) {
     fun verifyAndLink(cookies: Map<String,String>, agent: String): String {
         val previous = read()
         val candidate = JSONObject().put("cookies", JSONObject(cookies)).put("userAgent",agent)
-            .put("authClient","qwdtt-account-turn")
+            .put("authClient","qwdtt-account-turn").put("bindingId",java.util.UUID.randomUUID().toString())
         val token = webToken(candidate, false) ?: refreshToken(candidate, false) ?: error("Подтвердите вход в VK")
         val request = Request.Builder().url("https://api.vk.ru/method/users.get")
             .post(FormBody.Builder().add("access_token", token).add("v","5.199").add("fields","photo_100").build()).build()
@@ -110,6 +113,12 @@ open class VkAccountStore(val slot: String) {
             JSONObject(it.body?.string().orEmpty()).getJSONArray("response").getJSONObject(0)
         }
         val id = person.getLong("id").also { check(it > 0) }.toString()
+        // While the sign-in is fresh, VK may also give a token without an end date; no matter if not.
+        if(!candidate.has("longToken")) runCatching {
+            val spare=JSONObject(candidate.toString())
+            if(refreshToken(spare,false)!=null && spare.has("longToken") && spare.optString("user").let { it.isBlank() || it==id })
+                candidate.put("longToken",spare.getString("longToken")).put("cookies",spare.getJSONObject("cookies"))
+        }
         candidate.put("user",id).put("verifiedAt",System.currentTimeMillis())
             .put("name", listOf(person.optString("first_name"),person.optString("last_name")).joinToString(" ").trim())
             .put("avatar",person.optString("photo_100"))
@@ -192,6 +201,7 @@ open class VkAccountStore(val slot: String) {
         if(session.optString("user").let { it.isNotBlank() && it!=user }) session.remove("name")
         session.put("token",token).put("user",user)
             .put("expires",VkRelayOAuth.tokenUntil(System.currentTimeMillis(),expiresIn))
+        if(VkRelayOAuth.endless(expiresIn)) session.put("longToken",token)
         if(session.optString("deviceId").isBlank()) session.put("deviceId",java.util.UUID.randomUUID().toString())
         write(session)
         refreshIdentity()
@@ -199,6 +209,27 @@ open class VkAccountStore(val slot: String) {
     @Synchronized fun unlink() { storage().delete() }
     private val client = OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS)
         .readTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS).build()
+    private fun renewCookies(session: JSONObject, response: okhttp3.Response) {
+        val stored=session.optJSONObject("cookies") ?: return
+        val before=stored.keys().asSequence().associateWith { stored.optString(it) }
+        val after=VkRelayRequests.renewed(before,response.request.url,response.headers("Set-Cookie"))
+        if(after!=before) session.put("cookies",JSONObject(after))
+    }
+    /** The token without an end date, once VK confirms it; a revoked one is forgotten and leads to a new sign-in. */
+    private fun longToken(session: JSONObject, persist: Boolean = true): String? {
+        val token=session.optString("longToken").takeIf { it.isNotBlank() } ?: return null
+        val request=Request.Builder().url("https://api.vk.ru/method/users.get")
+            .post(FormBody.Builder().add("access_token",token).add("v","5.199").build()).build()
+        val accepted=try {
+            client.newCall(request).execute().use { if(it.isSuccessful) VkRelayRequests.tokenAccepted(it.body?.string().orEmpty()) else null }
+        } catch(_: java.io.IOException) { null }
+        if(accepted==false) session.remove("longToken")
+        if(accepted==true) session.put("token",token).put("expires",VkRelayOAuth.tokenUntil(System.currentTimeMillis(),0))
+        if(persist && accepted!=null) writeCurrent(session)
+        return token.takeIf { accepted==true }
+    }
+    private fun oauthOrLongToken(session: JSONObject, persist: Boolean = true): String? =
+        (try { refreshToken(session,persist) } catch(_: java.io.IOException) { null }) ?: longToken(session,persist)
     // The background process reads an encrypted snapshot, never the UI process's CookieManager.
     private fun refreshToken(session: JSONObject, persist: Boolean = true): String? =
         VkRelayOAuth.firstHost { host -> refreshToken(session, persist, host) }
@@ -222,6 +253,7 @@ open class VkAccountStore(val slot: String) {
                 for(cookie in response.headers("Set-Cookie")) cookie.substringBefore(';').let { pair ->
                     if(pair.contains('=')) fresh[pair.substringBefore('=').trim()] = pair.substringAfter('=')
                 }
+                renewCookies(session,response)
                 val location = response.header("Location")
                 if(location != null) response.request.url.resolve(location)?.toString()
                 else if(response.isSuccessful) VkRelayOAuth.nextAuthorizeUrl(response.body?.string().orEmpty())
@@ -232,6 +264,7 @@ open class VkAccountStore(val slot: String) {
                 VkRelayOAuth.userId(next)?.let { session.put("user",it) }
                 session.put("token",fields.first)
                 session.put("expires",VkRelayOAuth.tokenUntil(System.currentTimeMillis(),fields.second))
+                if(VkRelayOAuth.endless(fields.second)) session.put("longToken",fields.first)
                 if (persist) writeCurrent(session)
                 return fields.first
             }
@@ -245,9 +278,10 @@ open class VkAccountStore(val slot: String) {
         check(rejected.isNotBlank() && session.optString("token") == rejected &&
             session.optString("authClient") == "qwdtt-account-turn") { FreeTurnRetry.EXPIRED }
         session.put("expires", 0L)
+        if(session.optString("longToken")==rejected) session.remove("longToken")
         writeCurrent(session)
         val user = session.optString("user")
-        val token = FreeTurnRetry.replacement(rejected, { webToken(session, false) }, { refreshToken(session, false) })
+        val token = FreeTurnRetry.replacement(rejected, { webToken(session, false) }, { oauthOrLongToken(session, false) })
         check(token != null && user == session.optString("user")) { FreeTurnRetry.EXPIRED }
         writeCurrent(session)
         token
@@ -269,7 +303,7 @@ open class VkAccountStore(val slot: String) {
             val header=cookies.optString("https://login.$domain")
             if(header.isBlank()) continue
             val token=try {
-                client.newCall(VkRelayRequests.webToken(domain,header,session.optString("userAgent"))).execute().use { VkRelayOAuth.webTokenFrom(it.body?.string().orEmpty()) }
+                client.newCall(VkRelayRequests.webToken(domain,header,session.optString("userAgent"))).execute().use { renewCookies(session,it); VkRelayOAuth.webTokenFrom(it.body?.string().orEmpty()) }
             } catch(_: java.io.IOException) { null }
             if(token!=null) {
                 session.put("token",token).put("expires",VkRelayOAuth.tokenUntil(System.currentTimeMillis(),0))
@@ -282,8 +316,9 @@ open class VkAccountStore(val slot: String) {
     }
     private fun tokenForCalls(session: JSONObject, interactive: Boolean=true): String = VkRelayOAuth.obtainToken(
         session.optString("token"),session.optLong("expires"),System.currentTimeMillis(),
-        { webToken(session) }, { refreshToken(session) }, { if(!interactive) null else VkTokenRequest.obtain(slot)?.let { (token,expires) ->
+        { webToken(session) }, { oauthOrLongToken(session) }, { if(!interactive) null else VkTokenRequest.obtain(slot)?.let { (token,expires) ->
             session.put("token",token).put("expires",VkRelayOAuth.tokenUntil(System.currentTimeMillis(),expires))
+            if(VkRelayOAuth.endless(expires)) session.put("longToken",token)
             writeCurrent(session)
             token
         } }

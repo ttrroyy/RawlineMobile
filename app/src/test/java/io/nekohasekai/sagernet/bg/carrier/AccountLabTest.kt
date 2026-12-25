@@ -66,6 +66,24 @@ class AccountLabTest {
         assertEquals("WEB", account.obj("user_agent").string("deviceType"))
     }
 
+    @Test fun aMaxSessionRenewedByTheHelperContinuesTheBoundOne() {
+        fun hash(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val first = "a".repeat(40); val second = "b".repeat(40)
+        val secret = ByteArray(32) { 7 }
+        val key = java.util.Base64.getEncoder().encodeToString(secret)
+        // As acctRenewal.save of qwdtt/turn_account.go writes it: nonce, then AES-GCM.
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        val nonce = ByteArray(12) { 1 }
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(secret, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+        cipher.updateAAD("rawline-max-session".toByteArray())
+        val file = nonce + cipher.doFinal("""{"token":"$second","replaced":["${hash(first)}"]}""".toByteArray())
+        assertEquals(second, MaxAccount.renewedToken(file, key, first))
+        assertNull(MaxAccount.renewedToken(file, key, second))
+        assertNull(MaxAccount.renewedToken(file, key, "c".repeat(40)))
+        assertNull(MaxAccount.renewedToken(file, java.util.Base64.getEncoder().encodeToString(ByteArray(32)), first))
+        assertNull(MaxAccount.renewedToken(ByteArray(3), key, first))
+    }
+
     @Test fun validationUsesAStandInAccountAndNeverTouchesTheProfile() {
         val mrtt = Mrtt().apply { server = "vpn.example.com"; password = "p"; provider = "max" }
         val checked = CarrierPlan.forValidation(mrtt) as Mrtt

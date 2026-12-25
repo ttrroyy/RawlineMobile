@@ -54,6 +54,8 @@ internal object VkRelayOAuth {
     /** After a failed web_token the next try waits this long. */
     const val TOKEN_RETRY_MS = 5 * 60_000L
     fun tokenUntil(now: Long, expiresIn: Long): Long = now + if(expiresIn > 0) minOf(expiresIn*1000, TOKEN_LIFETIME_MS) else TOKEN_LIFETIME_MS
+    /** An OAuth token VK gave without an end date (or for longer than a day): kept for when the session is over. */
+    fun endless(expiresIn: Long) = expiresIn<=0 || expiresIn>25*60*60
     private fun validToken(token: String) = token.isNotBlank() && token.length<=4096 && token.none { it.isWhitespace() || it.isISOControl() }
     fun trustedHttps(uri: URI): Boolean {
         val host = uri.host.orEmpty().lowercase()

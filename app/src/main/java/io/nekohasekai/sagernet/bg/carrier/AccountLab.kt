@@ -124,9 +124,9 @@ object AccountLab {
     /** The turn_account of one lab slot. */
     fun slotTurnAccount(slot: String, interactive: Boolean = true): JsonObject {
         if (slot in maxSlots()) {
-            val binding = MaxAccount.current(slot) ?: error("Аккаунт MAX не привязан")
+            val (binding,renewal) = MaxAccount.forUse(slot) ?: error("Аккаунт MAX не привязан")
             check(binding.device.isNotEmpty()) { "Привяжите аккаунт MAX заново в лаборатории аккаунтов: нужна сессия нового входа" }
-            return maxTurnAccount(binding)
+            return maxTurnAccount(binding).also { it["renewal"] = jsonObjectOf("path" to renewal.absolutePath, "key" to binding.renewKey) }
         }
         val account = vk(slot)
         check(account.linked()) { "Аккаунт VK не привязан" }

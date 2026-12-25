@@ -57,6 +57,9 @@ class MaxLoginActivity : ThemedActivity() {
     private var paused = false
     private var tokenDetected = false
     private var targetOpened = false
+    /** The slot's stored session while the page is still in it: null for a new sign-in. */
+    private var bound: MaxAccount.Binding? = null
+    private var boundOpened = false
     private var uiReady = false
     private var startedAt = 0L
     private var pageStartedAt = 0L
@@ -69,6 +72,8 @@ class MaxLoginActivity : ThemedActivity() {
         slot = intent.getStringExtra("slot")?.takeIf { it in app.rawline.mobile.bg.carrier.AccountLab.maxSlots() } ?: "max"
         // Another lab account signs in from a clean web client: MAX's local storage keeps one session per origin.
         if(intent.getBooleanExtra("fresh",false) && state==null) WebStorage.getInstance().deleteOrigin(BASE)
+        // The helper may have renewed the session since the page last had it: the page goes on with the newest one.
+        if(!intent.getBooleanExtra("fresh",false)) bound = runCatching { MaxAccount.forUse(slot)?.first }.getOrNull()?.takeIf { it.device.isNotEmpty() }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobilePalette.screen) }
         val toolbar = Toolbar(this).apply {
             title = ru("Привязка MAX"); setTitleTextColor(MobilePalette.text)
@@ -159,6 +164,7 @@ class MaxLoginActivity : ThemedActivity() {
         web.evaluateJavascript(READ_PAGE) { result ->
             if(finished || paused) return@evaluateJavascript
             val snapshot = runCatching { JSONObject(result.orEmpty()) }.getOrNull() ?: return@evaluateJavascript
+            if(continueSession(snapshot)) return@evaluateJavascript
             if(!snapshot.optBoolean("ready")) return@evaluateJavascript
             if(!uiReady) { uiReady = true; showLoading(false) }
             val current = snapshot.optString("url")
@@ -194,6 +200,24 @@ class MaxLoginActivity : ThemedActivity() {
                 } else fail(ru("Не удалось сохранить привязку. Попробуйте ещё раз."),force = true)
             }
         }
+    }
+    /** True when the page is being reopened with the stored session. */
+    private fun continueSession(snapshot: JSONObject): Boolean {
+        val session = bound ?: return false
+        val token = snapshot.optString("token")
+        // Signed out, or a session of another device: from here on it is a new sign-in.
+        if(!MaxAccount.validToken(token) || snapshot.optString("device")!=session.device) { bound = null; return false }
+        val first = !boundOpened
+        boundOpened = true
+        if(token==session.token) return false
+        if(first) {
+            web.evaluateJavascript("(function() { try { var auth = JSON.parse(localStorage.getItem('__oneme_auth')); auth.token = ${JSONObject.quote(session.token)}; " +
+                "localStorage.setItem('__oneme_auth', JSON.stringify(auth)); location.reload(); } catch (e) {} })()",null)
+            return true
+        }
+        bound = session.copy(token=token)
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { MaxAccount.renew(slot,session.token,token) } }
+        return false
     }
     private fun fail(message: String,force: Boolean = false) {
         if(finished && !force) return
