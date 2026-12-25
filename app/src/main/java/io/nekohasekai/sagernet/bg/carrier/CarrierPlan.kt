@@ -1,5 +1,6 @@
 package app.rawline.mobile.bg.carrier
 
+import app.rawline.mobile.outbound.Outbound
 import app.rawline.mobile.outbound.OutboundFactory
 import app.rawline.mobile.outbound.json.jsonObjectOf
 import app.rawline.mobile.outbound.types.Csqtt
@@ -97,7 +98,7 @@ class CarrierPlan private constructor(
         }
 
         /** The profile's TURN source: a lab slot or [AccountLab.TEAMS]. */
-        private fun source(profile: NativeCarrier, preferTeams: Boolean) = AccountLab.sourceSlot(AccountLab.profileAccount(profile.type, profile.server,
+        private fun source(profile: Outbound, preferTeams: Boolean) = AccountLab.sourceSlot(AccountLab.profileAccount(profile.type, profile.server,
             profile.serverPort, (profile as? Qwdtt)?.password.orEmpty(), if(preferTeams) AccountLab.TEAMS else ""), AccountLab.linkedVk(), AccountLab.linkedMax())
 
         /** The profile can reach VK by itself: its own Auto JS token, or manual call hashes. */

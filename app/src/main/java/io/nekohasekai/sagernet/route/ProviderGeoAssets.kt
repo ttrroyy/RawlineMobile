@@ -1,5 +1,6 @@
 package app.rawline.mobile.route
 
+import app.rawline.mobile.R
 import app.rawline.mobile.ktx.*
 import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.bg.XrayGeoAssets
@@ -192,7 +193,7 @@ object ProviderGeoAssets {
         if (dropLost(profile, skipped.keys)) document["GlobalProxy"] = true
         val text = skipped.entries.joinToString("; ") { "${it.key}: ${it.value}" }
         moe.matsuri.nb4a.utils.CoreLog.write("[Warning] Routing \"${profile.name}\": rules without geo data are skipped: $text")
-        if (!localOnly) status(0, Status(error = app.getString(app.rawline.mobile.R.string.provider_geo_skipped, skipped.keys.joinToString(limit = 5))))
+        if (!localOnly) status(0, Status(error = app.getString(R.string.provider_geo_skipped, skipped.keys.joinToString(limit = 5))))
         return result
     }
 
