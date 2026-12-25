@@ -25,6 +25,7 @@ import app.rawline.mobile.outbound.json.JsonValues
 import app.rawline.mobile.outbound.json.JsonWriter
 import app.rawline.mobile.outbound.json.jsonObjectOf
 import app.rawline.mobile.outbound.link.Hosts
+import app.rawline.mobile.utils.ru
 import app.rawline.mobile.validation.Empty
 import app.rawline.mobile.validation.Issue
 import app.rawline.mobile.validation.Severity
@@ -150,8 +151,18 @@ class Custom : Outbound("custom") {
             val obj = configObject()
             return Hosts.displayAddress(obj.string("server"), obj.int("server_port"))
         }
-        if (subtype == CUSTOM_XRAY_OUTBOUND) {
-            val peer = xrayOutboundPeer(configObject())
+        if (subtype == CUSTOM_FULL_CONFIG) {
+            val obj = singBoxFullConfigEgress(configObject())
+            return Hosts.displayAddress(obj.string("server"), obj.int("server_port"))
+        }
+        if (subtype == CUSTOM_XRAY_OUTBOUND || subtype == CUSTOM_XRAY_FULL_CONFIG) {
+            val root = configObject()
+            if (subtype == CUSTOM_XRAY_FULL_CONFIG) {
+                // One server's address would pass an auto-select off as that server.
+                val servers = app.rawline.mobile.outbound.config.XrayBalancers.pool(root).size
+                if (servers > 1) return ru("Автовыбор · серверов: %1").replace("%1", servers.toString())
+            }
+            val peer = xrayOutboundPeer(if (subtype == CUSTOM_XRAY_FULL_CONFIG) xrayFullConfigEgress(root) else root)
             if (peer.isNotEmpty()) {
                 return Hosts.displayAddress(JsonValues.toStringValue(xrayAgreed(peer, "address")), JsonValues.toInt(xrayAgreed(peer, "port")))
             }
@@ -164,7 +175,11 @@ class Custom : Outbound("custom") {
         CUSTOM_OUTBOUND -> protocolLabel(configObject().string("type"), false) ?: "Custom Outbound"
         CUSTOM_FULL_CONFIG -> protocolLabel(singBoxFullConfigEgress(configObject()).string("type"), false) ?: "Custom Config"
         CUSTOM_XRAY_OUTBOUND -> protocolLabel(configObject().string("protocol"), true) ?: "Custom Xray Outbound"
-        CUSTOM_XRAY_FULL_CONFIG -> protocolLabel(xrayFullConfigEgress(configObject()).string("protocol"), true) ?: "Custom Xray Config"
+        CUSTOM_XRAY_FULL_CONFIG -> configObject().let { root ->
+            protocolLabel(xrayFullConfigEgress(root).string("protocol"), true)
+                // An auto-select over servers of different protocols has no single one to name.
+                ?: if (app.rawline.mobile.outbound.config.XrayBalancers.pool(root).size > 1) "Xray" else "Custom Xray Config"
+        }
         else -> subtype
     }
 
@@ -630,6 +645,8 @@ class Custom : Outbound("custom") {
                 if(candidates.isEmpty() || candidates.any { isXrayInfra(it.string("protocol")) } || candidates.map { it.string("protocol") }.distinct().size!=1) return JsonObject()
                 return candidates.first()
             }
+            val pool=app.rawline.mobile.outbound.config.XrayBalancers.pool(cfg)
+            if(pool.isNotEmpty()) return if(pool.map { it.string("protocol") }.distinct().size==1) pool.first() else JsonObject()
             // Without a matching routing rule Xray uses the first outbound, including a direct default.
             return outbounds.firstOrNull()?.takeUnless { isXrayInfra(it.string("protocol")) } ?: JsonObject()
         }

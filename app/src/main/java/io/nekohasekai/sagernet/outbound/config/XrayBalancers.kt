@@ -20,6 +20,8 @@ object XrayBalancers {
     private fun dialer(outbound: JsonObject) =
         outbound.obj("streamSettings").obj("sockopt").string("dialerProxy").ifEmpty { outbound.obj("proxySettings").string("tag") }
 
+    private fun catchAll(rule: JsonObject) = rule.all { it.key in setOf("type", "outboundTag", "balancerTag", "ruleTag", "network", "inboundTag") }
+
     fun has(config: JsonObject): Boolean = balancers(config).isNotEmpty()
 
     /** What the app's changed inbounds and a provider's omissions break in a balancer config; the rest runs as written. */
@@ -62,7 +64,6 @@ object XrayBalancers {
             is JsonArray -> value.strings()
             else -> emptyList()
         }
-        fun catchAll(rule: JsonObject) = rule.all { it.key in setOf("type", "outboundTag", "balancerTag", "ruleTag", "network", "inboundTag") }
         if (rules.any { catchAll(it) && (!it.contains("inboundTag") || bridgeTag in tags(it)) }) return
         val outbounds = objects(config.array("outbounds"))
         val balancerTags = balancers(config).map { it.string("tag") }
@@ -108,6 +109,24 @@ object XrayBalancers {
             own["outbounds"] = ordered
             Server(name, own, true)
         }
+    }
+
+    /** The servers the balancer of the main traffic chooses from; empty when that traffic goes to one outbound. */
+    fun pool(config: JsonObject): List<JsonObject> {
+        val list = balancers(config)
+        if (list.isEmpty()) return emptyList()
+        for (rule in objects(config.obj("routing").array("rules"))) {
+            if (!catchAll(rule)) continue
+            val tag = rule.string("balancerTag")
+            val balancer = list.firstOrNull { tag.isNotEmpty() && it.string("tag") == tag }
+            if (balancer != null) {
+                val selectors = balancer.array("selector").strings()
+                return objects(config.array("outbounds")).filter { out -> !isInfra(out) && selectors.any(out.string("tag")::startsWith) }
+            }
+            // Without an inbound condition this rule already takes everything, so a later balancer gets nothing.
+            if (!rule.contains("inboundTag")) return emptyList()
+        }
+        return emptyList()
     }
 
     /**
