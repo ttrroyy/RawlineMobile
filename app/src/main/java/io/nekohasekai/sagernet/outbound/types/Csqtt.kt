@@ -108,8 +108,8 @@ class Csqtt:Qwdtt() {
     override fun privateConfig(port:Int,udpPort:Int,credentials:CarrierBridgeCredentials):JsonObject {
         require(server.isNotBlank() && serverPort in 1..65535)
         require(password.isNotEmpty() && (password+deviceId).none { it=='|' || it=='\n' || it=='\r' })
-        require(teams || hashSource in listOf("auto","auto_js") || hashes.isNotEmpty()) { "Добавьте хеши VK в профиль или выберите автоматический источник" }
-        require(deviceId.isNotEmpty() && (teams || hashSource in listOf("auto","auto_js") || hashes.size in 1..6) && hashes.distinct().size==hashes.size)
+        require(teams || turnAccount != null || hashSource in listOf("auto","auto_js") || hashes.isNotEmpty()) { "Добавьте хеши VK в профиль или выберите автоматический источник" }
+        require(deviceId.isNotEmpty() && (teams || turnAccount != null || hashSource in listOf("auto","auto_js") || hashes.size in 1..6) && hashes.distinct().size==hashes.size)
         require(hashes.all { h -> h.length>=16 && h.none { it==',' || it=='|' || it.isWhitespace() } })
         require(workers == normalizeWorkers(workers) && obfs in listOf("audio","video","unified"))
         // The editor validates before the linked account supplies its launch-only token.
@@ -121,12 +121,12 @@ class Csqtt:Qwdtt() {
             it["backend"]="csqtt";it["peer"]=Hosts.displayAddress(server,serverPort)
             it["listen"]=Hosts.displayAddress("127.0.0.1",udpPort);it["socks"]=Hosts.displayAddress("127.0.0.1",port)
             it["socks_user"]=credentials.username;it["socks_pass"]=credentials.password
-            if(teams) {
+            if(teams || turnAccount != null) {
                 // As on the desktop: the transport takes TURN from the bridge (csqtt_turn_account.py); its one "hash"
                 // only names the call set.
                 it["hashes"]=JsonArray.of(TEAMS_HASH);it["hash_source"]="manual";it["vk_anon_path"]="vkcalls"
                 it.remove("vk_access_token");it.remove("prefer_teams")
-                it["turn_account"]=jsonObjectOf("provider" to "teams")
+                it["turn_account"]=turnAccount ?: jsonObjectOf("provider" to "teams")
             }
         }
     }

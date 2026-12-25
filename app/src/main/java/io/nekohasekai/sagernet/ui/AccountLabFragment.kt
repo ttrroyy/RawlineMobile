@@ -22,14 +22,11 @@ import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
 /**
- * The account lab: up to nine VK and nine MAX accounts, bound as MRTT 1.3 binds them. Relay profiles take TURN from
- * the first bound account unless their editor picks another.
+ * The account lab: the accounts already added, to sign in again or unlink. New ones are added in a profile's own
+ * settings (TurnAccountPicker).
  */
 class AccountLabFragment : PreferenceFragmentCompat() {
     private class Row(val slot: String, val title: String, val summary: String)
-    /** The open tab, as MRTT shows its accounts: 0 VK, 1 MAX. */
-    private var tab = 0
-    private var rows: Pair<List<Row>, List<Row>> = emptyList<Row>() to emptyList()
 
     override fun onCreateAnimator(transit: Int, enter: Boolean, nextAnim: Int): android.animation.Animator? =
         MobileScreenMotion.create(this, nextAnim)
@@ -65,7 +62,6 @@ class AccountLabFragment : PreferenceFragmentCompat() {
                 Row(slot,label,ru(store.loginStatus()) + if (duplicate) ru(" · Дубликат") else "")
             } to AccountLab.linkedMax().map { Row(it, ru("Аккаунт MAX"), ru("Группа: ") + MaxAccount.current(it)?.group.orEmpty()) }
         }
-        rows = vk to max
         if (isAdded) build(vk, max)
     }
 
@@ -88,47 +84,15 @@ class AccountLabFragment : PreferenceFragmentCompat() {
             setIcon(icon); widgetLayoutResource = R.layout.relay_account_actions
             setOnPreferenceClickListener { edit(); true }
         })
-        fun add(group: PreferenceGroup, title: String, icon: Int, click: () -> Unit) = group.addPreference(Preference(context).apply {
-            this.title = title; setIcon(icon); isPersistent = false; widgetLayoutResource = R.layout.qmobile_preference_arrow
-            setOnPreferenceClickListener { click(); true }
-        })
-
         fun note(text: String) = preferenceScreen.addPreference(Preference(context).apply {
             summary = text; isSelectable = false; isPersistent = false; isIconSpaceReserved = false
         })
-        preferenceScreen.addPreference(object : Preference(context) {
-            override fun onBindViewHolder(holder: PreferenceViewHolder) {
-                super.onBindViewHolder(holder)
-                val tabs = holder.findViewById(R.id.account_lab_tabs) as com.google.android.material.tabs.TabLayout
-                tabs.clearOnTabSelectedListeners()
-                tabs.removeAllTabs()
-                tabs.addTab(tabs.newTab().setText(if (vk.isEmpty()) "VK" else "VK · ${vk.size}"), tab == 0)
-                tabs.addTab(tabs.newTab().setText(if (max.isEmpty()) "MAX" else "MAX · ${max.size}"), tab == 1)
-                tabs.setTabTextColors(MobilePalette.muted, MobilePalette.accent(context))
-                tabs.setSelectedTabIndicatorColor(MobilePalette.accent(context))
-                tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
-                    override fun onTabSelected(selected: com.google.android.material.tabs.TabLayout.Tab) {
-                        if (selected.position == tab) return
-                        tab = selected.position
-                        tabs.post { if (isAdded) build(rows.first, rows.second) }
-                    }
-                    override fun onTabUnselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
-                    override fun onTabReselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
-                })
-            }
-        }.apply { key = "lab_tabs"; layoutResource = R.layout.account_lab_tabs; isSelectable = false; isPersistent = false })
-
-        if (tab == 0) {
-            vk.forEach { row -> account(preferenceScreen, row, R.drawable.ic_mobile_vk, { MobileAlertDialogBuilder(context).setTitle(row.title)
-                .setMessage(row.summary).setPositiveButton(ru("Войти заново")) { _, _ -> vkLogin(row.slot, true) }
-                .setNegativeButton(android.R.string.cancel, null).show() }) { unlinkVk(row.slot) } }
-            AccountLab.freeSlot("vk")?.let { slot -> add(preferenceScreen, if (vk.isEmpty()) ru("Привязать аккаунт VK") else ru("Добавить аккаунт VK"), R.drawable.ic_mobile_vk) { vkLogin(slot, true) } }
-            note(ru("qWDTT, TARVIS, CSQTT, FreeTurn и MRTT берут TURN у первого аккаунта, если в профиле не выбран другой. VK Teams работает без аккаунта: выберите его в профиле."))
-        } else {
-            max.forEach { row -> account(preferenceScreen, row, R.drawable.ic_mobile_max, { maxLogin(row.slot, false) }) { unlinkMax(row.slot) } }
-            AccountLab.freeSlot("max")?.let { slot -> add(preferenceScreen, if (max.isEmpty()) ru("Привязать аккаунт MAX") else ru("Добавить аккаунт MAX"), R.drawable.ic_mobile_max) { maxLogin(slot, max.isNotEmpty()) } }
-            note(ru("Аккаунты MAX дают TURN профилям MRTT."))
-        }
+        vk.forEach { row -> account(preferenceScreen, row, R.drawable.ic_mobile_vk, { MobileAlertDialogBuilder(context).setTitle(row.title)
+            .setMessage(row.summary).setPositiveButton(ru("Войти заново")) { _, _ -> vkLogin(row.slot, true) }
+            .setNegativeButton(android.R.string.cancel, null).show() }) { unlinkVk(row.slot) } }
+        max.forEach { row -> account(preferenceScreen, row, R.drawable.ic_mobile_max, { maxLogin(row.slot, false) }) { unlinkMax(row.slot) } }
+        if (vk.isEmpty() && max.isEmpty()) note(ru("Аккаунтов пока нет. Профили работают через VK Teams без входа."))
+        note(ru("Добавленные аккаунты, через которые профили берут TURN. Новый аккаунт добавляется в настройках самого профиля: «Добавить TURN аккаунт»."))
 
         view?.let { MobileSettingsStyle.apply(this, it) }
     }
@@ -151,7 +115,7 @@ class AccountLabFragment : PreferenceFragmentCompat() {
         }.show()
 
     private fun unlinkMax(slot: String) = MobileAlertDialogBuilder(requireContext()).setTitle(ru("Отвязать MAX"))
-        .setMessage(ru("Токен и группа MAX будут удалены из этого приложения. Профили MRTT, выбравшие этот аккаунт, перестанут подключаться."))
+        .setMessage(ru("Токен и группа MAX будут удалены из этого приложения. Профили, выбравшие этот аккаунт, перестанут подключаться."))
         .setNegativeButton(android.R.string.cancel, null)
         .setPositiveButton(ru("Отвязать")) { _, _ -> MaxAccount.clear(slot); needReload(); reload() }.show()
 }

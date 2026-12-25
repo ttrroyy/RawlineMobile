@@ -41,6 +41,8 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
     private var accountChoice: String? = null
     /** The account choice to store once the profile is written: (type, server, port, choice, password). */
     private var pendingAccount: List<Any>? = null
+    /** Takes the account whose sign-in screen just closed, if it was bound. */
+    private var settleAccount: (() -> Unit)? = null
 
     /** FreeTurn's calls, one per line or comma, as its client reads them. */
     private fun freeturnCalls() = document.string("links").split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
@@ -58,6 +60,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         // A choice made in another editor session (cancelled or of another profile) never carries over; the same
         // session's choice comes back after a rotation from the draft that restoreAfterRecreation puts back.
         DataStore.profileCacheStore.remove(cache("account_choice"))
+        DataStore.profileCacheStore.remove(cache("account_adding"))
         if(type == "olcrtc") {
             for((key,value) in mapOf("provider" to "jitsi","transport" to "datachannel","room" to "","key" to "","token" to "","channel" to "","dns" to "8.8.8.8:53"))
                 if(!document.contains(key)) document[key]=value
@@ -377,7 +380,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "use_server" to ru("Аккаунт сервера"), "mtu" to "MTU")
         val choices = mutableMapOf("hash_source" to listOf("manual","auto"),"mode" to listOf("raw","wg"), "obfs" to listOf("audio","video","unified"),
             "vk_anon_path" to listOf("vkcalls","legacy"), "captcha_mode" to listOf("auto","wv","rjs"),
-            "provider" to listOf("jitsi","telemost","wbstream","vkcalls","vkteams","mtslink","dion","salutejazz","max","ktalk"),
+            "provider" to listOf("jitsi","telemost","wbstream","vkcalls","vkteams","mtslink","dion","salutejazz","max","ktalk","bitrix24"),
             "transport" to listOf("datachannel","vp8channel","seichannel","videochannel"),
             "turn_tcp" to listOf("false","true"), "video-codec" to listOf("qrcode","tile"),
             "video-qr-recovery" to listOf("low","medium","high","highest"),
@@ -392,12 +395,12 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         val captions=mutableMapOf("backend_type" to listOf("SOCKS5","SSH","Shadowsocks"),"record_type" to app.rawline.mobile.outbound.types.DnsTunnel.RECORD_TYPES.map { it.uppercase() },
             "congestion_control" to listOf("BBR","DCUBIC"),"encryption" to listOf(ru("Нет"),"XOR","ChaCha20","AES-128-GCM","AES-192-GCM","AES-256-GCM"),"configPreset" to listOf("Default","Speed","Survival","TCP Survival","Master/Storm"),"hash_source" to listOf(ru("Вручную"),ru("Созданные в клиенте")),"mode" to listOf("RAW","WG"),"turn_tcp" to listOf("UDP","TCP"),
             "vk_anon_path" to listOf(ru("Звонок VK"),ru("Капча")),"captcha_mode" to listOf(ru("Автоматически, с переходом в браузер"),ru("Окно браузера"),ru("Автоматически")),
-            "provider" to listOf("Jitsi",ru("Телемост"),"WBStream","VK Calls","VK Teams","MTS Link","DION","SaluteJazz","MAX","Kontur Talk"),"obfs" to listOf(ru("Аудио"),ru("Видео")),
+            "provider" to listOf("Jitsi",ru("Телемост"),"WBStream","VK Calls","VK Teams","MTS Link","DION","SaluteJazz","MAX","Kontur Talk","Bitrix24"),"obfs" to listOf(ru("Аудио"),ru("Видео")),
             "engine" to listOf("TARVIS (WDTT Plus)","qWDTT"),"csqtt_version" to listOf("CSQTT 2.5.0","CSQTTR 2.5.3","CSQTT 2.6 (SanityProtocol)","CSQTT 2.1.9"),
             "tunnel_mode" to listOf(ru("UDP: встроенный WireGuard"),ru("TCP: первое звено цепочки")),"relay_transport" to listOf("TCP/TLS","UDP"),
             "dns_mode" to listOf(ru("Автоматически"),"UDP/53","DNS-over-HTTPS"))
         if(editingOutbound.type=="qwdtt") captions["obfs"]=listOf(ru("Аудио"),ru("Видео"),ru("Аудио + видео"))
-        if(editingOutbound.type=="freeturn") captions["provider"]=listOf(ru("Через TURN звонка VK"),ru("Напрямую к серверу"))
+        if(editingOutbound.type=="freeturn") captions["provider"]=listOf(ru("Через TURN звонка"),ru("Напрямую к серверу"))
         if(editingOutbound.type=="masterdns") {
             choices["RESOLVER_BALANCING_STRATEGY"]=listOf("","1","2","3","4","5","6","7","8")
             captions["RESOLVER_BALANCING_STRATEGY"]=listOf(ru("По умолчанию"),ru("Случайно"),ru("По кругу"),ru("Меньше потерь"),ru("Меньше задержка"),ru("Гибридная оценка"),
@@ -461,7 +464,10 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             if(accountType in TEAMS_TYPES && ((editingOutbound as? app.rawline.mobile.outbound.types.Qwdtt)?.preferTeams==true ||
                     (editingOutbound as? app.rawline.mobile.outbound.types.Freeturn)?.preferTeams==true)) "teams" else "")
         val accountPick=Preference(requireContext()).apply { isPersistent=false;setIcon(R.drawable.ic_mobile_people);isVisible=accountChoice!=null }
-        fun accountProvider()=if(accountType=="mrtt" && DataStore.profileCacheStore.getString(cache("provider"))=="max") "max" else "vk"
+        val addAccount=Preference(requireContext()).apply { isPersistent=false;title=ru("Добавить TURN аккаунт");setIcon(R.drawable.ic_mobile_people);isVisible=accountChoice!=null }
+        val mrtt=editingOutbound as? app.rawline.mobile.outbound.types.Mrtt
+        /** The services this MRTT profile has the server's own account for (MDTT or pinned HTTPS). */
+        val serverServices=if(mrtt?.hasServerBinding()==true) listOf("vk","max").filter { runCatching { mrtt.serverBinding(it) }.isSuccess } else emptyList()
         /** The picker's choices: the first bound account, each bound one, and the hashes where the type has them. */
         /**
          * A CSQTT profile's own access, as CarrierPlan reads it: with no lab account named it connects with its own
@@ -479,23 +485,29 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             }
         }
         fun accountOptions(): List<Pair<String,String>> {
-            val provider=accountProvider()
-            val first="" to (csqttOwnAccess()?.let { ru("$it (по умолчанию)") } ?: ru("Первый аккаунт ${provider.uppercase()} (по умолчанию)"))
-            val bound=lab.accounts().filter { it.provider==provider }.map { it.id to it.name }
-            return listOf(first)+bound+if(accountType in TEAMS_TYPES) listOf("teams" to ru("VK Teams (без аккаунта)")) else emptyList()
+            val vk=lab.linkedVk().isNotEmpty()
+            val first="" to (csqttOwnAccess()?.let { ru("$it (по умолчанию)") } ?: if(vk) ru("Первый аккаунт VK (по умолчанию)") else ru("VK Teams без аккаунта (по умолчанию)"))
+            return serverServices.map { "server:$it" to ru("Аккаунт сервера")+" (${it.uppercase()})" }+first+
+                lab.accounts().map { it.id to (if(it.provider=="vk") "VK: "+it.name else it.name) }+("teams" to ru("VK Teams (без аккаунта)"))
+        }
+        /** The chosen entry of [accountOptions]. MRTT keeps its service and the server's account in fields of its own. */
+        fun currentAccount(): String {
+            val choice=accountChoice.orEmpty()
+            if(accountType!="mrtt") return choice.takeIf { it=="teams" || it.startsWith("account") || it.startsWith("max") }.orEmpty()
+            val provider=DataStore.profileCacheStore.getString(cache("provider"))
+            return when {
+                provider=="teams" -> "teams"
+                serverServices.isNotEmpty() && DataStore.profileCacheStore.getString(cache("use_server")).toBoolean() -> "server:$provider"
+                provider=="max" -> choice.takeIf { it.startsWith("max") } ?: lab.linkedMax().firstOrNull().orEmpty()
+                else -> choice.takeIf { it.startsWith("account") }.orEmpty()
+            }
         }
         fun refreshAccountPick() {
             if(accountChoice==null) return
-            val provider=accountProvider()
-            accountPick.title=if(provider=="max") ru("Аккаунт MAX") else ru("Аккаунт VK")
-            val options=accountOptions()
-            val choice=accountChoice!!.takeIf { it=="teams" || it.startsWith(if(provider=="max") "max" else "account") }.orEmpty()
-            accountPick.summary=when {
-                choice=="teams" -> ru("VK Teams (без аккаунта)")
-                choice.isEmpty() && csqttOwnAccess()!=null -> csqttOwnAccess()
-                options.none { it.first.startsWith("account") || it.first.startsWith("max") } -> ru("Привяжите ${provider.uppercase()} в лаборатории аккаунтов")
-                else -> options.firstOrNull { it.first==choice }?.second ?: ru("Аккаунт отвязан: выберите другой")
-            }
+            accountPick.title=ru("Источник TURN")
+            val choice=currentAccount()
+            accountPick.summary=accountOptions().firstOrNull { it.first==choice }?.second ?: ru("Аккаунт отвязан. Выберите другой в профиле")
+            addAccount.isVisible=accountPick.isVisible
         }
         fun refreshEditors() {
             val source=DataStore.profileCacheStore.getString(cache("hash_source"))
@@ -534,11 +546,9 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 }
             }
             if(editingOutbound.type=="mrtt") {
-                // The server's account only where the link carries a server binding (MDTT or pinned HTTPS).
-                val teams=DataStore.profileCacheStore.getString(cache("provider"))=="teams"
-                val canUseServer=!teams && (editingOutbound as app.rawline.mobile.outbound.types.Mrtt).hasServerBinding()
-                accountPick.isVisible=!teams && !(canUseServer && DataStore.profileCacheStore.getString(cache("use_server")).toBoolean())
-                editors["use_server"]?.isVisible=canUseServer
+                // Both are chosen in the TURN source.
+                editors["provider"]?.isVisible=false
+                editors["use_server"]?.isVisible=false
             }
             // With a lab account the call is the account's: the hashes matter only in the hash mode.
             if(editingOutbound.type in listOf("qwdtt","csqtt","wdttplus")) {
@@ -665,13 +675,6 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 if(value is JsonObject && text.isNotBlank() && JsonInput.parseObjectOrNull(text)==null) return@setOnPreferenceChangeListener false
                 if(range!=null && text.toIntOrNull()?.let { it in range }!=true) return@setOnPreferenceChangeListener false
                 if(key in listOf("server_port","raw_port","direct_port") && text.toIntOrNull()?.let { it in 1..65535 }!=true) return@setOnPreferenceChangeListener false
-                // The warning of the original app when MAX is chosen.
-                if(editingOutbound.type=="mrtt" && path=="provider" && text=="max" && DataStore.profileCacheStore.getString(cache(path))!="max") {
-                    app.rawline.mobile.ui.MaxLoginActivity.confirmRisk(this@NativeTransportSettingsActivity) {
-                        DataStore.profileCacheStore.putString(cache(path),text);(preference as? ListPreference)?.value=text;refreshEditors()
-                    }
-                    return@setOnPreferenceChangeListener false
-                }
                 // An automatic width follows the codec until the user types one: QR 1920, tile 1080.
                 if(editingOutbound.type=="olcrtc" && path=="options.video-codec" && "video-w" in absentOptions) {
                     val auto={ codec:String? -> if(codec=="tile") "1080" else "1920" }
@@ -695,7 +698,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 if(path=="provider" && editingOutbound.type=="olcrtc") {
                     val current=DataStore.profileCacheStore.getString(cache("transport"))
                     val transport = when {
-                        text in listOf("salutejazz","max","ktalk") -> "datachannel"
+                        text in listOf("salutejazz","max","ktalk","bitrix24") -> "datachannel"
                         text in listOf("vkcalls","vkteams","mtslink","dion") || (text=="telemost" && current in listOf("datachannel","seichannel")) ||
                             (text=="wbstream" && current=="datachannel") -> "vp8channel"
                         else -> null
@@ -722,18 +725,50 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             }
             editors[path]=preference
             preferenceScreen.addPreference(preference)
-            if(path==(if(accountType=="freeturn") "provider" else if(accountType=="mrtt") "use_server" else "password")) preferenceScreen.addPreference(accountPick)
+            if(path==(if(accountType=="freeturn") "provider" else if(accountType=="mrtt") "use_server" else "password")) { preferenceScreen.addPreference(accountPick);preferenceScreen.addPreference(addAccount) }
+        }
+        fun chooseAccount(picked:String) {
+            if(accountType=="mrtt") {
+                val server=picked.startsWith("server:")
+                DataStore.profileCacheStore.putString(cache("provider"),when {
+                    server -> picked.removePrefix("server:")
+                    picked=="teams" -> "teams"
+                    picked.startsWith("max") -> "max"
+                    else -> "vk"
+                })
+                if(serverServices.isNotEmpty()) DataStore.profileCacheStore.putString(cache("use_server"),server.toString())
+                (editors["provider"] as? ListPreference)?.value=DataStore.profileCacheStore.getString(cache("provider"))
+            }
+            // Kept in the draft: it is stored with the final server, port and password only once the profile saves.
+            accountChoice=if(accountType=="mrtt" && (picked=="teams" || picked.startsWith("server:"))) "" else picked
+            // Marks the draft as changed, so leaving asks to save the new choice.
+            DataStore.profileCacheStore.putString(cache("account_choice"),"slot:"+accountChoice)
+            refreshEditors()
+        }
+        settleAccount={
+            val slot=DataStore.profileCacheStore.getString(cache("account_adding")).orEmpty()
+            if(slot.isNotEmpty() && isAdded) {
+                DataStore.profileCacheStore.remove(cache("account_adding"))
+                if(slot in lab.linkedVk() || slot in lab.linkedMax()) chooseAccount(slot)
+            }
+        }
+        addAccount.setOnPreferenceClickListener {
+            app.rawline.mobile.ui.TurnAccountPicker.show(requireContext()) { slot,login ->
+                if(login==null) chooseAccount(slot)
+                else { DataStore.profileCacheStore.putString(cache("account_adding"),slot);startActivity(login) }
+            }
+            true
         }
         accountPick.setOnPreferenceClickListener {
             val options=accountOptions()
-            val current=options.indexOfFirst { it.first==accountChoice }.coerceAtLeast(0)
+            val current=options.indexOfFirst { it.first==currentAccount() }.coerceAtLeast(0)
             app.rawline.mobile.ui.MobileAlertDialogBuilder(requireContext()).setTitle(accountPick.title)
                 .setSingleChoiceItems(options.map { it.second }.toTypedArray(),current) { dialog,which ->
-                    // Kept in the draft: it is stored with the final server, port and password only once the profile saves.
-                    accountChoice=options[which].first
-                    // Marks the draft as changed, so leaving asks to save the new choice.
-                    DataStore.profileCacheStore.putString(cache("account_choice"),"slot:"+accountChoice)
-                    dialog.dismiss();refreshEditors()
+                    dialog.dismiss()
+                    val picked=options[which].first
+                    // The warning of the original app when MAX is chosen.
+                    if(picked=="server:max" || picked.startsWith("max")) app.rawline.mobile.ui.MaxLoginActivity.confirmRisk(requireContext()) { chooseAccount(picked) }
+                    else chooseAccount(picked)
                 }.setNegativeButton(android.R.string.cancel,null).show()
             true
         }
@@ -800,6 +835,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
     /** Back from the resolver search with "Use as resolvers": the best addresses go to the resolvers field. */
     override fun onResume() {
         super.onResume()
+        settleAccount?.invoke()
         val list=app.rawline.mobile.ui.scan.ScannerUi.takeResolverList(DataStore.editingId)
         if(list<0) return
         lifecycleScope.launch {

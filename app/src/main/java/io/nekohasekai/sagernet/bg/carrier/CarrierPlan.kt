@@ -49,49 +49,56 @@ class CarrierPlan private constructor(
 
         /**
          * The launch's own account, as the desktop's RelayTurnAccount gives it: MRTT the server's binding or a lab account,
-         * FreeTurn the VK token of a lab account, the qWDTT family the chosen lab account or explicit VK Teams.
+         * FreeTurn and the qWDTT family the chosen account of any service or VK Teams guest calls.
          */
         internal fun withLabAccount(profile: NativeCarrier, interactive: Boolean, onFreeTurnSlot: (String) -> Unit = {}): NativeCarrier = when {
-            profile is Mrtt -> if(profile.provider=="teams" || (profile.useServer && profile.hasServerBinding())) profile
-                else (copyOf(profile) as Mrtt).also { it.turnAccount = AccountLab.turnAccount("mrtt", profile.server, profile.serverPort, profile.provider, interactive, profile.password) }
+            profile is Mrtt -> when {
+                profile.provider=="teams" || (profile.useServer && profile.hasServerBinding()) -> profile
+                // Nothing bound and nothing chosen: guest calls, as in the other relay profiles.
+                !AccountLab.profileAccount("mrtt", profile.server, profile.serverPort, profile.password).startsWith(if(profile.provider=="max") "max" else "account") &&
+                    (if(profile.provider=="max") AccountLab.linkedMax() else AccountLab.linkedVk()).isEmpty() ->
+                    (copyOf(profile) as Mrtt).also { it.provider = "teams" }
+                else -> (copyOf(profile) as Mrtt).also { it.turnAccount = AccountLab.turnAccount("mrtt", profile.server, profile.serverPort, profile.provider, interactive, profile.password) }
+            }
             profile is Freeturn -> {
-                if(profile.provider == "direct") profile
-                else if(AccountLab.profileAccount("freeturn", profile.server, profile.serverPort, "", if(profile.preferTeams) "teams" else "")=="teams")
-                    copyOf(profile).also { it.teams = true }
-                else {
-                    val choice = AccountLab.profileAccount("freeturn", profile.server, profile.serverPort)
-                    val slot = checkNotNull(AccountLab.chooseSlot("freeturn", choice, AccountLab.linkedVk(), "vk"))
-                    onFreeTurnSlot(slot)
-                    val account = AccountLab.vk(slot)
-                    // Creating a call may itself refresh the token.
-                    profile.forAccount { account.hashes(1, interactive).single() }.also {
-                        it.vkToken = account.tokenForCalls(interactive)
+                val slot = if(profile.provider == "direct") null else source(profile, profile.preferTeams)
+                when {
+                    slot == null -> profile
+                    slot == AccountLab.TEAMS -> copyOf(profile).also { it.teams = true }
+                    slot.startsWith("max") -> copyOf(profile).also { it.turnAccount = AccountLab.slotTurnAccount(slot, interactive) }
+                    else -> {
+                        onFreeTurnSlot(slot)
+                        val account = AccountLab.vk(slot)
+                        // Creating a call may itself refresh the token.
+                        profile.forAccount { account.hashes(1, interactive).single() }.also {
+                            it.vkToken = account.tokenForCalls(interactive)
+                        }
                     }
                 }
             }
-            profile is Qwdtt && profile.type in listOf("qwdtt","wdttplus") && AccountLab.profileAccount(profile.type,profile.server,profile.serverPort,profile.password,if(profile.preferTeams) "teams" else "")=="teams" ->
-                copyOf(profile).also { it.teams=true }
-            // VK Teams, chosen in the profile or for its server at deploy: guest calls, no account and no own token.
-            // A link that brings its own token or hashes keeps them, as on the desktop: only a choice made for this
-            // very profile overrides it, never the import default or the server-wide choice.
-            profile is Csqtt && (if(ownsCsqttAccess(profile)) AccountLab.profileChoice(profile.type,profile.server,profile.serverPort,profile.password)
-                else AccountLab.profileAccount(profile.type,profile.server,profile.serverPort,profile.password,if(profile.preferTeams) "teams" else ""))=="teams" ->
-                (copyOf(profile) as Csqtt).also { it.teams=true }
             // An imported CSQTT profile carries its own VK token (Auto JS) or its own call hashes: it connects with them
-            // as it did before 1.2.0. The lab is consulted only when the profile names a lab account or brings neither.
+            // as it did before 1.2.0, as on the desktop: only a choice made for this very profile overrides them, never
+            // the import default or the server-wide choice.
             profile is Csqtt && profile.turnAccount == null && ownsCsqttAccess(profile) &&
-                !AccountLab.profileAccount(profile.type, profile.server, profile.serverPort, profile.password).startsWith("account") -> profile
+                AccountLab.profileChoice(profile.type, profile.server, profile.serverPort, profile.password).let { it.isEmpty() || it == AccountLab.HASHES } -> profile
             profile is Qwdtt -> {
-                val account = profile.turnAccount ?: AccountLab.turnAccount(profile.type, profile.server, profile.serverPort, "vk", interactive, profile.password)
-                when {
-                    account == null -> error("Привяжите аккаунт VK в лаборатории аккаунтов")
-                    // CSQTT joins with an account through its own Auto JS: the account's token.
-                    profile is Csqtt -> (copyOf(profile) as Csqtt).also { it.hashSource = "auto_js"; it.vkAnonPath = "auto_js"; it.vkAccessToken = account.string("token") }
-                    else -> copyOf(profile).also { it.turnAccount = account }
+                val slot = if(profile.turnAccount != null) "" else source(profile, profile.preferTeams)
+                if(slot == AccountLab.TEAMS) copyOf(profile).also { it.teams = true }
+                else {
+                    val account = profile.turnAccount ?: AccountLab.slotTurnAccount(slot, interactive)
+                    // CSQTT joins with a VK account through its own Auto JS: the account's token. TURN of any other
+                    // service comes from the bridge.
+                    if(profile is Csqtt && account.string("provider") == "vk") (copyOf(profile) as Csqtt).also {
+                        it.hashSource = "auto_js"; it.vkAnonPath = "auto_js"; it.vkAccessToken = account.string("token")
+                    } else copyOf(profile).also { it.turnAccount = account }
                 }
             }
             else -> profile
         }
+
+        /** The profile's TURN source: a lab slot or [AccountLab.TEAMS]. */
+        private fun source(profile: NativeCarrier, preferTeams: Boolean) = AccountLab.sourceSlot(AccountLab.profileAccount(profile.type, profile.server,
+            profile.serverPort, (profile as? Qwdtt)?.password.orEmpty(), if(preferTeams) AccountLab.TEAMS else ""), AccountLab.linkedVk(), AccountLab.linkedMax())
 
         /** The profile can reach VK by itself: its own Auto JS token, or manual call hashes. */
         internal fun ownsCsqttAccess(profile: Csqtt): Boolean =

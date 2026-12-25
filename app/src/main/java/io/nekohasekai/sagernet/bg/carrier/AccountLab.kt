@@ -99,6 +99,22 @@ object AccountLab {
         return wanted
     }
 
+    /** VK Teams guest calls instead of an account. */
+    const val TEAMS = "teams"
+
+    /**
+     * Where a profile takes its TURN: the account it chose, whatever its service; none chosen is the first VK account,
+     * and guest VK Teams calls when there is none. A chosen account that was unbound is an error, never another service.
+     */
+    internal fun sourceSlot(chosen: String, vk: List<String>, max: List<String>): String = when {
+        chosen == TEAMS -> TEAMS
+        chosen.startsWith("account") || chosen.startsWith("max") -> {
+            check(chosen in vk || chosen in max) { "Аккаунт профиля отвязан. Выберите другой аккаунт в профиле" }
+            chosen
+        }
+        else -> vk.firstOrNull() ?: TEAMS
+    }
+
     /** The turn_account of a launch config, or null when the profile works by its hashes. */
     fun turnAccount(type: String, server: String, port: Int, provider: String = "vk", interactive: Boolean = true, password: String = ""): JsonObject? {
         val slot = chooseSlot(type, profileAccount(type, server, port, password), if (provider == "max") linkedMax() else linkedVk(), provider) ?: return null

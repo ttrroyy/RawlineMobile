@@ -20,6 +20,31 @@ class AccountLabTest {
         assertEquals("max", AccountLab.chooseSlot("mrtt", "account-2", listOf("max"), "max"))
     }
 
+    @Test fun aProfileTakesTurnOfAnyServiceAndOfGuestCallsByDefault() {
+        val vk = listOf("account-2"); val max = listOf("max")
+        assertEquals(AccountLab.TEAMS, AccountLab.sourceSlot("", emptyList(), emptyList()))
+        assertEquals(AccountLab.TEAMS, AccountLab.sourceSlot("", emptyList(), max))
+        assertEquals("account-2", AccountLab.sourceSlot("", vk, max))
+        assertEquals("max", AccountLab.sourceSlot("max", vk, max))
+        assertEquals(AccountLab.TEAMS, AccountLab.sourceSlot(AccountLab.TEAMS, vk, max))
+        // A chosen account that was unbound is an error, never a silent switch to another service.
+        assertThrows(IllegalStateException::class.java) { AccountLab.sourceSlot("max-2", vk, max) }
+    }
+
+    @Test fun turnServicesAreFoundByNameAndLink() {
+        fun ids(typed: String) = TurnServices.find(typed).joinToString(",") { it.id }
+        assertEquals("", ids("  ")); assertEquals("teams,vk", ids("vk")); assertEquals("teams", ids("Teams"))
+        assertEquals("teams", ids("https://teams.vk.com/room")); assertEquals("vk", ids("vk.com/call/join/x"))
+        assertEquals("max", ids("https://web.max.ru")); assertEquals("", ids("evilvk.com")); assertEquals("", ids("zoom"))
+    }
+
+    @Test fun anotherServicesAccountReachesTheBridge() {
+        val account = AccountLab.maxTurnAccount(MaxAccount.Binding("t".repeat(40), "g1", "device-1", "{}"))
+        val credentials = CarrierBridgeCredentials("u", "p")
+        val csqtt = Csqtt().apply { server = "vpn.example.com"; password = "p"; hashes = emptyList(); turnAccount = account }.privateConfig(1080, 1081, credentials)
+        assertEquals("max", csqtt.obj("turn_account").string("provider")); assertFalse(csqtt.contains("vk_access_token"))
+    }
+
     @Test fun sameEndpointDifferentCredentialsDoNotShareAccountChoices() {
         for (type in listOf("mrtt", "qwdtt", "wdttplus", "csqtt")) {
             fun key(password: String) = AccountLab.profileKey(type, "vpn.example.com", 46000, password)

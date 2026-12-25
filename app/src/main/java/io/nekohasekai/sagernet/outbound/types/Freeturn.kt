@@ -43,6 +43,8 @@ class Freeturn : Outbound("freeturn"), NativeCarrier {
     @JvmField var preferTeams = false
     /** Set on a launch-only copy when VK Teams is the profile's TURN source. */
     @JvmField var teams = false
+    /** Another service's account (AccountLab.slotTurnAccount) on a launch-only copy: its TURN comes from the same helper. */
+    @JvmField var turnAccount: JsonObject? = null
     @JvmField var turnHost = ""
     @JvmField var wgConfig = ""
     @JvmField var kcp: JsonObject? = null
@@ -52,7 +54,7 @@ class Freeturn : Outbound("freeturn"), NativeCarrier {
         serverPort = 56000
     }
 
-    override fun displayType() = "FreeTurn (" + (if (provider == "direct") "Direct" else "VK") + ")"
+    override fun displayType() = "FreeTurn (" + (if (provider == "direct") "Direct" else "TURN") + ")"
     override fun displayAddress(): String = Hosts.displayAddress(server, serverPort)
 
     /** A bare hash from the hash screen is a call link too. */
@@ -161,17 +163,18 @@ class Freeturn : Outbound("freeturn"), NativeCarrier {
     /** config.ClientJSON of the core: its decoder refuses unknown fields, so only these reach it. */
     override fun privateConfig(port: Int, udpPort: Int, credentials: CarrierBridgeCredentials): JsonObject {
         require(isValid()) { "Проверьте параметры профиля FreeTurn" }
-        require(provider == "direct" || teams || linkList().isNotEmpty()) { "Добавьте ссылку на звонок VK в профиль" }
+        val helper = teams || turnAccount != null
+        require(provider == "direct" || helper || linkList().isNotEmpty()) { "Добавьте ссылку на звонок VK в профиль" }
         // FreeTurn 5 joins calls only from a signed-in account: the profile's lab account, by default the first VK.
-        // VK Teams needs none: the helper's guest calls give the TURN.
-        require(provider == "direct" || teams || vkToken.isNotEmpty()) { "FreeTurn: привяжите аккаунт VK в лаборатории аккаунтов" }
+        // Any other service needs none: the helper's calls give the TURN.
+        require(provider == "direct" || helper || vkToken.isNotEmpty()) { "FreeTurn: привяжите аккаунт VK в лаборатории аккаунтов" }
         require(wgConfig.isEmpty() || wgConfig.contains("[Interface]", true)) { "Проверьте конфигурацию WireGuard или AmneziaWG" }
         val tcp = tunnelMode == "tcp"
         val tunnel = !tcp && wgConfig.isNotEmpty()
         val core = jsonObjectOf("peer" to Hosts.displayAddress(server, serverPort), "clientId" to clientId, "subUrl" to "", "provider" to provider, "routes" to false,
             "turn" to jsonObjectOf("n" to if (provider == "direct") 1 else threads.takeIf { it > 0 } ?: DEFAULT_THREADS, "transport" to relayTransport, "host" to turnHost, "port" to ""),
             "proxy" to jsonObjectOf("mode" to tunnelMode, "listen" to Hosts.displayAddress("127.0.0.1", udpPort)).also { if (tcp && bond) it["bond"] = true },
-            "vk" to jsonObjectOf("links" to JsonArray.of(*linkList().ifEmpty { listOf(if (teams) CALL_LINK + "vkteams" else "") }.toTypedArray()), "streamsPerCred" to (streamsPerCred.takeIf { it > 0 } ?: DEFAULT_THREADS),
+            "vk" to jsonObjectOf("links" to JsonArray.of(*linkList().ifEmpty { listOf(if (helper) CALL_LINK + "vkteams" else "") }.toTypedArray()), "streamsPerCred" to (streamsPerCred.takeIf { it > 0 } ?: DEFAULT_THREADS),
                 "platform" to "mobile"),
             "obf" to jsonObjectOf("profile" to obfProfile, "key" to if (obfProfile == "none") "" else obfKey, "timingMs" to if (obfProfile == "none") 0 else obfTiming),
             "dns" to jsonObjectOf("mode" to dnsMode, "servers" to JsonArray.of(*dnsServers.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray())),
@@ -180,8 +183,9 @@ class Freeturn : Outbound("freeturn"), NativeCarrier {
         if (tcp) kcp?.let { core["kcp"] = it }
         val state = java.io.File(app.rawline.mobile.ktx.app.noBackupFilesDir, "freeturn")
         return jsonObjectOf("core" to core, "state_dir" to state.absolutePath, "socks" to Hosts.displayAddress("127.0.0.1", port),
-            "socks_user" to credentials.username, "socks_pass" to credentials.password, "vk_token" to if (provider == "direct" || teams) "" else vkToken).also {
-                if (teams && provider != "direct") it["teams"] = true
+            "socks_user" to credentials.username, "socks_pass" to credentials.password, "vk_token" to if (provider == "direct" || helper) "" else vkToken).also {
+                if (provider == "direct") return@also
+                if (teams) it["teams"] = true else turnAccount?.let { account -> it["turn_account"] = account }
             }
     }
 

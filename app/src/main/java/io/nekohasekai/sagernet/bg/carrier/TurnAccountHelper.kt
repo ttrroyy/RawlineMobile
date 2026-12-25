@@ -32,12 +32,12 @@ class TurnAccountHelper private constructor(
         /** Why the helper will not announce an address, from one of its lines; null while it may still. */
         internal fun failure(line: String): String? = when {
             line.startsWith("CAPTCHA_SOLVE|") ->
-                "VK запросил капчу при получении TURN для WDTT Plus. Повторите подключение позже или заново войдите в аккаунт VK в «Лаборатории аккаунтов»"
+                "Сервис запросил капчу при получении TURN для WDTT Plus. Повторите подключение позже или заново войдите в аккаунт в «Лаборатории аккаунтов»"
             else -> NativeSessionPolicy.startupFailure(line)
         }
 
         /** A credentials error the helper may still retry: it ends nothing, but names the cause if the helper exits. */
-        internal fun lastError(line: String): String? = NativeSessionPolicy.exitReason(line)?.let { "Аккаунт VK не выдал TURN для WDTT Plus: $it" }
+        internal fun lastError(line: String): String? = NativeSessionPolicy.exitReason(line)?.let { "Аккаунт не выдал TURN для WDTT Plus: $it" }
 
         /** The helper's address and key from its announcement line, null for any other line. */
         internal fun parse(line: String): Pair<String, String>? = LINE.find(line.trim())?.let { it.groupValues[1] to it.groupValues[2] }
@@ -69,13 +69,13 @@ class TurnAccountHelper private constructor(
                     }
                 } }
                 // End of output: the helper is gone, so no address will follow (or the announced one stops working).
-                val end = reason ?: "Аккаунт VK не выдал TURN для WDTT Plus: помощник завершился"
+                val end = reason ?: "Аккаунт не выдал TURN для WDTT Plus: помощник завершился"
                 if (announced.get()) lost.compareAndSet(null, end) else outcome.offer(Result.failure(IllegalStateException(end)))
             }, "Rawline-turn-account").apply { isDaemon = true; start() }
             // Interrupted (a cancelled start under runInterruptible) or failed: the helper goes with it.
             val found = try {
                 val result = outcome.poll(timeoutMs.coerceAtLeast(1), TimeUnit.MILLISECONDS)
-                    ?: Result.failure(IllegalStateException("Аккаунт VK не выдал TURN для WDTT Plus"))
+                    ?: Result.failure(IllegalStateException("Аккаунт не выдал TURN для WDTT Plus"))
                 result.getOrThrow()
             } catch (error: Throwable) {
                 runCatching { process.destroyForcibly() }
