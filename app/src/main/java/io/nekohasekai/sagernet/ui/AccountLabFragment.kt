@@ -22,8 +22,8 @@ import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
 /**
- * The account lab: the accounts already added, to sign in again or unlink. New ones are added in a profile's own
- * settings (TurnAccountPicker).
+ * The account lab: the accounts of every service, to add, sign in again or unlink. A profile's own settings add them
+ * too (TurnAccountPicker), and both show the same accounts.
  */
 class AccountLabFragment : PreferenceFragmentCompat() {
     private class Row(val slot: String, val title: String, val summary: String)
@@ -91,8 +91,18 @@ class AccountLabFragment : PreferenceFragmentCompat() {
             .setMessage(row.summary).setPositiveButton(ru("Войти заново")) { _, _ -> vkLogin(row.slot, true) }
             .setNegativeButton(android.R.string.cancel, null).show() }) { unlinkVk(row.slot) } }
         max.forEach { row -> account(preferenceScreen, row, R.drawable.ic_mobile_max, { maxLogin(row.slot, false) }) { unlinkMax(row.slot) } }
+        preferenceScreen.addPreference(Preference(context).apply {
+            key = "lab_add"; title = ru("Добавить TURN аккаунт"); isPersistent = false; setIcon(R.drawable.ic_mobile_people)
+            setOnPreferenceClickListener {
+                TurnAccountPicker.show(context) { _, login ->
+                    if (login == null) Toast.makeText(context, ru("VK Teams работает без входа, добавлять его не нужно."), Toast.LENGTH_LONG).show()
+                    else startActivity(login)
+                }
+                true
+            }
+        })
         if (vk.isEmpty() && max.isEmpty()) note(ru("Аккаунтов пока нет. Профили работают через VK Teams без входа."))
-        note(ru("Добавленные аккаунты, через которые профили берут TURN. Новый аккаунт добавляется в настройках самого профиля: «Добавить TURN аккаунт»."))
+        note(ru("Аккаунты, через которые профили берут TURN. Добавить аккаунт можно здесь и в настройках самого профиля, он появится в обоих местах."))
 
         view?.let { MobileSettingsStyle.apply(this, it) }
     }
