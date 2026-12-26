@@ -764,6 +764,12 @@ class UiTourTest {
                 press(name, exact = false)
                 check(DataStore.uiStyle == style && DataStore.nightTheme == night) { "incorrect saved palette for $name" }
                 check(centerOf(name) != null) { "saved palette label $name is missing from settings" }
+                val value = android.util.TypedValue()
+                val theme = resumed().theme
+                check(theme.resolveAttribute(android.R.attr.switchStyle, value, true) && value.resourceId == R.style.MobilePlatformSwitch) {
+                    "$name shows the stock switch"
+                }
+                check(theme.resolveAttribute(R.attr.qtRowRadius, value, true)) { "$name lost the shapes of our style" }
             }
         },
         "warp" to {

@@ -332,8 +332,6 @@ class AppManagerActivity : ThemedActivity() {
         binding.appModeCard.radius = MobilePalette.cardDp * resources.displayMetrics.density
         listOf(binding.appProxyModeDisable, binding.appProxyModeOn, binding.appProxyModeBypass).forEach {
             it.setTextColor(MobilePalette.text)
-            it.buttonTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(MobilePalette.accent(this), MobilePalette.muted))
         }
 
 

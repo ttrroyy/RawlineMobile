@@ -42,11 +42,7 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (!isDialog) {
-            Theme.apply(this)
-        } else {
-            Theme.applyDialog(this)
-        }
+        applyLook()
         Theme.applyNightTheme()
         if (!isDialog) enableEdgeToEdge(statusBarStyle(), navigationBarStyle())
 
@@ -68,6 +64,22 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
             }
         },true)
         uiMode = resources.configuration.uiMode
+    }
+
+    private fun applyLook() = if (isDialog) Theme.applyDialog(this) else Theme.apply(this)
+
+    /**
+     * On a change of day, night or language AppCompat applies the base theme again, over the surface, the shapes and the
+     * font: the screen that opened right after it had the stock switches and titles. This comes before any view is made.
+     */
+    override fun onNightModeChanged(mode: Int) {
+        super.onNightModeChanged(mode)
+        applyLook()
+    }
+
+    override fun onLocalesChanged(locales: androidx.core.os.LocaleListCompat) {
+        super.onLocalesChanged(locales)
+        applyLook()
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {

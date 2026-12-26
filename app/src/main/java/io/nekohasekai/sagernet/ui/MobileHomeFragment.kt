@@ -961,14 +961,6 @@ class MobileHomeFragment : ToolbarFragment() {
                         // The switch only shows the state of the service, so a declined VPN request leaves it off.
                         val switch=androidx.appcompat.widget.SwitchCompat(requireContext()).apply {
                             isClickable=false;isFocusable=false
-                            // The style's own drawables, set here: taken from the theme while the screen is rebuilt for
-                            // a new look, the switch could show the stock one until its state next changed.
-                            setThumbResource(R.drawable.mobile_switch_thumb_drop)
-                            setTrackResource(R.drawable.mobile_switch_track_new)
-                            thumbTintList=androidx.core.content.ContextCompat.getColorStateList(requireContext(),
-                                R.color.mobile_switch_thumb_alpha)
-                            thumbTintMode=android.graphics.PorterDuff.Mode.MULTIPLY
-                            trackTintList=null
                             jumpDrawablesToCurrentState()
                         }
                         pair.addView(LinearLayout(requireContext()).apply {

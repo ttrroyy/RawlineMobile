@@ -392,7 +392,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 minHeight = dp(44)
                 tag = mode
             })
-            kinds.addView(note(about, 32))
+            kinds.addView(note(about, 34))
         }
         kinds.check(kinds.getChildAt(0).id)
 
