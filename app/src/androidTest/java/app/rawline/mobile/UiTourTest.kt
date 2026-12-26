@@ -66,12 +66,28 @@ class UiTourTest {
         Thread.sleep(700)
     }
 
+    /** Clicks the topmost shown view with [label] itself: before Android 10 the accessibility tree came back empty. */
+    private fun clickView(label: String) = instrumentation.runOnMainSync {
+        val found = mutableListOf<android.view.View>()
+        fun walk(view: android.view.View) {
+            if (!view.isShown) return
+            val text = (view as? android.widget.TextView)?.text?.toString()
+            if (text?.contains(label) == true || view.contentDescription?.toString() == label) found += view
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+        }
+        walk(resumed().window.decorView)
+        var view = found.minByOrNull { IntArray(2).also(it::getLocationOnScreen)[1] }
+        while (view != null && !view.isClickable) view = view.parent as? android.view.View
+        android.util.Log.i("UiTour", "clickView \"$label\": ${view?.javaClass?.simpleName ?: "nothing"}")
+        view?.performClick()
+    }
+
     /** Taps by the label a person sees, in any window, popups included. */
     private fun tap(label: String) {
         val nodes = instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label).orEmpty()
         var node: AccessibilityNodeInfo? = nodes.firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label } ?: nodes.firstOrNull()
         while (node != null && !node.isClickable) node = node.parent
-        node?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (android.os.Build.VERSION.SDK_INT < 29 || node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) clickView(label)
         Thread.sleep(2000)
     }
     private fun tap(string: Int) = tap(context.getString(string))
@@ -116,7 +132,7 @@ class UiTourTest {
     private fun tapTopmost(label: String) {
         var node = topmost(label)
         while (node != null && !node.isClickable) node = node.parent
-        node?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (android.os.Build.VERSION.SDK_INT < 29 || node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) clickView(label)
         Thread.sleep(2000)
     }
     /** A finger across the row that shows [label]; fractions of the screen's width. */
