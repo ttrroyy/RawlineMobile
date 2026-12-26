@@ -234,16 +234,16 @@ object OutboundFactory {
         val transport = normalizeXrayNetwork(query.value("type"))
         val encryption = query.value("encryption")
         val security = query.value("security").trim().lowercase()
-        val xrayOnly = query.has("fm") ||
-            query.has("finalmask") ||
+        val xrayOnly = query.value("fm").isNotBlank() ||
+            query.value("finalmask").isNotBlank() ||
             // sing-box has no counterpart to verifyPeerCertByName
-            query.has("vcn") ||
+            query.value("vcn").isNotBlank() ||
             // sing-box rejects the CBC suites `cs` is used for; Xray accepts them with fp=unsafe
-            query.has("cs") ||
+            query.value("cs").isNotBlank() ||
             // sing-box VLESS takes only "" and xtls-rprx-vision
             query.value("flow").trim().lowercase() == "xtls-rprx-vision-udp443" ||
             (encryption.isNotEmpty() && encryption != "none") ||
-            query.value("extra").isNotEmpty() ||
+            (query.value("extra").isNotBlank() && query.valueFully("extra").trim() != "{}") ||
             // sing-box REALITY cannot verify the ML-DSA-65 signature
             (security == "reality" && query.value("pqv").isNotBlank())
         // Throne's Xray stream refuses any other network, which sing-box VLESS may still carry (http, quic), but it would drop the Xray-only values.

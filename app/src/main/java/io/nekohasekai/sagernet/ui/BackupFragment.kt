@@ -513,8 +513,14 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         showProgress(R.string.backup_restoring)
         runOnDefaultDispatcher {
             val result = runCatching {
+                val wasRoot = DataStore.rootMode
                 stopService()
-                BackupRestore.restore(backup, choice)
+                BackupRestore.restore(backup, choice).also {
+                    // Rules a kill switch kept at that stop outlive the app; the restored settings no longer take them down.
+                    if (wasRoot && (!DataStore.rootMode || !DataStore.killSwitch)) runCatching {
+                        app.rawline.mobile.bg.root.RootClient.cleanup()
+                    }.onFailure { Logs.w(it) }
+                }
             }
             onMainDispatcher {
                 busy = false

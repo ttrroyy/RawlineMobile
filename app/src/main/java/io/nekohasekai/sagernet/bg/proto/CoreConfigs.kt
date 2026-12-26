@@ -166,6 +166,7 @@ object CoreConfigs {
                 routing = RoutingInput(route, catalog, routing.selectors, routing.memberCheck)
             }
         }
+        if (deferRuleSets && DeferredRuleSets.failClosed(route, settings.bundledRuleSets)) settings = settings.copy(dnsFinalOut = "remote")
         var context = SettingsMapper.buildContext(dns)
         if (app.rawline.mobile.outbound.config.TransportIpPolicy.ipv4Only(profile.outbound, profiles, landing, front)) {
             settings = app.rawline.mobile.outbound.config.TransportIpPolicy.settings(settings)

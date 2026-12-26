@@ -263,6 +263,9 @@ class SagerNet : Application(),
         fun stopService() =
             application.sendBroadcast(Intent(Action.CLOSE).setPackage(application.packageName))
 
+        fun killSwitchRelease() =
+            application.sendBroadcast(Intent(Action.KILL_SWITCH_RELEASE).setPackage(application.packageName))
+
         fun killSwitchOff() =
             application.sendBroadcast(Intent(Action.KILL_SWITCH_OFF).setPackage(application.packageName))
 

@@ -656,12 +656,11 @@ class Hysteria : Outbound("hysteria") {
             if (disable_mtu_discovery) obj["disable_mtu_discovery"] = disable_mtu_discovery
         } else {
             if (obfs.isNotEmpty()) {
-                obj["obfs"] = jsonObjectOf(
-                    "type" to obfs_type,
-                    "password" to obfs,
-                    "min_packet_size" to min_packet_size,
-                    "max_packet_size" to max_packet_size,
-                )
+                obj["obfs"] = jsonObjectOf("type" to obfs_type, "password" to obfs).also {
+                    // Only gecko has these; zero means its own default.
+                    if (min_packet_size > 0) it["min_packet_size"] = min_packet_size
+                    if (max_packet_size > 0) it["max_packet_size"] = max_packet_size
+                }
             }
             if (password.isNotEmpty()) obj["password"] = password
             if (hop_interval_max.isNotEmpty()) obj["hop_interval_max"] = hopDuration(hop_interval_max)

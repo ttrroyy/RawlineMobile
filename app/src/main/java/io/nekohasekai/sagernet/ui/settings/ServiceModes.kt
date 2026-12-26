@@ -46,8 +46,13 @@ object ServiceModes {
                 SagerNet.stopService()
                 withTimeoutOrNull(ROOT_STOP_TIMEOUT_MS) { while (running()) delay(100L) }
             }
-        } else if (DataStore.serviceState.started) {
-            SagerNet.stopService()
+        } else {
+            if (running()) {
+                SagerNet.stopService()
+                withTimeoutOrNull(ROOT_STOP_TIMEOUT_MS) { while (running()) delay(100L) }
+            }
+            // The kill switch's empty tunnel belongs to the VPN mode: left up, it would block the new one.
+            if (DataStore.serviceMode == Key.MODE_VPN) SagerNet.killSwitchRelease()
         }
         store(context, mode, write)
         return true

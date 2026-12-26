@@ -55,7 +55,22 @@ open class VkAccountStore(val slot: String) {
         val file = storage(); val output = file.startWrite()
         try { output.write(bytes); file.finishWrite(output) } catch(error: Exception) { file.failWrite(output); throw error }
     }
-    @Synchronized private fun writeCurrent(session: JSONObject) {
+    /** The screens and :bg write the same file: one process at a time, however deep the calls nest. */
+    private var lockDepth = 0
+    private fun <T> locked(action: () -> T): T = synchronized(this) {
+        if(lockDepth>0) return@synchronized action()
+        java.io.RandomAccessFile(File(app.noBackupFilesDir,"vk-account-$slot.lock"),"rw").use { file ->
+            file.channel.lock().use { lockDepth++; try { action() } finally { lockDepth-- } }
+        }
+    }
+    /** VK may renew the session's cookies even in an answer without a token: they are kept, or the next try uses dead ones. */
+    private fun keepCookies(session: JSONObject) = locked {
+        val stored=read()
+        val renewed=session.optJSONObject("cookies")
+        if(renewed!=null && stored.optString("bindingId")==session.optString("bindingId") && stored.optJSONObject("cookies")?.toString().let { it!=null && it!=renewed.toString() })
+            write(stored.put("cookies",renewed))
+    }
+    private fun writeCurrent(session: JSONObject) = locked {
         val stored=read()
         // Renewed cookies are still the same binding; an unlinked or newly linked account is another one.
         check(stored.has("cookies")==session.has("cookies") && stored.optString("bindingId")==session.optString("bindingId")) { "Привязка VK была изменена" }
@@ -63,12 +78,9 @@ open class VkAccountStore(val slot: String) {
     }
     fun linked() = read().optJSONObject("cookies")?.toString()?.contains("remixsid=") == true
     /** The device of this account's own calls (auth.anonymLogin with the call token), kept so VK sees one device. */
-    @Synchronized fun deviceId(): String {
+    fun deviceId(): String = locked {
         val session=read()
-        session.optString("deviceId").takeIf { it.isNotBlank() }?.let { return it }
-        val id=java.util.UUID.randomUUID().toString()
-        writeCurrent(session.put("deviceId",id))
-        return id
+        session.optString("deviceId").ifBlank { java.util.UUID.randomUUID().toString().also { writeCurrent(session.put("deviceId",it)) } }
     }
     fun needsRelink() = read().optString("authClient") != "qwdtt-account-turn"
     fun sessionCookies(): Map<String,String> {
@@ -76,7 +88,7 @@ open class VkAccountStore(val slot: String) {
         return cookies.keys().asSequence().associateWith { cookies.optString(it) }
     }
     fun sessionUserAgent() = read().optString("userAgent")
-    @Synchronized fun linkSession(cookies: Map<String,String>, userAgent: String) {
+    fun linkSession(cookies: Map<String,String>, userAgent: String) = locked {
         require(cookies.values.any { value -> value.split(';').any { it.trim().startsWith("remixsid=") && it.substringAfter('=').isNotBlank() } })
         val previous=read()
         val oldCookies=previous.optJSONObject("cookies")
@@ -125,7 +137,7 @@ open class VkAccountStore(val slot: String) {
         synchronized(AccountLab) {
             val ids = AccountLab.linkedVk().associateWith { AccountLab.vk(it).uiInfo().displayName }
             AccountLab.checkVkIdentity(slot,id,ids)?.let { return it }
-            synchronized(this) {
+            locked {
                 check(previous.toString() == read().toString())
                 if (ids[slot] == id && previous.has("deviceId")) candidate.put("deviceId",previous.getString("deviceId"))
                 write(candidate)
@@ -178,6 +190,8 @@ open class VkAccountStore(val slot: String) {
                         groups.add(profile.groupId)
                     }
                     val outbound = profile.outbound as? Qwdtt ?: continue
+                    // A CSQTT profile with a token of its own does not use the account.
+                    if ((outbound as? app.rawline.mobile.outbound.types.Csqtt)?.vkAccessToken?.isNotBlank() == true) continue
                     outbound.hashSource = "manual"
                     outbound.hashSourceChosen = true
                     profile.putOutbound(outbound)
@@ -194,7 +208,11 @@ open class VkAccountStore(val slot: String) {
     // read from the address whatever the status, and without one the window goes on to .com (VkRelayOAuth.deadEnd).
     fun authorizeUrl(state: String,host: String=VkRelayOAuth.HOSTS.first()): String = "https://$host/authorize?client_id=6287487&display=mobile&redirect_uri=https%3A%2F%2F$host%2Fblank.html&response_type=token&scope=messages&state=$state&v=5.199"
     /** MRTT's VkOwnerDialog: the session of the sign-in and the OAuth token taken right after it in the same window. */
-    @Synchronized fun bind(cookies: Map<String,String>,userAgent: String,token: String,user: String,expiresIn: Long) {
+    fun bind(cookies: Map<String,String>,userAgent: String,token: String,user: String,expiresIn: Long) {
+        store(cookies,userAgent,token,user,expiresIn)
+        refreshIdentity()
+    }
+    private fun store(cookies: Map<String,String>,userAgent: String,token: String,user: String,expiresIn: Long) = locked {
         require(token.isNotBlank() && token.length<=4096 && token.none { it.isWhitespace() })
         linkSession(cookies,userAgent)
         val session=read()
@@ -204,9 +222,8 @@ open class VkAccountStore(val slot: String) {
         if(VkRelayOAuth.endless(expiresIn)) session.put("longToken",token)
         if(session.optString("deviceId").isBlank()) session.put("deviceId",java.util.UUID.randomUUID().toString())
         write(session)
-        refreshIdentity()
     }
-    @Synchronized fun unlink() { storage().delete() }
+    fun unlink() = locked { storage().delete() }
     private val client = OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS)
         .readTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS).build()
     private fun renewCookies(session: JSONObject, response: okhttp3.Response) {
@@ -232,7 +249,7 @@ open class VkAccountStore(val slot: String) {
         (try { refreshToken(session,persist) } catch(_: java.io.IOException) { null }) ?: longToken(session,persist)
     // The background process reads an encrypted snapshot, never the UI process's CookieManager.
     private fun refreshToken(session: JSONObject, persist: Boolean = true): String? =
-        VkRelayOAuth.firstHost { host -> refreshToken(session, persist, host) }
+        VkRelayOAuth.firstHost { host -> refreshToken(session, persist, host) }.also { if(it==null && persist) keepCookies(session) }
     private fun refreshToken(session: JSONObject, persist: Boolean, host: String): String? {
         val cookies = session.optJSONObject("cookies") ?: return null
         val state = java.util.UUID.randomUUID().toString()
@@ -282,6 +299,7 @@ open class VkAccountStore(val slot: String) {
         writeCurrent(session)
         val user = session.optString("user")
         val token = FreeTurnRetry.replacement(rejected, { webToken(session, false) }, { oauthOrLongToken(session, false) })
+        if(token==null) keepCookies(session)
         check(token != null && user == session.optString("user")) { FreeTurnRetry.EXPIRED }
         writeCurrent(session)
         token
@@ -311,7 +329,7 @@ open class VkAccountStore(val slot: String) {
                 return token
             }
         }
-        if (persist) webTokenFailedAt=System.currentTimeMillis()
+        if (persist) { webTokenFailedAt=System.currentTimeMillis(); keepCookies(session) }
         return null
     }
     private fun tokenForCalls(session: JSONObject, interactive: Boolean=true): String = VkRelayOAuth.obtainToken(

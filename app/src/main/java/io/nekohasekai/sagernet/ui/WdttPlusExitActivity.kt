@@ -92,7 +92,7 @@ class WdttPlusExitActivity : ServerScreenActivity() {
         busy = true; running = label; step = ""; result = ""; failed = false; render()
         val onProgress: (Float, String) -> Unit = { _, text -> runOnUiThread { step = text; render() } }
         lifecycleScope.launch {
-            val outcome = withContext(Dispatchers.IO + DeployManager.progress.asContextElement(onProgress)) {
+            val outcome = withContext(Dispatchers.IO + DeployManager.progress.asContextElement(onProgress) + DeployManager.trust.asContextElement(::askTrust)) {
                 runCatching {
                     if (preflight) exit.snapshot().also { snapshot = it }.routeConflictMessage?.let { return@runCatching ru("Установка остановлена. $it") }
                     val text = action().ifBlank { ru("$label: готово") }
@@ -106,6 +106,19 @@ class WdttPlusExitActivity : ServerScreenActivity() {
             outcome.onSuccess { result = it }.onFailure { result = friendlyDeployError(it, ru("выходной IP")); failed = true }
             render()
         }
+    }
+
+    /** Called from the connection's own thread, which waits for the answer. */
+    private fun askTrust(text: String): Boolean {
+        val answer = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        runOnUiThread {
+            if (isFinishing || isDestroyed) { answer.offer(false); return@runOnUiThread }
+            MobileAlertDialogBuilder(this).setTitle(ru("Ключ сервера SSH")).setMessage(ru(text))
+                .setPositiveButton(ru("Доверять")) { _, _ -> answer.offer(true) }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> answer.offer(false) }
+                .setOnCancelListener { answer.offer(false) }.show()
+        }
+        return answer.poll(120, java.util.concurrent.TimeUnit.SECONDS) == true
     }
 
     private fun confirm(message: String, action: () -> Unit) {

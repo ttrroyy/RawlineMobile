@@ -643,7 +643,7 @@ class Custom : Outbound("custom") {
             val balancerTag=catchAll?.string("balancerTag").orEmpty()
             if(balancerTag.isNotEmpty()) {
                 val balancer=routing.array("balancers").filterIsInstance<JsonObject>().firstOrNull { it.string("tag")==balancerTag } ?: return JsonObject()
-                val selectors=balancer.array("selector").strings()
+                val selectors=app.rawline.mobile.outbound.config.XrayBalancers.selectors(balancer)
                 val fallback=balancer.string("fallbackTag")
                 val candidates=outbounds.filter { ob -> selectors.any { ob.string("tag").startsWith(it) } ||
                     (fallback.isNotEmpty() && ob.string("tag")==fallback) }

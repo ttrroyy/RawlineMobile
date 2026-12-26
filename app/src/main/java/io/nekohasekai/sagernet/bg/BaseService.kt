@@ -86,7 +86,7 @@ class BaseService {
 
         val receiver = broadcastReceiver { ctx, intent ->
             // Stopped behind the kill switch, only the switch going off matters.
-            if (state == State.Stopped && intent.action != Action.KILL_SWITCH_OFF) return@broadcastReceiver
+            if (state == State.Stopped && intent.action != Action.KILL_SWITCH_OFF && intent.action != Action.KILL_SWITCH_RELEASE) return@broadcastReceiver
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN -> service.persistStats()
                 Action.RELOAD -> service.reload()
@@ -97,6 +97,7 @@ class BaseService {
                 Action.REFRESH_WIFI_STATE -> afterStart { refreshWifiState(ctx) }
                 Action.REFRESH_NOTIFICATION -> refreshNotification()
                 Action.KILL_SWITCH_OFF -> service.killSwitchOff()
+                Action.KILL_SWITCH_RELEASE -> KillSwitch.holder?.endBlock()
                 Action.PING_CURRENT -> runOnMainDispatcher { notification?.ping() }
                 Action.AUTO_SELECTOR_AUTOMATIC -> AutoSelectorRuntime.releasePin(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> afterStart { applyIdleMode() }
@@ -799,6 +800,7 @@ class BaseService {
                     addAction(Action.REFRESH_NOTIFICATION)
                     addAction(Action.PING_CURRENT)
                     addAction(Action.KILL_SWITCH_OFF)
+                    addAction(Action.KILL_SWITCH_RELEASE)
                     addAction(Action.AUTO_SELECTOR_AUTOMATIC)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

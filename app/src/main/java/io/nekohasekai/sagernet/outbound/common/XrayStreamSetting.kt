@@ -1581,7 +1581,7 @@ class XrayXhttp {
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("host")) host = q.value("host")
+        if (q.has("host")) host = q.valueFully("host")
         if (q.has("path")) path = q.valueFully("path")
         if (q.has("mode")) mode = q.value("mode")
         if (q.has("extra")) {

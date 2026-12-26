@@ -139,7 +139,7 @@ class RootTunOptions private constructor(
                 val core = JSONObject(config.coreConfig)
                 core.optJSONArray("inbounds").forEachObject { inbound ->
                     val tag = inbound.optString("tag")
-                    val locked = tag == Tags.MIXED_IN || tag.startsWith("${Tags.BRIDGE_PREFIX}-") ||
+                    val locked = tag == Tags.MIXED_IN || tag == "http-in" || tag.startsWith("${Tags.BRIDGE_PREFIX}-") ||
                         (lockDns && tag == Tags.DNS_IN) || inbound.optString("type") == ConfigGenerator.ROOT_TPROXY_TYPE
                     if (locked) ports.addPort(inbound.optInt("listen_port"))
                 }

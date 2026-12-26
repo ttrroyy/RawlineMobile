@@ -569,6 +569,10 @@ internal class ChainBuilder(
             if (opts.includeProxy && idx == 0) tag = Tags.PROXY
             if (idx == 0) state.xrayIngressTags.add(tag)
             if (hops[idx].outbound.isXrayFullConfig()) {
+                if (state.xrayOutbounds.any { (it as? JsonObject)?.obj("settings")?.string("inboundTag") == Tags.XRAY_FULL_CONFIG_IN }) {
+                    state.error = "В цепочке может быть только один полный конфиг Xray. Оставьте один такой сервер."
+                    return
+                }
                 state.chainedFullConfigNext = nextTag
                 state.xrayOutbounds.add(XrayBalancers.hop(Tags.XRAY_FULL_CONFIG_IN).also { it["tag"] = tag })
                 continue

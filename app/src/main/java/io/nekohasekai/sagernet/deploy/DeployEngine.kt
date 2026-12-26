@@ -195,7 +195,7 @@ object DeployEngine {
         val sftp = ssh.openChannel("sftp") as ChannelSftp
         sftp.connect(30_000)
         try {
-            fun upload(path: String,bytes: ByteArray) { sftp.put(bytes.inputStream(),path);sftp.chmod(384,path) }
+            fun upload(path: String,bytes: ByteArray) { sftp.putPrivate(bytes.inputStream(),path) }
             ZipFile(apk).use { zip ->
                 fun entry(name: String): ByteArray {
                     val item = zip.getEntry(name) ?: error("Нет файла установщика $name")
@@ -361,7 +361,7 @@ object DeployEngine {
             val sftp = ssh.openChannel("sftp") as ChannelSftp
             sftp.connect(30_000)
             try {
-                fun upload(path: String,bytes: ByteArray,permissions: Int) { sftp.put(bytes.inputStream(),path);sftp.chmod(permissions,path) }
+                fun upload(path: String,bytes: ByteArray,permissions: Int) { sftp.putPrivate(bytes.inputStream(),path,permissions) }
                 upload("$dir/deploy.sh",script,384)
                 upload("$dir/server",binary,448)
                 upload("$dir/passwords.json",database.toByteArray(),384)
@@ -492,7 +492,7 @@ object DeployEngine {
         val script=artifact(FreeturnRpc.INSTALLER,FreeturnRpc.INSTALLER_SHA256).readBytes()
         val sftp=ssh.openChannel("sftp") as ChannelSftp
         sftp.connect(30_000)
-        try { sftp.put(script.inputStream(),"/tmp/.freeturn-install.sh");sftp.chmod(384,"/tmp/.freeturn-install.sh") } finally { sftp.disconnect() }
+        try { sftp.putPrivate(script.inputStream(),"/tmp/.freeturn-install.sh") } finally { sftp.disconnect() }
         val target=quote(FreeturnRpc.SCRIPT)
         update(25,if(uninstall) "Удаление" else "Установка и запуск сервиса")
         val prepare="install -D -m 0700 /tmp/.freeturn-install.sh $target && rm -f /tmp/.freeturn-install.sh && bash $target "

@@ -65,8 +65,17 @@ object RouteQuickSwitch {
 
     /** Picks [id] for the subscription [gid] too: its provider's routing goes off, as the user's own choice. */
     suspend fun leaveProvider(gid: Long, id: Long): String? {
-        withContext(Dispatchers.IO) { setProvider(gid, false) }
-        return switchTo(id)
+        val left = withContext(Dispatchers.IO) {
+            val options = GroupRepo.get(gid)?.subOptions
+            val used = options != null && options.providerRoutingEnabled && options.routingProvider.isNotBlank() &&
+                ProfileManager.runningProfileId().let { SagerDatabase.proxyDao.getById(it)?.groupId } == gid
+            setProvider(gid, false)
+            used
+        }
+        val kept = switchTo(id)
+        // The running server's group keeps its own profile, but until now the provider's routing could stand over it.
+        if (kept != null && left) SagerNet.reloadService()
+        return kept
     }
 
     /** The provider's routing of the subscription [gid] again; a running server of it reloads. */

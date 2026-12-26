@@ -22,6 +22,10 @@ object XrayBalancers {
 
     private fun catchAll(rule: JsonObject) = rule.all { it.key in setOf("type", "outboundTag", "balancerTag", "ruleTag", "network", "inboundTag") }
 
+    /** Xray takes one selector as a plain string too. */
+    fun selectors(owner: JsonObject, key: String = "selector"): List<String> =
+        (owner[key] as? String)?.let(::listOf) ?: owner.array(key).strings()
+
     fun has(config: JsonObject): Boolean = balancers(config).isNotEmpty()
 
     /** What the app's changed inbounds and a provider's omissions break in a balancer config; the rest runs as written. */
@@ -32,7 +36,7 @@ object XrayBalancers {
         // Without an observatory these strategies have nothing to choose by, and Xray refuses to start.
         if (!config.contains("observatory") && !config.contains("burstObservatory")) {
             val selectors = JsonArray()
-            observed.flatMap { it.array("selector").strings() }.distinct().forEach(selectors::add)
+            observed.flatMap { selectors(it) }.distinct().forEach(selectors::add)
             if (observed.any { strategy(it) == "leastload" }) config["burstObservatory"] = jsonObjectOf(
                 "subjectSelector" to selectors,
                 "pingConfig" to jsonObjectOf("destination" to PROBE_URL, "interval" to "1m", "sampling" to 3, "timeout" to "5s"),
@@ -44,7 +48,7 @@ object XrayBalancers {
         // first outbound, often a direct one. A server of the balancer itself is what the user chose.
         for (balancer in observed) {
             if (balancer.string("fallbackTag").isNotEmpty()) continue
-            val selectors = balancer.array("selector").strings()
+            val selectors = selectors(balancer)
             val first = objects(config.array("outbounds")).firstOrNull { out ->
                 val tag = out.string("tag")
                 tag.isNotEmpty() && !isInfra(out) && selectors.any(tag::startsWith)
@@ -120,7 +124,7 @@ object XrayBalancers {
             val tag = rule.string("balancerTag")
             val balancer = list.firstOrNull { tag.isNotEmpty() && it.string("tag") == tag }
             if (balancer != null) {
-                val selectors = balancer.array("selector").strings()
+                val selectors = selectors(balancer)
                 return objects(config.array("outbounds")).filter { out -> !isInfra(out) && selectors.any(out.string("tag")::startsWith) }
             }
             // Without an inbound condition this rule already takes everything, so a later balancer gets nothing.
@@ -140,10 +144,14 @@ object XrayBalancers {
         val chainTags = objects(generated.array("outbounds")).mapTo(HashSet()) { it.string("tag") }
         fun renamed(tag: String) = CHAIN_TAG_PREFIX + tag
 
-        // An empty selector means "every outbound"; the chain's own hops are not the provider's servers.
-        val servers = JsonArray().also { list -> provided.filter { !isInfra(it) }.forEach { list.add(it.string("tag")) } }
+        // A selector is a prefix, so an empty or short one would take the chain's own hops too: it becomes the exact
+        // servers of the provider it names.
         fun narrow(owner: JsonObject, key: String) {
-            if (owner.array(key).strings().any { CHAIN_TAG_PREFIX.startsWith(it) }) owner[key] = servers.copy()
+            val own = selectors(owner, key)
+            if (own.none { CHAIN_TAG_PREFIX.startsWith(it) }) return
+            owner[key] = JsonArray().also { list ->
+                provided.filter { !isInfra(it) }.map { it.string("tag") }.filter { tag -> tag.isNotEmpty() && own.any(tag::startsWith) }.forEach(list::add)
+            }
         }
         balancers(config).forEach { narrow(it, "selector") }
         for (key in listOf("observatory", "burstObservatory")) if (config.contains(key)) narrow(config.obj(key), "subjectSelector")

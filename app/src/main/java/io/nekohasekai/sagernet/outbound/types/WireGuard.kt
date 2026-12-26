@@ -600,7 +600,13 @@ class WireGuard : Outbound("wireguard") {
             var host = target.substring(0, colon).trim()
             if (host.startsWith('[') && host.endsWith(']')) host = host.substring(1, host.length - 1)
             peer.address = host
-            peer.port = QtStrings.toInt(target.substring(colon + 1))
+            val targetPort = target.substring(colon + 1).trim().toIntOrNull() ?: 0
+            // An IPv6 address without brackets has no port that could be told apart.
+            if (targetPort !in 1..65535 || (':' in host && !target.trimStart().startsWith('['))) {
+                ParseDiag.error("target", vtr(R.string.validation_wg_no_endpoint))
+                return false
+            }
+            peer.port = targetPort
             server = peer.address
             serverPort = peer.port
         }

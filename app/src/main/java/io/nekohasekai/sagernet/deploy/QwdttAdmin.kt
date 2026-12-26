@@ -119,7 +119,7 @@ class QwdttAdmin(private val server: DeployServer) {
                 }
                 if (node === this) data.put("days", days) else data.put("shared_expiry", expiry)
                 touched.add(node)
-                val saved = node.send("save").getJSONArray("subscriptions")
+                val saved = node.send("save", data).getJSONArray("subscriptions")
                 val fragment = (0 until saved.length()).map { saved.getJSONObject(it) }.first { it.optString("id") == id }
                 if (node === this) expiry = fragment.optLong("expires_at")
                 check(days == 0 || expiry > 0) { "Не удалось подтвердить срок подписки" }

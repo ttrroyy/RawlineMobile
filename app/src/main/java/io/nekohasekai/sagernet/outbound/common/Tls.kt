@@ -467,7 +467,7 @@ class Ech {
             }
         }
         if (q.has("ech_enabled")) enabled = q.value("ech_enabled") == "true"
-        if (q.has("ech_config")) config = normalizeConfig(QtStrings.splitSkipEmpty(q.value("ech_config"), ","))
+        if (q.has("ech_config")) config = normalizeConfig(QtStrings.splitSkipEmpty(q.valueFully("ech_config"), ","))
         if (q.has("ech_config_path")) config_path = q.value("ech_config_path")
         if (q.has("ech_server_name")) serverName = q.value("ech_server_name")
         return true
@@ -760,17 +760,17 @@ class Tls {
         if (q.has("tls_curve_preferences")) {
             curve_preferences = tlsKnownCurves(QtStrings.split(q.value("tls_curve_preferences"), ","), "tls_curve_preferences")
         }
-        if (q.has("tls_certificate")) certificate = QtStrings.split(q.value("tls_certificate"), ",")
+        if (q.has("tls_certificate")) certificate = QtStrings.split(q.valueFully("tls_certificate"), ",")
         if (q.has("tls_certificate_path")) certificate_path = q.value("tls_certificate_path")
         if (q.has("pcs")) certificate_sha256 = certificateSha256FromPcs(q.valueFully("pcs"), "pcs")
         else if (q.has("pinSHA256") && url.scheme.lowercase() !in listOf("hysteria", "hysteria2", "hy2")) {
             // Hysteria parses its own pin formats.
             certificate_sha256 = certificateSha256FromPcs(q.valueFully("pinSHA256"), "pinSHA256")
         }
-        if (q.has("tls_certificate_public_key_sha256")) certificate_public_key_sha256 = tlsLinkList(q.value("tls_certificate_public_key_sha256"))
-        if (q.has("tls_client_certificate")) client_certificate = QtStrings.split(q.value("tls_client_certificate"), ",")
+        if (q.has("tls_certificate_public_key_sha256")) certificate_public_key_sha256 = certificatePinsFromHex(tlsLinkList(q.valueFully("tls_certificate_public_key_sha256")))
+        if (q.has("tls_client_certificate")) client_certificate = QtStrings.split(q.valueFully("tls_client_certificate"), ",")
         if (q.has("tls_client_certificate_path")) client_certificate_path = q.value("tls_client_certificate_path")
-        if (q.has("tls_client_key")) client_key = QtStrings.split(q.value("tls_client_key"), ",")
+        if (q.has("tls_client_key")) client_key = QtStrings.split(q.valueFully("tls_client_key"), ",")
         if (q.has("tls_client_key_path")) client_key_path = q.value("tls_client_key_path")
         if (q.has("tls_fragment")) {
             // sing-box 1.15 names the method instead: segment, disorder (its variant) or record.

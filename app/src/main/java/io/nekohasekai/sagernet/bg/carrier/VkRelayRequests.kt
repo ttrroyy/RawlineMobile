@@ -26,7 +26,7 @@ internal object VkRelayRequests {
                 url.host!=named && !url.host.endsWith(".$named"))) continue
             val over=cookie.maxAge==0L
             val value=cookie.value.orEmpty()
-            if(cookie.name=="remixsid" && (over || value.isEmpty() || value=="DELETED")) continue
+            if(cookie.name=="remixsid" && (over || value.isEmpty() || value.equals("DELETED",true))) continue
             for(address in cookieDomains) {
                 val host=address.substringAfter("://")
                 if(if(named.isEmpty()) host!=url.host else host!=named && !host.endsWith(".$named")) continue

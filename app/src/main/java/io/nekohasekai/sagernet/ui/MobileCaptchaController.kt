@@ -123,7 +123,7 @@ class MobileCaptchaController(private val host: FragmentActivity): AutoCloseable
             webChromeClient=android.webkit.WebChromeClient()
             android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
             if(turn || oauthState!=null) {
-                settings.userAgentString=app.rawline.mobile.bg.carrier.VkRelayAccount.sessionUserAgent().ifBlank {
+                settings.userAgentString=app.rawline.mobile.bg.carrier.AccountLab.vk(if(oauthState!=null) tokenSlot else "account").sessionUserAgent().ifBlank {
                     app.rawline.mobile.bg.carrier.VkRelayLogin.userAgent(android.webkit.WebSettings.getDefaultUserAgent(host),0)
                 }
             }

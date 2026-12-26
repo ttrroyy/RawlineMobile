@@ -115,5 +115,7 @@ object Action {
     const val AUTO_SELECTOR_AUTOMATIC = "app.rawline.mobile.AUTO_SELECTOR_AUTOMATIC"
     /** The kill switch goes off, from its notification or the settings: a VPN stopped behind it lets go. */
     const val KILL_SWITCH_OFF = "app.rawline.mobile.KILL_SWITCH_OFF"
+    /** Ends the hold only; the setting stays on. */
+    const val KILL_SWITCH_RELEASE = "app.rawline.mobile.KILL_SWITCH_RELEASE"
     const val EXTRA_PROFILE_ID = "profileId"
 }

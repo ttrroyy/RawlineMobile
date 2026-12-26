@@ -84,7 +84,7 @@ object ProviderGeoAssets {
                 if (forTest) file(source, kind).also {
                     check(it.isFile && it.length() in 1..MAX_GEO_BYTES) { "No cached Geo database for $kind" }
                     synchronized(geoFileWriteLock) { Mobile.normalizeGeoFileForXray(it.absolutePath) }
-                } else synchronized(this) {
+                } else {
                     download(0, source, kind, false).also {
                         synchronized(geoFileWriteLock) { Mobile.normalizeGeoFileForXray(it.absolutePath) }
                     }
@@ -185,7 +185,7 @@ object ProviderGeoAssets {
      * costs only its own rules, never the connection. When a list of the server's sites is lost and the rest was to go
      * past the VPN, everything goes through it: [document]'s GlobalProxy says so to the DNS as well.
      */
-    @Synchronized
+    // Not synchronized: a connection with a cached copy must not wait for a download that is already running.
     fun resolve(profile: RouteProfile, document: JsonObject, catalog: RuleSetCatalog, localOnly: Boolean = false): RuleSetCatalog {
         val skipped = linkedMapOf<String, String>()
         val result = resolveRules(profile, document, catalog, localOnly, skipped)
@@ -204,7 +204,9 @@ object ProviderGeoAssets {
         while (rules.hasNext()) {
             val rule = rules.next()
             if (!rule.rule_set.removeAll(lost)) continue
-            proxy = proxy || rule.outbound_id == OutboundIds.PROXY
+            // Any server counts, not only the main one; so does "everything but this list goes direct", whose rest is unknown now.
+            proxy = proxy || (rule.action == "route" && if (rule.outbound_id == OutboundIds.DIRECT) rule.invert else rule.outbound_id != OutboundIds.BLOCK)
+            if (rule.invert) { rules.remove(); continue }
             // Without any condition left the rule would match everything.
             if (rule.domain.isEmpty() && rule.domain_suffix.isEmpty() && rule.domain_keyword.isEmpty() && rule.domain_regex.isEmpty() &&
                 rule.rule_set.isEmpty() && rule.ip_cidr.isEmpty()) rules.remove()
@@ -233,7 +235,8 @@ object ProviderGeoAssets {
                 if (source == null) { skipped[selector] = loaded.exceptionOrNull()!!.readableMessage; continue }
                 val key = digest("$url/$selector/${source.lastModified()}")
                 val converted = File(dir, "$key.srs")
-                val tag = "provider-$key"
+                // The kind in the name tells the DNS rules which lists hold sites (RouteProfile.ruleSites).
+                val tag = "$kind-provider-$key"
                 if (localOnly && !converted.isFile) {
                     // The stripped core reports rules using an unavailable remote rule-set as skipped.
                     rule.rule_set[i] = tag
