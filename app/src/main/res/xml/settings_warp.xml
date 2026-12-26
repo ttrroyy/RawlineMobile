@@ -17,7 +17,7 @@
     <PreferenceCategory app:key="warpProfiles">
         <Preference
             app:icon="@drawable/ic_mobile_add"
-            app:key="warpProfileCreate"
+            app:key="warpCreate"
             app:persistent="false" />
     </PreferenceCategory>
 

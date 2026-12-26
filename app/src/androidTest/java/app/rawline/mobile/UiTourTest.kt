@@ -780,7 +780,8 @@ class UiTourTest {
         },
         "warp-add" to {
             screen("app.rawline.mobile.ui.settings.WarpSettingsFragment")
-            tap(app.rawline.mobile.utils.ru("Добавить WARP"))
+            press(app.rawline.mobile.utils.ru("Добавить WARP"))
+            check(centerOf(app.rawline.mobile.utils.ru("Проверить и добавить")) != null) { "the Add WARP window did not open" }
         },
     )
 

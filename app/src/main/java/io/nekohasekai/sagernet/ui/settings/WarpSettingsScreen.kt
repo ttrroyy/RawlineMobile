@@ -562,7 +562,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         const val KEY_CHOSEN = "warpChosen"
         const val KEY_ABOUT = "warpAbout"
         const val KEY_PROFILES = "warpProfiles"
-        const val KEY_PROFILE_CREATE = "warpProfileCreate"
+        const val KEY_PROFILE_CREATE = "warpCreate"
         const val KEY_EXTRA = "warpExtra"
     }
 }
