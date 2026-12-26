@@ -46,6 +46,13 @@ class WdttPlusExitActivity : ServerScreenActivity() {
     private var result = ""
     private var failed = false
     private var pendingConfig: EditText? = null
+    private var trustDialog: android.app.Dialog? = null
+
+    override fun onDestroy() {
+        // The connection waits for the answer; without the screen it is a refusal.
+        trustDialog?.dismiss()
+        super.onDestroy()
+    }
 
     private val pickConfig = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -113,10 +120,10 @@ class WdttPlusExitActivity : ServerScreenActivity() {
         val answer = java.util.concurrent.LinkedBlockingQueue<Boolean>()
         runOnUiThread {
             if (isFinishing || isDestroyed) { answer.offer(false); return@runOnUiThread }
-            MobileAlertDialogBuilder(this).setTitle(ru("Ключ сервера SSH")).setMessage(ru(text))
+            trustDialog = MobileAlertDialogBuilder(this).setTitle(ru("Ключ сервера SSH")).setMessage(ru(text))
                 .setPositiveButton(ru("Доверять")) { _, _ -> answer.offer(true) }
                 .setNegativeButton(android.R.string.cancel) { _, _ -> answer.offer(false) }
-                .setOnCancelListener { answer.offer(false) }.show()
+                .setOnDismissListener { answer.offer(false) }.show()
         }
         return answer.poll(120, java.util.concurrent.TimeUnit.SECONDS) == true
     }

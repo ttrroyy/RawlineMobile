@@ -52,6 +52,13 @@ class ConfigGenerator @JvmOverloads constructor(
         return warp == profileId || warp == landingProxyId || warp == frontProxyId || warp in hops
     }
 
+    /** The WireGuard or MASQUE server the main path already leaves through, -1 when it is another kind. */
+    private fun tunnelExitOf(reads: ProfileProvider, profileId: Long, landingProxyId: Long): Long {
+        val exit = if (landingProxyId > 0) landingProxyId
+            else reads.get(profileId)?.takeIf { it.type == "chain" }?.let { TypeAccess.chainHops(it).lastOrNull() } ?: profileId
+        return if (reads.get(exit)?.type in listOf("wireguard", "masque")) exit else -1L
+    }
+
     /**
      * The config for the started profile [profileId]; [landingProxyId] becomes the exit and [frontProxyId] the
      * entry of the main chain when > 0 (the group's landing / front proxy, generate.cpp:1815-1832). An auto-selector
@@ -151,7 +158,7 @@ class ConfigGenerator @JvmOverloads constructor(
             (reads.get(id) as? app.rawline.mobile.outbound.types.Custom)?.routeOutbound()?.let { reads.overrides[id] = it }
         }
         val chains = ChainBuilder(reads, buildContext, state, if (settings.enableWarp) warpHop() else null)
-        calculatePrerequisites(state, chains, reads, profile, route, landing, front, plan)
+        calculatePrerequisites(state, chains, reads, profile, profileId, route, landing, front, plan)
         if (state.failed) return GeneratedConfig.failure(state.error)
 
         buildLogSection(state)
@@ -221,7 +228,7 @@ class ConfigGenerator @JvmOverloads constructor(
      * identity check, the Xray decision, the route outbounds, the rule-sets, the DNS site lists and the tun exclusions.
      */
     private fun calculatePrerequisites(
-        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, route: RouteProfile,
+        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, profileId: Long, route: RouteProfile,
         landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?,
     ) {
         val pre = state.prerequisites
@@ -238,10 +245,11 @@ class ConfigGenerator @JvmOverloads constructor(
         // Each outbound is wrapped in its group's landing / front proxies exactly like the main chain
         // (buildOutboundsSection), so a server the group only dials through its front proxy is not left bare here.
         var suffix = 0
+        val tunnelExit = if (settings.enableWarp || plan != null) -1L else tunnelExitOf(reads, profileId, landingProxyId)
         for (id in route.usedOutboundIds()) {
             if (id < 0) continue
             // One identity cannot run twice: a rule to the WARP that already carries everything takes that path.
-            if (chosenWarp != null && id == settings.warpProfile) {
+            if (id == tunnelExit || chosenWarp != null && id == settings.warpProfile) {
                 pre.outboundMap[id] = Tags.PROXY
                 continue
             }
@@ -1140,6 +1148,8 @@ class ConfigGenerator @JvmOverloads constructor(
             if (memberGroup.landingProxyId > 0) hopIds.add(memberGroup.landingProxyId)
             hopIds.add(id)
             if (memberGroup.frontProxyId > 0) hopIds.add(memberGroup.frontProxyId)
+            // The WARP that carries everything cannot also be a member behind itself.
+            if (chosenWarp != null && settings.warpProfile in hopIds) continue
             if (viaUpstream && (!chains.fitsBeforeUpstream(hopIds) ||
                     hopIds.any { reads.get(it) is app.rawline.mobile.bg.carrier.NativeCarrier })) continue
             if (reads.get(hopIds.first())?.let(chains::resolvesHostnamesViaDnsRules) == true) request.headsResolveViaDns = true

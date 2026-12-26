@@ -51,8 +51,6 @@ object ServiceModes {
                 SagerNet.stopService()
                 withTimeoutOrNull(ROOT_STOP_TIMEOUT_MS) { while (running()) delay(100L) }
             }
-            // The kill switch's empty tunnel belongs to the VPN mode: left up, it would block the new one.
-            if (DataStore.serviceMode == Key.MODE_VPN) SagerNet.killSwitchRelease()
         }
         store(context, mode, write)
         return true
@@ -61,6 +59,8 @@ object ServiceModes {
     /** Stores [mode] with nothing running. */
     fun store(context: Context, mode: String, write: (String) -> Unit = { DataStore.serviceMode = it }) {
         val fromRoot = DataStore.rootMode && mode != Key.MODE_ROOT
+        // The kill switch's empty tunnel belongs to the VPN mode: left up, it would block the new one.
+        if (DataStore.serviceMode == Key.MODE_VPN && mode != Key.MODE_VPN) SagerNet.killSwitchRelease()
         // The main activity binds the new mode's service as soon as the mode is written.
         RootExtras.syncVpnServiceComponent(context, mode)
         write(mode)

@@ -2050,7 +2050,7 @@ class MobileHomeFragment : ToolbarFragment() {
             androidx.core.view.MenuCompat.setGroupDividerEnabled(popup.menu,true)
             popup.menu.add(2, android.view.Menu.NONE, android.view.Menu.NONE, R.string.warp_enable).apply {
                 isCheckable=true;isChecked=DataStore.enableWarp
-                setOnMenuItemClickListener { app.rawline.mobile.ui.route.RouteQuickSwitch.setWarpEnabled(this@MobileHomeFragment,!isChecked);refresh();true }
+                setOnMenuItemClickListener { app.rawline.mobile.ui.route.RouteQuickSwitch.setWarpEnabled(this@MobileHomeFragment,!isChecked) { if(view!=null) refresh() };true }
             }
             popup.menu.add(2, android.view.Menu.NONE, android.view.Menu.NONE, R.string.qmobile_enable_adblock).apply {
                 isCheckable=true;isChecked=DataStore.adblockEnable

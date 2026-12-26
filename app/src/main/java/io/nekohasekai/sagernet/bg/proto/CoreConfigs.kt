@@ -166,7 +166,10 @@ object CoreConfigs {
                 routing = RoutingInput(route, catalog, routing.selectors, routing.memberCheck)
             }
         }
-        if (deferRuleSets && DeferredRuleSets.failClosed(route, settings.bundledRuleSets)) settings = settings.copy(dnsFinalOut = "remote")
+        val bundled = settings.bundledRuleSets
+        // A provider's list is already a file on the phone, so it is never empty.
+        val ready = { tag: String -> tag in bundled || routing.catalog.urlOf(tag)?.startsWith("file://") == true }
+        if (deferRuleSets && DeferredRuleSets.failClosed(route, ready)) settings = settings.copy(dnsFinalOut = "remote")
         var context = SettingsMapper.buildContext(dns)
         if (app.rawline.mobile.outbound.config.TransportIpPolicy.ipv4Only(profile.outbound, profiles, landing, front)) {
             settings = app.rawline.mobile.outbound.config.TransportIpPolicy.settings(settings)

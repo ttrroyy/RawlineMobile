@@ -32,7 +32,9 @@ interface ICoreService {
   String warpRegister(String tunnelType, String proxy, in String[] apiHosts, boolean useCurrent,
       boolean tlsFragment, boolean tlsRecordFragment, String tlsFragmentFallbackDelay);
   // Opens a page through the unsaved WARP (its type and outbound JSON), behind server serverId when > 0; JSON (see WarpCheck).
-  String checkWarp(String type, String json, long serverId);
+  String checkWarp(String type, String json, long serverId, String checkId);
+  // Ends the check started under checkId, also when it has not started yet.
+  oneway void stopWarpCheck(String checkId);
   String testRoute(String requestJson);
 
   // AmneziaWG I1..I5 from a QUIC handshake to domain, built offline; returns JSON (see QuicSignature).

@@ -85,6 +85,46 @@ class NativeWarpChainTest {
         assertEquals(before,own.exportToJson().toCompact())
     }
 
+    /** One identity runs once: a rule to the WARP the connection leaves through takes its path, and it is no member behind itself. */
+    @Test fun oneWarpIdentityRunsOnce() {
+        val own=WarpHop.outbound(settings.copy(warpMode="masque")).apply { name="WARP 1" }
+        val socks=Socks().apply { server="192.0.2.1";serverPort=1080 }
+        val selector=app.rawline.mobile.outbound.types.AutoSelector().apply { gids=mutableListOf(5) }
+        val profiles=mapOf(1L to socks,5L to own,6L to app.rawline.mobile.outbound.types.Chain().apply { list=arrayListOf(1L,5L) },9L to selector)
+        val route=RouteProfile().apply {
+            default_outbound_id=OutboundIds.PROXY
+            rules.add(app.rawline.mobile.route.RouteRule().apply { domain.add("example.com");action="route";outbound_id=5L })
+        }
+        val off=settings.copy(enableWarp=false)
+        for(id in listOf(5L,6L)) {
+            val result=ConfigGenerator(ProfileProvider(profiles::get),off,routing=RoutingInput(route,RoutingInput.DEFAULT.catalog)).build(id)
+            assertNull(result.error)
+            val core=JsonInput.parseObject(result.coreConfig)
+            assertEquals(1,core.array("endpoints").filterIsInstance<JsonObject>().size)
+            assertTrue(core.obj("route").array("rules").filterIsInstance<JsonObject>().any { "example.com" in it.array("domain").strings() && it.string("outbound")=="proxy" })
+        }
+        val store=SelectorStore { if(it==5L) SelectorGroup(5,"Tests",-1,-1,null,null,listOf(SelectorMember(1,socks,0,0,""),SelectorMember(5,own,0,0,""))) else null }
+        val result=ConfigGenerator(ProfileProvider(profiles::get),settings.copy(warpProfile=5L),
+            routing=RoutingInput(RoutingInput.DEFAULT.profile,RoutingInput.DEFAULT.catalog,store)).build(9L)
+        assertNull(result.error)
+        assertEquals(1,JsonInput.parseObject(result.coreConfig).array("endpoints").filterIsInstance<JsonObject>().size)
+        assertEquals(listOf(1L),requireNotNull(result.autoSelector).members.values.toList())
+    }
+
+    /** Lists that are already on the phone, a provider's included, are not taken for ones still loading; Block stays Block. */
+    @Test fun onlyListsStillLoadingCloseTheRoute() {
+        fun route(final:Long)=RouteProfile().apply {
+            default_outbound_id=final
+            rules.add(app.rawline.mobile.route.RouteRule().apply { rule_set.add("geosite-provider-1");action="route";outbound_id=OutboundIds.PROXY })
+        }
+        fun closed(route:RouteProfile,ready:Boolean)=app.rawline.mobile.bg.proto.DeferredRuleSets.failClosed(route) { ready }
+        assertFalse(closed(route(OutboundIds.DIRECT),true))
+        assertTrue(closed(route(OutboundIds.DIRECT),false))
+        val block=route(OutboundIds.BLOCK)
+        assertFalse(closed(block,false))
+        assertEquals(OutboundIds.BLOCK,block.default_outbound_id)
+    }
+
     @Test fun masqueReachesUdp443ThroughVision() {
         fun flow(mode:String):String {
             val profile=app.rawline.mobile.outbound.types.XrayVless().apply {

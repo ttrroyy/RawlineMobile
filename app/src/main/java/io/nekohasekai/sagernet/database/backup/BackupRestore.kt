@@ -23,10 +23,13 @@ import app.rawline.mobile.database.backup.DesktopSchema.SETTINGS
 import app.rawline.mobile.group.RemoteRouteUpdater
 import app.rawline.mobile.group.SubscriptionScheduler
 import app.rawline.mobile.ktx.app
+import app.rawline.mobile.outbound.OutboundFactory
+import app.rawline.mobile.outbound.config.WarpHop
 import app.rawline.mobile.outbound.json.JsonArray
 import app.rawline.mobile.outbound.json.JsonInput
 import app.rawline.mobile.outbound.json.JsonValues
 import app.rawline.mobile.route.RouteProfile
+import app.rawline.mobile.scan.EndpointSource
 import app.rawline.mobile.scan.EndpointSources
 import app.rawline.mobile.scan.IpListUpdater
 import app.rawline.mobile.scan.ScannerStartup
@@ -278,6 +281,22 @@ object BackupRestore {
         val userOrder = profiles.index("user_order")
         for (row in profiles.rows) row[userOrder] = position.getValue(row[profileId] as Long)
 
+        // The desktop's group-wide address source; here only a server has one, so those that inherit it get it.
+        val endpoint = profiles.columns.indexOf("endpoint_json")
+        if (endpoint >= 0 && bak.tableColumns(GROUPS).any { it.name == "endpoint_json" }) {
+            val sources = HashMap<Long, String>()
+            bak.rawQuery("SELECT id, endpoint_json FROM groups", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val source = EndpointSource.fromJsonText(cursor.getString(1).orEmpty())
+                    if (source.mode != EndpointSource.Mode.Inherit) sources[cursor.getLong(0)] = source.toJsonText()
+                }
+            }
+            for (row in profiles.rows) {
+                val source = sources[row[gid] as Long] ?: continue
+                if (EndpointSource.fromJsonText(row[endpoint] as? String ?: "{}").mode == EndpointSource.Mode.Inherit) row[endpoint] = source
+            }
+        }
+
         staged.groups = groups
         staged.profiles = profiles
         if (bak.tableColumns(GROUPS).any { it.name == "pinned_json" }) {
@@ -447,7 +466,7 @@ object BackupRestore {
             }
             // Staged only for the parts restored (Database.cpp:364-377).
             for ((table, value) in staged.counters) raiseSequence(db, table, value)
-            if (choice.settings) applySettings(db, staged, fromAndroid)
+            if (choice.settings) applySettings(db, staged, fromAndroid, choice.profiles)
             if (choice.profiles) writeSetting(db, Key.MOBILE_PINNED_PROFILES, staged.pinnedProfiles.ifEmpty { null })
             // Configs.cpp:32-44 initDB: an empty table gets its Default row, with a fresh id.
             if (choice.profiles) SagerDatabase.groupDao.insertDefaultIfEmpty(SagerDatabase.defaultGroupName())
@@ -488,8 +507,10 @@ object BackupRestore {
      * rows and keeps this phone's Android-only rows (adopting only those the phone lacks). Unknown and desktop-only
      * keys are stored as they are so they go back to the desktop.
      */
-    private fun applySettings(db: SupportSQLiteDatabase, staged: Staged, fromAndroid: Boolean) {
-        val kept = SettingsRegistry.DEVICE_LOCAL_KEYS + Key.MOBILE_PINNED_PROFILES +
+    private fun applySettings(db: SupportSQLiteDatabase, staged: Staged, fromAndroid: Boolean, withProfiles: Boolean) {
+        // They name profiles by id, and without the backup's profiles its ids mean other ones here.
+        val profileIds = if (withProfiles) emptySet() else setOf(SettingsRegistry.WARP_PROFILE.key, WARP_KEPT)
+        val kept = SettingsRegistry.DEVICE_LOCAL_KEYS + Key.MOBILE_PINNED_PROFILES + profileIds +
             if (fromAndroid) emptySet() else SettingsRegistry.ANDROID_KEYS
         db.execSQL(
             "DELETE FROM `$SETTINGS` WHERE `key` NOT IN (${kept.joinToString(",") { "?" }})",
@@ -498,7 +519,7 @@ object BackupRestore {
         db.compileStatement("INSERT OR REPLACE INTO `$SETTINGS` (`key`, `value`) VALUES (?, ?)").use { replace ->
             db.compileStatement("INSERT OR IGNORE INTO `$SETTINGS` (`key`, `value`) VALUES (?, ?)").use { ignore ->
                 for ((key, value) in staged.settings.orEmpty()) {
-                    if (key == Key.MOBILE_PINNED_PROFILES || key in SettingsRegistry.DEVICE_LOCAL_KEYS) continue
+                    if (key == Key.MOBILE_PINNED_PROFILES || key in SettingsRegistry.DEVICE_LOCAL_KEYS || key in profileIds) continue
                     val statement = if (!fromAndroid && key in SettingsRegistry.ANDROID_KEYS) ignore else replace
                     statement.clearBindings()
                     statement.bindString(1, key)
@@ -563,7 +584,9 @@ object BackupRestore {
                 if (id > 0L && id !in profiles) writeSetting(db, selection, null)
             }
             val warp = SettingsRegistry.WARP_PROFILE.key
-            if ((readSetting(db, warp)?.trim()?.toLongOrNull() ?: -1L).let { it > 0L && it !in profiles }) writeSetting(db, warp, null)
+            if ((readSetting(db, warp)?.trim()?.toLongOrNull() ?: -1L).let { it > 0L && !isWarpRow(db, it) }) writeSetting(db, warp, null)
+            // This phone's list names ids of the profiles that were just replaced.
+            if (choice.profiles && !choice.settings) writeSetting(db, WARP_KEPT, null)
         }
 
         if (choice.routes || choice.settings) {
@@ -582,7 +605,17 @@ object BackupRestore {
         }
     }
 
+    /** An id alone may name any server of the restored ones. */
+    private fun isWarpRow(db: SupportSQLiteDatabase, id: Long): Boolean =
+        db.query("SELECT `type`, `outbound_json` FROM `$PROFILES` WHERE `id` = ?", arrayOf<Any?>(id)).use { c ->
+            c.moveToFirst() && runCatching {
+                val outbound = OutboundFactory.newByType(c.getString(0))
+                !outbound.invalid && outbound.parseFromJson(JsonInput.parseObject(c.getString(1))) && WarpHop.isWarp(outbound)
+            }.getOrDefault(false)
+        }
+
     private const val REMEMBER_ID = "remember_id"
+    private const val WARP_KEPT = "warp_kept_profiles"
 
     /** entity_ids column -> the Room table whose AUTOINCREMENT sequence plays it. */
     private val COUNTERS = listOf(

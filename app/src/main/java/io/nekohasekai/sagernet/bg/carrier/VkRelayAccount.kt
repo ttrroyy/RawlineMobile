@@ -164,7 +164,7 @@ open class VkAccountStore(val slot: String) {
                 check(response.isSuccessful)
                 JSONObject(response.body?.string().orEmpty()).getJSONArray("response").getJSONObject(0)
             }
-            synchronized(this) {
+            locked {
                 val latest=read()
                 // Never resurrect credentials if the account was unlinked during the request.
                 if(latest.optString("token")==session.optString("token")) {
@@ -248,8 +248,12 @@ open class VkAccountStore(val slot: String) {
     private fun oauthOrLongToken(session: JSONObject, persist: Boolean = true): String? =
         (try { refreshToken(session,persist) } catch(_: java.io.IOException) { null }) ?: longToken(session,persist)
     // The background process reads an encrypted snapshot, never the UI process's CookieManager.
-    private fun refreshToken(session: JSONObject, persist: Boolean = true): String? =
-        VkRelayOAuth.firstHost { host -> refreshToken(session, persist, host) }.also { if(it==null && persist) keepCookies(session) }
+    private fun refreshToken(session: JSONObject, persist: Boolean = true): String? {
+        val token=runCatching { VkRelayOAuth.firstHost { host -> refreshToken(session, persist, host) } }
+        // The connection may break after VK has already renewed the cookies.
+        if(token.getOrNull()==null && persist) keepCookies(session)
+        return token.getOrThrow()
+    }
     private fun refreshToken(session: JSONObject, persist: Boolean, host: String): String? {
         val cookies = session.optJSONObject("cookies") ?: return null
         val state = java.util.UUID.randomUUID().toString()

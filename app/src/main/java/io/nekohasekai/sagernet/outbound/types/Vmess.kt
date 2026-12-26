@@ -148,8 +148,8 @@ class Vmess : Outbound("vmess") {
             tls.cipher_suites = importTlsCipherSuites(splitCipherSuites(objN.string("cs")), "cs")
         }
 
-        // throneExtra holds what the V2RayN schema cannot; the dummy authority only satisfies the URL parser
-        val extra = objN.string("throneExtra")
+        // rawlineExtra (throneExtra in older links and here) holds what the V2RayN schema cannot; the dummy authority only satisfies the URL parser
+        val extra = objN.string("rawlineExtra").ifEmpty { objN.string("throneExtra") }
         if (extra.isNotEmpty()) {
             val extraLink = LinkParser.parse("vmess://x@127.0.0.1:1?$extra")
             transport.parseFromLink(extraLink)

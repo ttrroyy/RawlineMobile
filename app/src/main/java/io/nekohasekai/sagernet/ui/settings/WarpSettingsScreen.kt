@@ -1,7 +1,9 @@
 package app.rawline.mobile.ui.settings
 
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
@@ -13,7 +15,11 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -30,6 +36,7 @@ import app.rawline.mobile.database.preference.OnPreferenceDataStoreChangeListene
 import app.rawline.mobile.ktx.Logs
 import app.rawline.mobile.ktx.needReload
 import app.rawline.mobile.ktx.readableMessage
+import app.rawline.mobile.ktx.runOnIoDispatcher
 import app.rawline.mobile.ktx.runOnMainDispatcher
 import app.rawline.mobile.outbound.Outbound
 import app.rawline.mobile.scan.ScanProfiles
@@ -46,8 +53,10 @@ import app.rawline.mobile.ui.warp.WarpProfiles
 import app.rawline.mobile.utils.ru
 import app.rawline.mobile.validation.Validation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,8 +73,131 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
     /** The selected server when a WARP can go behind it; 0 otherwise. */
     private var serverId = 0L
     private var serverName = ""
-    private val results = HashMap<Long, String>()
-    private var checking = false
+    private var loaded = false
+    private val model: Model by viewModels()
+    private var progress: TextView? = null
+    private var progressDialog: Dialog? = null
+    /** The result of a try that waits for an answer; shown again after a rotation. */
+    private var outcomeDialog: Dialog? = null
+    private var formDialog: Dialog? = null
+    private var readForm: (() -> NewWarp)? = null
+
+    /** Outlives a rotation: the running checks, the WARP being added and the registrations not saved yet. */
+    class Model : ViewModel() {
+        internal val results = HashMap<Long, String>()
+        internal val resultsChanged = MutableLiveData<Unit>()
+        /** Kept until its WARP is saved, so another try does not register another device. */
+        internal val identities = HashMap<String, WarpClient.Identity>()
+        /** The filled in dialog a rotation closed, and the server picked for it meanwhile. */
+        internal var form: NewWarp? = null
+        internal var pickedServer = 0L
+        internal var pending: NewWarp? = null
+        /** What is being done for the new WARP; null when nothing is. */
+        internal val progress = MutableLiveData<String?>()
+        internal val outcome = MutableLiveData<Pair<NewWarp, WarpClient.Draft>?>()
+        internal val saved = MutableLiveData<Unit>()
+        private var checking = false
+        private var job: Job? = null
+
+        /** Opens a page through the WARP: directly, and behind the selected server when there is one. */
+        internal fun check(id: Long, behind: Long, behindName: String) {
+            if (checking) return
+            checking = true
+            results[id] = ru("Проверяю…")
+            resultsChanged.value = Unit
+            viewModelScope.launch {
+                try {
+                    val outbound = withContext(Dispatchers.IO) { WarpProfiles.byId(id) }
+                    if (outbound == null) {
+                        results.remove(id)
+                        return@launch
+                    }
+                    val direct = WarpClient.check(outbound, 0L)
+                    if (direct.error.isNotEmpty()) Logs.w("[WARP] ${direct.error}")
+                    var text = ru("Напрямую") + ": " + checkText(direct)
+                    if (behind > 0) {
+                        val through = WarpClient.check(outbound, behind)
+                        if (through.error.isNotEmpty()) Logs.w("[WARP] ${through.error}")
+                        text += "\n«$behindName»: " + checkText(through)
+                    }
+                    results[id] = text
+                } finally {
+                    checking = false
+                    resultsChanged.value = Unit
+                }
+            }
+        }
+
+        /** Registers and checks; nothing is saved unless a page opened through the new WARP. */
+        internal fun prepare(request: NewWarp) {
+            job?.cancel()
+            outcome.value = null
+            progress.value = ru("Регистрирую WARP в Cloudflare…")
+            // Started once [job] is set: the first step may report before it suspends.
+            job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+                val own = coroutineContext[Job]
+                val draft = try {
+                    WarpClient.prepare(request.mode, request.name, request.serverId, identities) { if (own === job) progress.value = it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logs.w(e)
+                    WarpClient.Draft(null, null, e.readableMessage, "")
+                }
+                if (draft.details.isNotEmpty()) Logs.w("[WARP] ${draft.details}")
+                progress.value = null
+                val outbound = draft.outbound
+                if (outbound != null && draft.ready && draft.check?.unsupported != true) save(request, outbound)
+                else outcome.value = request to draft
+            }
+            job?.start()
+        }
+
+        internal fun cancel() {
+            job?.cancel()
+            job = null
+            progress.value = null
+        }
+
+        internal fun save(request: NewWarp, outbound: Outbound) {
+            outcome.value = null
+            identities.remove(if (outbound.type == "masque") WarpClient.TUNNEL_MASQUE else WarpClient.TUNNEL_WIREGUARD)
+            viewModelScope.launch {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val server = if (request.chain) ProfileManager.getProfile(request.serverId) else null
+                    val saved = WarpProfiles.save(outbound, server, request.groupId)
+                    // The first one is ready for the switch right away; the switch itself stays the user's.
+                    if (!WarpClient.isGenerated()) WarpProfiles.choose(saved.id)
+                }
+                saved.value = Unit
+            }
+        }
+
+        private fun checkText(check: WarpClient.Check): String = when {
+            check.unsupported -> ru("заранее не проверить")
+            !check.connected -> ru("не подключается")
+            else -> ru("${check.latency} мс") + if (check.node.isEmpty()) "" else ", " + check.node
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        model.resultsChanged.observe(viewLifecycleOwner) { showRows() }
+        model.saved.observe(viewLifecycleOwner) { reload() }
+        model.progress.observe(viewLifecycleOwner) { showProgress(it) }
+        model.outcome.observe(viewLifecycleOwner) { if (it != null) showOutcome(it.first, it.second) }
+    }
+
+    override fun onDestroyView() {
+        model.form = readForm?.invoke()
+        readForm = null
+        for (dialog in listOf(progressDialog, outcomeDialog, formDialog)) dialog?.dismiss()
+        progressDialog = null
+        outcomeDialog = null
+        formDialog = null
+        progress = null
+        super.onDestroyView()
+    }
 
     override fun bind() {
         pref<PreferenceCategory>(KEY_ALL).title = ru("Весь трафик через WARP")
@@ -83,7 +215,9 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         enable.title = ru("Пускать весь трафик через WARP")
         enable.setOnPreferenceChangeListener { _, newValue ->
             val enabled = newValue as Boolean
-            if (enabled && !WarpClient.isGenerated()) {
+            // load() has read it off the main thread; until then the tap waits for the list.
+            if (enabled && !loaded) return@setOnPreferenceChangeListener false
+            if (enabled && chosen == 0L) {
                 if (rows.isEmpty()) askNewWarp() else askChosen()
                 return@setOnPreferenceChangeListener false
             }
@@ -153,7 +287,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
     // ------------------------------------------------------------------------------------------------ the list
 
     private fun reload() {
-        lifecycleScope.launch { load() }
+        lifecycleScope.launch {
+            load()
+            val form = model.form ?: return@launch
+            model.form = null
+            askNewWarp(form)
+        }
     }
 
     private suspend fun load() {
@@ -170,6 +309,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         if (!isAdded) return
         rows = list
         chosen = used
+        loaded = true
         serverName = server?.displayName().orEmpty()
         serverId = server?.takeIf { usableServer(it) && !WarpProfiles.isWarp(it.outbound) }?.id ?: 0L
         pref<SwitchPreference>(SettingsRegistry.ENABLE_WARP.key).isChecked = DataStore.enableWarp
@@ -190,7 +330,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             key = "warpProfile" + row.id
             isPersistent = false
             title = row.name
-            summary = listOfNotNull(row.mode + " · " + row.address, results[row.id]).joinToString("\n")
+            summary = listOfNotNull(row.mode + " · " + row.address, model.results[row.id]).joinToString("\n")
             setIcon(R.drawable.ic_warp_cloud)
             setOnPreferenceClickListener {
                 showActions(row)
@@ -230,7 +370,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
     private fun showActions(row: Row) {
         val actions = listOf<Pair<String, () -> Unit>>(
-            ru("Проверить") to { check(row) },
+            ru("Проверить") to { model.check(row.id, serverId, serverName) },
             ru("Найти рабочий адрес") to { find(row) },
             ru("Изменить") to { edit(row) },
             ru("Удалить") to { remove(row) },
@@ -240,48 +380,10 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    private fun checkText(check: WarpClient.Check): String = when {
-        check.unsupported -> ru("заранее не проверить")
-        !check.connected -> ru("не подключается")
-        else -> ru("${check.latency} мс") + if (check.node.isEmpty()) "" else ", " + check.node
-    }
-
-    /** Opens a page through the WARP: directly, and behind the selected server when there is one. */
-    private fun check(row: Row) {
-        if (checking) return
-        checking = true
-        results[row.id] = ru("Проверяю…")
-        showRows()
-        val behind = serverId
-        val behindName = serverName
-        lifecycleScope.launch {
-            try {
-                val outbound = withContext(Dispatchers.IO) { WarpProfiles.byId(row.id) }
-                if (outbound == null) {
-                    results.remove(row.id)
-                    load()
-                    return@launch
-                }
-                val direct = WarpClient.check(outbound, 0L)
-                if (direct.error.isNotEmpty()) Logs.w("[WARP] ${direct.error}")
-                var text = ru("Напрямую") + ": " + checkText(direct)
-                if (behind > 0) {
-                    val through = WarpClient.check(outbound, behind)
-                    if (through.error.isNotEmpty()) Logs.w("[WARP] ${through.error}")
-                    text += "\n«$behindName»: " + checkText(through)
-                }
-                results[row.id] = text
-            } finally {
-                checking = false
-            }
-            if (isAdded) showRows()
-        }
-    }
-
     private fun edit(row: Row) {
         lifecycleScope.launch {
             val profile = withContext(Dispatchers.IO) { ProfileManager.getProfile(WarpProfiles.materialize(row.id)) }
-            results.remove(row.id)
+            model.results.remove(row.id)
             if (!isAdded) return@launch
             if (profile == null) load() else startActivity(profile.profileSettingsIntent(requireContext(), false))
         }
@@ -299,7 +401,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             .setPositiveButton(ru("Удалить")) { _, _ ->
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) { WarpProfiles.delete(row.id) }
-                    results.remove(row.id)
+                    model.results.remove(row.id)
                     if (carriesAll && DataStore.serviceState.started) SagerNet.reloadService()
                     if (isAdded) load()
                 }
@@ -316,7 +418,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             val error = ScanClient.applyWarpEndpoint(choice.profileId, choice.entry, choice.junk, choice.http2)
             if (!isAdded) return@launch
             if (error.isEmpty()) {
-                results.remove(choice.profileId)
+                model.results.remove(choice.profileId)
                 load()
                 if (ProfileManager.runningUses(choice.profileId) || (DataStore.enableWarp && choice.profileId == chosen)) needReload()
             } else MobileAlertDialogBuilder(requireContext()).setTitle(R.string.scan_finder_title).setMessage(error)
@@ -333,36 +435,36 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
     // ------------------------------------------------------------------------------------------------ a new WARP
 
-    private class NewWarp(val name: String, val mode: String, val groupId: Long, val serverId: Long, val chain: Boolean) {
-        /** Kept between tries, so a repeat does not register another device. */
-        val identities = HashMap<String, WarpClient.Identity>()
+    internal class NewWarp(
+        val name: String, val mode: String, val groupId: Long, val serverId: Long, val serverName: String, val chain: Boolean,
+    ) {
         var draft: Outbound? = null
     }
 
-    private var pending: NewWarp? = null
     private var onServerPicked: ((Long) -> Unit)? = null
 
     private val pickServer = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = result.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: 0L
-        if (result.resultCode == android.app.Activity.RESULT_OK && id > 0) onServerPicked?.invoke(id)
+        if (result.resultCode == android.app.Activity.RESULT_OK && id > 0) onServerPicked?.invoke(id) ?: run { model.pickedServer = id }
     }
 
-    private fun askNewWarp() {
+    private fun askNewWarp(form: NewWarp? = null) {
         lifecycleScope.launch {
-            load()
+            if (form == null) load()
             val targets = withContext(Dispatchers.IO) { WarpProfiles.targets().map { it.id to it.displayName() } }
-            if (isAdded) showNewWarpDialog(targets)
+            if (isAdded) showNewWarpDialog(targets, form)
         }
     }
 
-    private fun showNewWarpDialog(existing: List<Pair<Long, String>>) {
+    private fun showNewWarpDialog(existing: List<Pair<Long, String>>, form: NewWarp?) {
+        if (formDialog?.isShowing == true) return
         val context = requireContext()
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val targets = if (existing.any { it.second == WarpProfiles.GROUP }) existing else listOf(0L to ru("Новая группа WARP")) + existing
-        var target = targets.first().first
-        var server = serverId
-        var serverTitle = serverName
+        var target = (targets.firstOrNull { it.first == form?.groupId } ?: targets.first()).first
+        var server = form?.serverId ?: serverId
+        var serverTitle = form?.serverName ?: serverName
 
         fun note(text: String, indent: Int = 0) = TextView(context).apply {
             this.text = text
@@ -394,12 +496,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             })
             kinds.addView(note(about, 34))
         }
-        kinds.check(kinds.getChildAt(0).id)
+        kinds.check((kinds.findViewWithTag<View>(form?.mode ?: WarpClient.MODE_AUTO) ?: kinds.getChildAt(0)).id)
 
         val chain = CheckBox(context).apply {
             text = ru("Добавить и готовую цепочку «сервер → WARP»")
             minHeight = dp(48)
-            isChecked = true
+            isChecked = form?.chain ?: true
         }
         lateinit var serverRow: TextView
         fun showServer() {
@@ -415,16 +517,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     when {
                         index == 0 -> server = 0L
                         index == choices.lastIndex -> {
-                            onServerPicked = { id ->
-                                val picked = ProfileManager.getProfile(id)
-                                if (picked == null || picked.type == "chain" || picked.type == "autoselector") {
-                                    problem(ru("Для цепочки выберите обычный сервер, а не цепочку или автовыбор."))
-                                } else {
-                                    server = id
-                                    serverTitle = picked.displayName()
-                                    showServer()
-                                }
-                            }
                             pickServer.launch(Intent(context, ProfileSelectActivity::class.java))
                         }
                         else -> {
@@ -455,7 +547,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
         val name = EditText(context).apply {
             setSingleLine()
-            setText(WarpProfiles.nextName(rows.map { it.name }))
+            setText(form?.name ?: WarpProfiles.nextName(rows.map { it.name }))
             hint = ru("Название")
         }
         val box = LinearLayout(context).apply {
@@ -468,15 +560,40 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             addView(placeRow)
             addView(note(ru("Можно выбрать и подписку: при её обновлении WARP останется в группе.")))
         }
-        MobileAlertDialogBuilder(context)
+        fun read(): NewWarp {
+            val mode = kinds.findViewById<View>(kinds.checkedRadioButtonId)?.tag as? String ?: WarpClient.MODE_AUTO
+            return NewWarp(name.text.toString().trim(), mode, target, server, serverTitle, chain.isChecked)
+        }
+        readForm = ::read
+        onServerPicked = { id ->
+            lifecycleScope.launch {
+                val picked = withContext(Dispatchers.IO) { ProfileManager.getProfile(id) }
+                if (picked == null || picked.type == "chain" || picked.type == "autoselector") {
+                    problem(ru("Для цепочки выберите обычный сервер, а не цепочку или автовыбор."))
+                } else {
+                    server = id
+                    serverTitle = picked.displayName()
+                    showServer()
+                }
+            }
+        }
+        model.pickedServer.takeIf { it > 0 }?.let {
+            model.pickedServer = 0L
+            onServerPicked?.invoke(it)
+        }
+        formDialog = MobileAlertDialogBuilder(context)
             .setTitle(ru("Добавить WARP"))
             .setView(ScrollView(context).apply { addView(box) })
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(ru("Проверить и добавить")) { _, _ ->
-                val mode = kinds.findViewById<View>(kinds.checkedRadioButtonId)?.tag as? String ?: WarpClient.MODE_AUTO
-                val title = name.text.toString().trim().ifEmpty { WarpProfiles.nextName(rows.map { it.name }) }
-                val request = NewWarp(title, mode, target, server, server > 0 && chain.isChecked)
-                WarpGenerate.confirmTerms(context) { prepare(request) }
+                val filled = read()
+                val title = filled.name.ifEmpty { WarpProfiles.nextName(rows.map { it.name }) }
+                val request = NewWarp(title, filled.mode, filled.groupId, filled.serverId, filled.serverName, filled.serverId > 0 && filled.chain)
+                WarpGenerate.confirmTerms(context) { model.prepare(request) }
+            }
+            .setOnDismissListener {
+                readForm = null
+                onServerPicked = null
             }
             .show()
     }
@@ -486,75 +603,58 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
-    /** Registers and checks; nothing is saved unless a page opened through the new WARP. */
-    private fun prepare(request: NewWarp) {
-        val context = context ?: return
+    private fun showProgress(text: String?) {
+        if (text == null) {
+            progressDialog?.dismiss()
+            progressDialog = null
+            progress = null
+            return
+        }
+        progress?.let {
+            it.text = text
+            return
+        }
+        val context = requireContext()
         val status = TextView(context).apply {
             val side = (24 * resources.displayMetrics.density).toInt()
             setPadding(side, side / 2, side, 0)
             textSize = 15f
-            text = ru("Регистрирую WARP в Cloudflare…")
+            this.text = text
         }
-        var job: Job? = null
-        val dialog = MobileAlertDialogBuilder(context).setTitle(ru("Добавить WARP")).setView(status).setCancelable(false)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> job?.cancel() }.show()
-        job = lifecycleScope.launch {
-            val draft = try {
-                WarpClient.prepare(request.mode, request.name, request.serverId, request.identities) { status.text = it }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logs.w(e)
-                WarpClient.Draft(null, null, e.readableMessage, "")
-            } finally {
-                if (dialog.isShowing) dialog.dismiss()
-            }
-            if (!isAdded) return@launch
-            if (draft.details.isNotEmpty()) Logs.w("[WARP] ${draft.details}")
-            val outbound = draft.outbound
-            when {
-                outbound == null || !draft.ready -> failed(request, draft)
-                draft.check?.unsupported == true -> MobileAlertDialogBuilder(context).setTitle(ru("Добавить WARP"))
-                    .setMessage(ru("Этот сервер работает через отдельную программу, поэтому проверить WARP через него заранее нельзя. Добавить без проверки?"))
-                    .setPositiveButton(R.string.yes) { _, _ -> save(request, outbound) }
-                    .setNegativeButton(R.string.no, null).show()
-                else -> save(request, outbound)
-            }
-        }
+        progress = status
+        progressDialog = MobileAlertDialogBuilder(context).setTitle(ru("Добавить WARP")).setView(status).setCancelable(false)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> model.cancel() }.show()
     }
 
-    private fun failed(request: NewWarp, draft: WarpClient.Draft) {
-        val builder = MobileAlertDialogBuilder(requireContext()).setTitle(ru("WARP не добавлен")).setMessage(draft.reason)
-            .setPositiveButton(ru("Повторить")) { _, _ -> prepare(request) }
-            .setNegativeButton(android.R.string.cancel, null)
-        // The address search dials directly, so it only helps a WARP used without a server.
+    private fun showOutcome(request: NewWarp, draft: WarpClient.Draft) {
         val outbound = draft.outbound
-        if (outbound != null && request.serverId <= 0) builder.setNeutralButton(ru("Найти рабочий адрес")) { _, _ ->
-            request.draft = outbound
-            pending = request
-            warpFinder.launch(WarpFinderActivity.Request(0L, ProxyEntity(id = 0L).putOutbound(outbound)))
+        val builder = MobileAlertDialogBuilder(requireContext()).setOnCancelListener { model.outcome.value = null }
+        if (outbound != null && draft.ready) {
+            builder.setTitle(ru("Добавить WARP"))
+                .setMessage(ru("Этот сервер работает через отдельную программу, поэтому проверить WARP через него заранее нельзя. Добавить без проверки?"))
+                .setPositiveButton(R.string.yes) { _, _ -> model.save(request, outbound) }
+                .setNegativeButton(R.string.no) { _, _ -> model.outcome.value = null }
+        } else {
+            builder.setTitle(ru("WARP не добавлен")).setMessage(draft.reason)
+                .setPositiveButton(ru("Повторить")) { _, _ -> model.prepare(request) }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> model.outcome.value = null }
+            // The address search dials directly, so it only helps a WARP used without a server.
+            if (outbound != null && request.serverId <= 0) builder.setNeutralButton(ru("Найти рабочий адрес")) { _, _ ->
+                model.outcome.value = null
+                request.draft = outbound
+                model.pending = request
+                warpFinder.launch(WarpFinderActivity.Request(0L, ProxyEntity(id = 0L).putOutbound(outbound)))
+            }
         }
-        builder.show()
+        outcomeDialog = builder.show()
     }
 
     /** Only addresses that already opened a page are offered, so the chosen one needs no second check. */
     private fun applyToDraft(choice: WarpFinderActivity.Choice) {
-        val request = pending ?: return
-        pending = null
+        val request = model.pending ?: return
+        model.pending = null
         val entity = ProxyEntity(id = 0L).putOutbound(request.draft ?: return)
-        if (ScanProfiles.applyWarpEndpoint(entity, choice.entry, choice.junk, choice.http2)) save(request, entity.outbound)
-    }
-
-    private fun save(request: NewWarp, outbound: Outbound) {
-        lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                val server = if (request.chain) ProfileManager.getProfile(request.serverId) else null
-                val saved = WarpProfiles.save(outbound, server, request.groupId)
-                // The first one is ready for the switch right away; the switch itself stays the user's.
-                if (!WarpClient.isGenerated()) WarpProfiles.choose(saved.id)
-            }
-            if (isAdded) load()
-        }
+        if (ScanProfiles.applyWarpEndpoint(entity, choice.entry, choice.junk, choice.http2)) model.save(request, entity.outbound)
     }
 
     private companion object {
@@ -576,8 +676,21 @@ class WarpEntryPreference @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : Preference(context, attrs), OnPreferenceDataStoreChangeListener {
 
+    /** Read off the main thread: the chosen WARP is a profile in the database. */
+    private var mode: String? = null
+
+    private fun loadMode() {
+        runOnIoDispatcher {
+            val used = WarpClient.modeInUse()
+            runOnMainDispatcher {
+                mode = used
+                notifyChanged()
+            }
+        }
+    }
+
     override fun getSummary(): CharSequence = if (DataStore.enableWarp) {
-        context.getString(R.string.warp_state_on, WarpClient.modeName(WarpClient.modeInUse()))
+        mode?.let { context.getString(R.string.warp_state_on, WarpClient.modeName(it)) } ?: " "
     } else {
         context.getString(R.string.warp_state_off)
     }
@@ -585,6 +698,7 @@ class WarpEntryPreference @JvmOverloads constructor(
     override fun onAttached() {
         super.onAttached()
         DataStore.configurationStore.registerChangeListener(this)
+        loadMode()
     }
 
     override fun onDetached() {
@@ -594,7 +708,7 @@ class WarpEntryPreference @JvmOverloads constructor(
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         if (key == SettingsRegistry.ENABLE_WARP.key || key == SettingsRegistry.WARP_MODE.key || key == SettingsRegistry.WARP_PROFILE.key) {
-            runOnMainDispatcher { notifyChanged() }
+            loadMode()
         }
     }
 }

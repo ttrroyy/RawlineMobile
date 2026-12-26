@@ -38,6 +38,7 @@ import app.rawline.mobile.outbound.json.JsonInput
 import app.rawline.mobile.outbound.json.JsonObject
 import app.rawline.mobile.validation.vplural
 import app.rawline.mobile.validation.vtr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** GroupUpdater::refresh, importDocuments and afterUrlTest (GroupUpdater.cpp:465-683) over the Room data layer. */
@@ -166,6 +167,11 @@ internal object SubscriptionRefresh {
             sink.add(outbound)
         }
         sink.finish(old)
+        // Rows that could not be stored replace nothing: the old servers stay and the update is tried again.
+        if (sink.failed) {
+            dbError(gid)
+            dbFailed = true
+        }
         Logs.i(">>>>>>>> " + str(R.string.subs_process_complete))
         val report = result.report()
         report.setImported(sink.stored())
@@ -202,7 +208,7 @@ internal object SubscriptionRefresh {
             // name in this refresh replaces it, or a provider that rotates its servers would pile up copies.
             val arrivedNames = sink.entries.mapTo(HashSet()) { it.display }
             val oldNames = old.associate { it.id to it.display }
-            for (id in plan.stale) (if (id in working && oldNames[id] !in arrivedNames) keptWorking else stale).add(id)
+            for (id in plan.stale) (if (sink.failed || id in working && oldNames[id] !in arrivedNames) keptWorking else stale).add(id)
 
             val previousOrder = ProfileManager.memberIds(gid)
             val order = ArrayList(plan.order)
@@ -286,7 +292,7 @@ internal object SubscriptionRefresh {
         if (disturbed.isNotEmpty() || ProfileManager.memberIds(gid) != snapshot.membersBefore) GroupSort.resortLater(gid)
         if (options.effectiveSortRule == ServerSortRule.NAME) GroupSort.sortProfiles(gid, GroupSortAction(GroupSortMethod.BY_NAME))
         // Stamped only once the update went through, so an interrupted one is retried instead of counting as fresh.
-        if (!urlChanged(gid, url)) {
+        if (!sink.failed && !urlChanged(gid, url)) {
             SagerDatabase.groupDao.setSubscriptionInfo(gid, System.currentTimeMillis() / 1000, metadata)
             GroupRepo.postUpdate(gid)
         }
@@ -627,6 +633,10 @@ internal object SubscriptionRefresh {
         val entries = ArrayList<NewEntry>()
         private val chunk = ArrayList<Outbound>()
 
+        /** The database refused some of the new rows. */
+        var failed = false
+            private set
+
         /** stored (GroupUpdater.cpp): rows that really reached the database, added or reused from the group. */
         fun stored(): Int = entries.count { it.id > 0 }
         private val entryIndex = ArrayList<Int>()
@@ -705,7 +715,10 @@ internal object SubscriptionRefresh {
             try {
                 val rows = ProfileManager.addProfileBatch(chunk, gid)
                 rows.forEachIndexed { i, row -> entries[entryIndex[i]].id = row.id }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                failed = true
                 Logs.w(e)
             }
             chunk.clear()

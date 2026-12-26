@@ -47,6 +47,38 @@ class LinkRoundTripTest {
         assertEquals("1.3", read.tls.min_version)
     }
 
+    @Test fun vmessExtraIsReadUnderBothNames() {
+        val source = Vmess().apply {
+            server = "example.com"; serverPort = 443; uuid = "00000000-0000-4000-8000-000000000001"
+            tls.enabled = true; tls.min_version = "1.3"
+        }
+        val body = String(Base64.getDecoder().decode(source.exportToLink().removePrefix("vmess://")))
+        assertTrue(body.contains("\"throneExtra\""))
+        val desktop = body.replace("\"throneExtra\"", "\"rawlineExtra\"")
+        val read = Vmess()
+        assertTrue(read.parseFromLink("vmess://" + Base64.getEncoder().encodeToString(desktop.toByteArray())))
+        assertEquals("1.3", read.tls.min_version)
+    }
+
+    @Test fun sshKeysSurviveStrictEscaping() {
+        val key = "a>>???"
+        val encoded = Base64.getEncoder().encodeToString(key.toByteArray())
+        assertTrue(encoded.contains('+') && encoded.contains('/'))
+        val link = "ssh://u@192.0.2.1:22?private_key=" + encoded.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D")
+        val read = Ssh()
+        assertTrue(read.parseFromLink(link))
+        assertEquals(key, read.private_key)
+    }
+
+    @Test fun clashTuicKeepsUdpOverStream() {
+        val node = app.rawline.mobile.outbound.json.JsonInput.parseObject(
+            """{"type":"tuic","name":"t","server":"192.0.2.1","port":443,"uuid":"00000000-0000-4000-8000-000000000001","password":"p","udp-over-stream":true}"""
+        )
+        val read = Tuic()
+        assertTrue(read.parseFromClash(node))
+        assertTrue(read.udp_over_stream)
+    }
+
     @Test fun amneziaLinksOfPanelsAreRead() {
         val link = "amneziawg://$key32@example.com:51820?publickey=$key32&address=10.0.0.2/32&rekeyaftertime=100-120&randomtrailers=true#n"
         val wireGuard = OutboundFactory.parseLink(link) as WireGuard

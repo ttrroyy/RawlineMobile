@@ -83,6 +83,8 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        // An https server must not send the password and the backup on over plain http.
+        .followSslRedirects(false)
         .build()
 
     /** For PROPFIND, MKCOL, PUT and DELETE: a followed 301/302 may turn into a GET. */

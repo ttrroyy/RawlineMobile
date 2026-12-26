@@ -140,12 +140,13 @@ class Ssh : Outbound("ssh") {
         super.parseFromLink(url)
         if (q.has("user")) user = q.valueFully("user")
         if (q.has("password")) password = q.valueFully("password")
-        val privateKeyB64 = q.value("private_key")
+        // A strict link writes the base64 "+", "/" and "=" as %2B, %2F and %3D.
+        val privateKeyB64 = q.valueFully("private_key")
         if (privateKeyB64.isNotEmpty()) private_key = String(Base64Strict.decodeLenient(privateKeyB64), Charsets.UTF_8)
         if (q.has("private_key_path")) private_key_path = q.valueFully("private_key_path")
         if (q.has("private_key_passphrase")) private_key_passphrase = q.valueFully("private_key_passphrase")
-        host_key.addAll(sshLinkItems(q.value("host_key"), "host_key"))
-        host_key_algorithms.addAll(sshLinkItems(q.value("host_key_algorithms"), "host_key_algorithms"))
+        host_key.addAll(sshLinkItems(q.valueFully("host_key"), "host_key"))
+        host_key_algorithms.addAll(sshLinkItems(q.valueFully("host_key_algorithms"), "host_key_algorithms"))
         if (q.has("client_version")) client_version = q.valueFully("client_version").trim()
         if (!q.has("user") && url.userName.isNotEmpty()) user = url.userName
         if (!q.has("password") && url.password.isNotEmpty()) password = url.password

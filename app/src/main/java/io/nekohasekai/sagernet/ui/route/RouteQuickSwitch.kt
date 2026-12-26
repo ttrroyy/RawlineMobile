@@ -100,9 +100,18 @@ object RouteQuickSwitch {
     }
 
     /** "Enable Warp" (mainwindow_setup.cpp:893-903): saves enable_warp and reloads a running service. */
-    fun setWarpEnabled(fragment: Fragment, enabled: Boolean) {
+    fun setWarpEnabled(fragment: Fragment, enabled: Boolean, onDone: (() -> Unit)? = null) {
+        fragment.lifecycleScope.launch {
+            val ready = !enabled || withContext(Dispatchers.IO) { WarpClient.isGenerated() }
+            if (!fragment.isAdded) return@launch
+            applyWarp(fragment, enabled, ready)
+            onDone?.invoke()
+        }
+    }
+
+    private fun applyWarp(fragment: Fragment, enabled: Boolean, ready: Boolean) {
         val activity = fragment.activity as? MainActivity
-        if (enabled && !WarpClient.isGenerated()) {
+        if (!ready) {
             DataStore.enableWarp = false
             fragment.snackbar(ru("Сначала добавьте WARP")).apply {
                 if (activity != null) setAction(R.string.settings) {

@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import app.rawline.mobile.ui.MobileAlertDialogBuilder as MobileAlertDialogBuilder
 import app.rawline.mobile.BuildConfig
 import app.rawline.mobile.R
+import app.rawline.mobile.Key
 import app.rawline.mobile.SagerNet
 import app.rawline.mobile.bg.BaseService
 import app.rawline.mobile.database.DataStore
@@ -515,12 +516,14 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         runOnDefaultDispatcher {
             val result = runCatching {
                 val wasRoot = DataStore.rootMode
+                val heldVpn = DataStore.serviceMode == Key.MODE_VPN && DataStore.killSwitch
                 stopService()
                 BackupRestore.restore(backup, choice).also {
                     // Rules a kill switch kept at that stop outlive the app; the restored settings no longer take them down.
                     if (wasRoot && (!DataStore.rootMode || !DataStore.killSwitch)) runCatching {
                         RootClient.cleanup()
                     }.onFailure { Logs.w(it) }
+                    if (heldVpn && (DataStore.serviceMode != Key.MODE_VPN || !DataStore.killSwitch)) SagerNet.killSwitchRelease()
                 }
             }
             onMainDispatcher {

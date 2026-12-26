@@ -17,7 +17,12 @@ import app.rawline.mobile.outbound.json.JsonInput
 import app.rawline.mobile.outbound.link.LinkCodec
 import app.rawline.mobile.utils.ru
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Main-process side of the WARP registration (src/configs/sub/warp.cpp); the core call itself runs in :bg. */
@@ -188,12 +193,32 @@ object WarpClient {
         val connected get() = !unsupported && error.isEmpty()
     }
 
+    /** The call blocks its thread until the check is over, so cancelling it has to stop the check itself. */
+    private suspend fun <T> stoppable(call: suspend (String) -> T): T = coroutineScope {
+        val id = java.util.UUID.randomUUID().toString()
+        var done = false
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                if (!done) withContext(NonCancellable) {
+                    runCatching { CoreServiceClient.call { it.stopWarpCheck(id) } }.onFailure { Logs.w(it) }
+                }
+            }
+        }
+        try {
+            call(id).also { done = true }
+        } finally {
+            watcher.cancel()
+        }
+    }
+
     /** CheckWarp (warp.cpp) through ICoreService.checkWarp, behind [serverId] when it is > 0. */
     suspend fun check(outbound: Outbound, serverId: Long): Check = withContext(Dispatchers.IO) {
         val type = outbound.type
         val json = outbound.exportToJson().toCompact()
         val raw = try {
-            CoreServiceClient.call { it.checkWarp(type, json, serverId) }
+            stoppable { id -> CoreServiceClient.call { it.checkWarp(type, json, serverId, id) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -226,6 +251,7 @@ object WarpClient {
         }
         val details = ArrayList<String>()
         var draft: Outbound? = null
+        var registered = false
         for (kind in modes) {
             val title = modeName(kind)
             val tunnel = if (kind == TUNNEL_MASQUE) TUNNEL_MASQUE else TUNNEL_WIREGUARD
@@ -245,6 +271,7 @@ object WarpClient {
                 if (draft == null) break
                 continue
             }
+            registered = true
             val packets = if (kind == MODE_AMNEZIA) generateCamouflage() else Result.success(emptyList())
             val packetsError = packets.exceptionOrNull()
             if (packetsError != null) {
@@ -260,7 +287,7 @@ object WarpClient {
             if (draft == null) draft = outbound
         }
         val reason = when {
-            draft == null && identities.isEmpty() ->
+            draft == null && !registered ->
                 "Cloudflare не зарегистрировал WARP: его сервер не ответил или отказал. Подключитесь к рабочему серверу и повторите. " +
                     "Если Cloudflare закрыт в вашей сети, включите фрагментацию TLS ниже на этом экране."
             draft == null -> "Не удалось собрать настройки WARP. Повторите ещё раз."
