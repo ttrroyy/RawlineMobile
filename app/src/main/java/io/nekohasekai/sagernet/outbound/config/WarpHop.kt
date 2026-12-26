@@ -1,6 +1,7 @@
 package app.rawline.mobile.outbound.config
 
 import app.rawline.mobile.outbound.Outbound
+import app.rawline.mobile.outbound.OutboundFactory
 import app.rawline.mobile.outbound.QtStrings
 import app.rawline.mobile.outbound.common.normalizeXrayNetwork
 import app.rawline.mobile.outbound.json.JsonObject
@@ -17,7 +18,30 @@ object WarpHop {
     const val PROFILE_ID = -2408L
 
     const val MISSING_ERROR =
-        "Warp is enabled but its config has not been generated. Please generate the Warp config first in Routing Settings."
+        "Включён «Весь трафик через WARP», но сам WARP не выбран или удалён. Откройте «Маршрутизация › WARP» и добавьте или выберите его."
+
+    private const val PEER_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+    private const val HOST_SUFFIX = ".cloudflareclient.com"
+
+    /** Whether the profile is a WARP one, wherever it came from. */
+    fun isWarp(outbound: Outbound): Boolean = when (outbound) {
+        is Masque -> true
+        is WireGuard -> outbound.peer.let {
+            it.public_key.trim() == PEER_KEY || it.address.trim().endsWith(HOST_SUFFIX, ignoreCase = true)
+        }
+        else -> false
+    }
+
+    /** The warp_mode a WARP profile stands for. */
+    fun modeOf(outbound: Outbound): String =
+        if (outbound is WireGuard) (if (outbound.enable_amnezia) "amnezia" else "wireguard") else "masque"
+
+    /** A copy of the chosen WARP profile, since a build may change its hop; null when it is gone or no WARP any more. */
+    internal fun chosen(settings: GeneratorSettings, profiles: ProfileProvider): Outbound? {
+        if (!settings.enableWarp || settings.warpProfile <= 0) return null
+        val stored = profiles.get(settings.warpProfile)?.takeIf(::isWarp) ?: return null
+        return OutboundFactory.newByType(stored.type).takeIf { !it.invalid && it.parseFromJson(stored.exportToJson().copy()) }?.apply { name = "warp" }
+    }
 
     const val TCP_ONLY_ERROR =
         "WireGuard WARP requires UDP, but this transport supports TCP only. Select MASQUE in WARP settings and generate its config."

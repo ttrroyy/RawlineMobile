@@ -749,6 +749,7 @@ class UiTourTest {
                 Triple("Rawline Pastel Light", "pastel", 2),
                 Triple("Rawline Grey", "grey", 1),
                 Triple("Rawline White", "new", 2),
+                Triple("Rawline Winter", "winter", 1),
                 Triple("Rawline OLED", "new", 1),
             )) {
                 press(title)
@@ -764,6 +765,22 @@ class UiTourTest {
                 check(DataStore.uiStyle == style && DataStore.nightTheme == night) { "incorrect saved palette for $name" }
                 check(centerOf(name) != null) { "saved palette label $name is missing from settings" }
             }
+        },
+        "warp" to {
+            kotlinx.coroutines.runBlocking {
+                if (app.rawline.mobile.ui.warp.WarpProfiles.all().isEmpty()) {
+                    val identity = app.rawline.mobile.ui.warp.WarpClient.Identity("", "", "", "172.16.0.2", "", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                        "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=", "engage.cloudflareclient.com:2408", listOf("0", "0", "0"))
+                    val saved = app.rawline.mobile.ui.warp.WarpProfiles.save(
+                        app.rawline.mobile.ui.warp.WarpProfiles.outbound("wireguard", "WARP 1", identity, emptyList()), null)
+                    app.rawline.mobile.ui.warp.WarpProfiles.choose(saved.id)
+                }
+            }
+            screen("app.rawline.mobile.ui.settings.WarpSettingsFragment")
+        },
+        "warp-add" to {
+            screen("app.rawline.mobile.ui.settings.WarpSettingsFragment")
+            tap(app.rawline.mobile.utils.ru("Добавить WARP"))
         },
     )
 

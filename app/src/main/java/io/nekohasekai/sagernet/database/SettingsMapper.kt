@@ -148,6 +148,7 @@ object SettingsMapper {
             testUrl = DataStore.testUrl,
             directTestUrl = DataStore.directTestUrl,
             enableWarp = DataStore.enableWarp,
+            warpProfile = DataStore.warpProfile,
             warpMode = DataStore.warpMode,
             warpAmneziaPackets = DataStore.warpAmneziaPackets,
             warpEp = DataStore.warpEp,

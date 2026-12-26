@@ -180,6 +180,8 @@ data class GeneratorSettings(
     // ---- warp (SettingsRepo.h:252-267), the built-in WARP hop of WarpHop
     /** enable_warp. */
     val enableWarp: Boolean = false,
+    /** warp_profile: the WARP profile used instead of the identity below when > 0. */
+    val warpProfile: Long = -1L,
     /** warp_mode: "wireguard", "amnezia" (the WireGuard identity as AmneziaWG) or "masque". */
     val warpMode: String = "wireguard",
     val warpAmneziaPackets: List<String> = emptyList(),

@@ -215,7 +215,6 @@
     <string name="wireguard_public_key">کلید عمومی همتا</string>
     <string name="wireguard_psk">کلید همتا از پیش مشترک</string>
 
-    <string name="warp_generate">ایجاد پیکربندی</string>
     <string name="generating">در حال ایجاد...</string>
     <string name="naive_insecure_concurrency">همزمانی ناامن</string>
     <string name="naive_insecure_concurrency_summary">از N اتصال تونل همزمان برای قوی‌تر بودن در شرایط بد شبکه استفاده کنید. اتصالات بیشتر، اتصال به تونل را آسان‌تر و ایمن‌تر می کند. این پروژه برای افزایش امنیت در برابر شنود ترافیک تلاش می‌کند. استفاده ناامن، هدف پروژه نیست. \n\nاگر می‌خواهید از این استفاده کنید، ابتدا N=2 را امتحان کنید تا ببینید آیا مشکلات شما حل می‌شود یا خیر. اکیداً توصیه می‌شود از بیش از 4 اتصال در اینجا استفاده نکنید.</string>
@@ -1438,34 +1437,16 @@
     <string name="warp_disable">غیرفعال‌سازی WARP</string>
     <string name="warp_disabled">WARP غیرفعال شد</string>
     <string name="warp_enable">فعال‌سازی WARP</string>
-    <string name="warp_enable_sum">پیکربندی زیر را می‌توان به‌عنوان خروجی استفاده کرد، برای دور زدن سرویس‌هایی که VPN غیر WARP را محدود می‌کنند مفید است</string>
     <string name="warp_enabled">WARP فعال شد</string>
-    <string name="warp_endpoint">نقطه پایانی</string>
-    <string name="warp_generate_failed">ایجاد پیکربندی WARP شکست خورد</string>
     <string name="warp_generate_identity">ایجاد هویت WARP</string>
     <string name="warp_generate_identity_masque_sum">ثبت یک دستگاه جدید Cloudflare WARP برای MASQUE و پر کردن فیلدهای کلید، آدرس و سرور در بالا</string>
     <string name="warp_generate_identity_wireguard_sum">ایجاد یک حساب Cloudflare WARP و پر کردن فیلدهای کلید، آدرس و نقطه پایانی در بالا</string>
     <string name="warp_generate_success">موفق!</string>
-    <string name="warp_generate_sum">دریافت یک پیکربندی جدید از حالت انتخاب‌شده از API Cloudflare</string>
-    <string name="warp_http3_fallback">HTTP/3 (بازگشت به HTTP/2)</string>
-    <string name="warp_http3_only">فقط HTTP/3</string>
-    <string name="warp_http_version">نسخه HTTP</string>
-    <string name="warp_http_version_sum">%s\nHTTP/3 روی UDP اجرا می‌شود؛ HTTP/2 روی TLS روی TCP اجرا می‌شود و جایی که UDP مسدود است کار می‌کند.</string>
     <string name="warp_identity_failed">ایجاد هویت WARP شکست خورد</string>
-    <string name="warp_interface_addresses">آدرس‌های واسط</string>
-    <string name="warp_masque_note">WARP روی پراکسی شما سوار می‌شود: MASQUE روی HTTP/3 به پراکسی‌ای نیاز دارد که UDP را منتقل کند، روی HTTP/2 فقط TCP کافی است.</string>
-    <string name="warp_mode">حالت</string>
-    <string name="warp_mode_sum">%s\nWireGuard روی UDP اجرا می‌شود. AmneziaWG بسته‌های junk و استتار سازگار با WARP اضافه می‌کند. MASQUE روی HTTP/3 یا HTTP/2 تونل می‌زند.</string>
-    <string name="warp_not_generated">WARP فعال است اما پیکربندی آن ایجاد نشده. آن را در تنظیمات › مسیریابی › WARP ایجاد کنید.</string>
-    <string name="warp_peer_public_key">کلید عمومی همتا</string>
-    <string name="warp_peer_public_key_message">Base64 DER از کلید عمومی سرور. هنگام تنظیم، گواهی سرور را pin می‌کند.</string>
     <string name="warp_proxy_not_started">درخواست با پراکسی اما بدون پروفایل شروع شد.</string>
-    <string name="warp_registration">ثبت</string>
-    <string name="warp_reserved">رزروشده</string>
     <string name="warp_state_off">خاموش</string>
     <string name="warp_state_on">روشن · %s</string>
     <string name="warp_tos_message"><![CDATA[ایجاد هویت WARP یک دستگاه جدید در Cloudflare ثبت می‌کند.<br><br>آیا <a href="%1$s">شرایط خدمات Cloudflare WARP</a> را می‌پذیرید؟]]></string>
-    <string name="warp_wireguard_note">WARP روی پراکسی شما سوار می‌شود: WireGuard به پراکسی‌ای نیاز دارد که UDP را منتقل کند.</string>
     <string name="webdav_choose_backup">انتخاب پشتیبان</string>
     <string name="webdav_downloading">در حال دانلود از WebDAV…</string>
     <string name="webdav_listing">در حال خواندن پوشه WebDAV…</string>
@@ -1614,8 +1595,6 @@
         <item quantity="other">%d پروفایل مسیریابی راه دور به‌روزرسانی شد.</item>
     </plurals>
     <string name="backup_restore">بازیابی</string>
-    <string name="warp_private_key">کلید خصوصی</string>
-    <string name="warp_public_key">کلید عمومی</string>
     <string name="warp_settings">WARP</string>
 
     <string name="ech_query_target_hint">دامنه، یا دامنه+حل‌کننده (مثلاً cloudflare-ech.com+https://1.1.1.1/dns-query)</string>
@@ -1808,8 +1787,6 @@
     <string name="xray_use_system_ca_sum">Xray سرورها را فقط با گواهی‌های ریشه داخلی خودش تأیید می‌کند. این گزینه را روشن کنید تا به گواهی‌های ریشه سیستمی Android هم اعتماد شود؛ گواهی‌هایی که خودتان نصب کرده‌اید شامل نمی‌شوند. پروفایل یا پیکربندی Xray که خودش useSystemCA را تنظیم کند، مقدار خودش را نگه می‌دارد.</string>
     <string name="warp_quic_signature_invalid">هسته یک امضای QUIC نامعتبر برگرداند.</string>
     <string name="warp_quic_signature_failed">ایجاد امضای QUIC برای WARP شکست خورد: %1$s</string>
-    <string name="warp_amnezia_generating">در حال ایجاد امضای QUIC برای AmneziaWG…</string>
-    <string name="warp_amnezia_missing">AmneziaWG هنوز امضای QUIC ندارد: روی «ایجاد پیکربندی» بزنید.</string>
     <string name="xdrive_settings">تنظیمات XDRIVE</string>
     <string name="xdrive_tuning">تنظیم دقیق XDRIVE</string>
     <string name="xdrive_service">سرویس</string>
@@ -2651,7 +2628,6 @@
     <string name="masque_client_address">نشانی‌های ثابت</string>
     <string name="masque_client_address_auto">اختصاص از سوی سرور</string>
     <string name="masque_client_headers">سرآیندهای اضافی</string>
-    <string name="warp_api_tls_fragment_title">قطعه‌بندی TLS برای ثبت‌نام WARP</string>
     <string name="webdav_deleting">در حال حذف از WebDAV…</string>
     <string name="webdav_backup_uploaded">پشتیبان با نام %s بارگذاری شد</string>
     <string name="webdav_index_upload_failed">پشتیبان بارگذاری شد، اما فهرست پشتیبان‌ها به‌روزرسانی نشد: %s</string>

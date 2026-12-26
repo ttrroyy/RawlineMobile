@@ -64,6 +64,27 @@ class NativeWarpChainTest {
         assertTrue(WarpHop.chainIsTcpOnly(listOf(dns),0) { it===dns })
     }
 
+    /** A chosen WARP profile replaces the settings' identity, is not nested into itself and is refused once deleted. */
+    @Test fun chosenWarpProfile() {
+        val own=app.rawline.mobile.outbound.types.WireGuard().apply {
+            name="WARP 1";server="192.0.2.77";serverPort=2408;private_key="mine";address=mutableListOf("172.16.0.3/32")
+            peer=app.rawline.mobile.outbound.types.WireGuardPeer().also { it.public_key="bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";it.address="192.0.2.77";it.port=2408 }
+        }
+        val before=own.exportToJson().toCompact()
+        val socks=Socks().apply { server="192.0.2.1";serverPort=1080 }
+        val chain=app.rawline.mobile.outbound.types.Chain().apply { list=arrayListOf(1L,5L) }
+        val profiles=ProfileProvider { when(it) { 1L->socks;5L->own;6L->chain;else->null } }
+        fun build(id:Long,warp:Long)=ConfigGenerator(profiles,settings.copy(warpProfile=warp,warpPrivateKey="")).build(id)
+        fun warps(result:GeneratedConfig)=JsonInput.parseObject(result.coreConfig).array("endpoints").filterIsInstance<JsonObject>()
+        val wrapped=build(1,5)
+        assertNull(wrapped.error)
+        assertEquals("mine",warps(wrapped).single { it.string("tag")=="proxy" }.string("private_key"))
+        assertTrue(5L in wrapped.involvedProfileIds)
+        for(id in listOf(5L,6L)) build(id,5).let { assertNull(it.error);assertEquals(1,warps(it).size) }
+        assertEquals(WarpHop.MISSING_ERROR,build(1,9).error)
+        assertEquals(before,own.exportToJson().toCompact())
+    }
+
     @Test fun masqueReachesUdp443ThroughVision() {
         fun flow(mode:String):String {
             val profile=app.rawline.mobile.outbound.types.XrayVless().apply {

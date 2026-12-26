@@ -580,8 +580,9 @@ class MainActivity : ThemedActivity(),
         if (errorBar?.isShownOrQueued == true && errorShown == message) return
         errorShown = message
         val warpTransportError = message.contains(app.rawline.mobile.outbound.config.WarpHop.TCP_ONLY_ERROR)
-        val bar = snackbar(if (warpTransportError) getString(R.string.warp_tcp_only_error) else message).setDuration(Snackbar.LENGTH_LONG)
-        if (warpTransportError) {
+        val warpMissing = message.contains(app.rawline.mobile.outbound.config.WarpHop.MISSING_ERROR)
+        val bar = snackbar(if (warpMissing) app.rawline.mobile.utils.ru(app.rawline.mobile.outbound.config.WarpHop.MISSING_ERROR) else if (warpTransportError) getString(R.string.warp_tcp_only_error) else message).setDuration(Snackbar.LENGTH_LONG)
+        if (warpTransportError || warpMissing) {
             bar.setAction(R.string.warp_settings) {
                 openSettingsScreen(app.rawline.mobile.ui.settings.WarpSettingsFragment::class.java.name, getString(R.string.warp_settings))
             }

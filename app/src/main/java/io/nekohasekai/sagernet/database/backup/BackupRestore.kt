@@ -562,6 +562,8 @@ object BackupRestore {
                 val id = readSetting(db, selection)?.trim()?.toLongOrNull() ?: continue
                 if (id > 0L && id !in profiles) writeSetting(db, selection, null)
             }
+            val warp = SettingsRegistry.WARP_PROFILE.key
+            if ((readSetting(db, warp)?.trim()?.toLongOrNull() ?: -1L).let { it > 0L && it !in profiles }) writeSetting(db, warp, null)
         }
 
         if (choice.routes || choice.settings) {

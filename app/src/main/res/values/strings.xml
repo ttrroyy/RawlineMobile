@@ -1554,35 +1554,12 @@
     <string name="warp_state_on">On · %s</string>
     <string name="warp_state_off">Off</string>
     <string name="warp_enable">Enable WARP</string>
-    <string name="warp_enable_sum">Enables the config below to be used as egress, useful for bypassing services restricting non-WARP VPNs</string>
-    <string name="warp_mode">Mode</string>
-    <string name="warp_mode_sum">%s\nWireGuard runs over UDP. AmneziaWG adds WARP-compatible junk and camouflage packets. MASQUE tunnels over HTTP/3 or HTTP/2.</string>
     <string name="warp_mode_wireguard" translatable="false">WireGuard</string>
     <string name="warp_mode_masque" translatable="false">MASQUE</string>
-    <string name="warp_wireguard_note">WARP rides on your proxy: WireGuard needs a proxy that forwards UDP.</string>
-    <string name="warp_masque_note">WARP rides on your proxy: MASQUE over HTTP/3 needs a proxy that forwards UDP, over HTTP/2 it needs only TCP.</string>
-    <string name="warp_endpoint">Endpoint</string>
-    <string name="warp_private_key">Private key</string>
-    <string name="warp_public_key">Public key</string>
-    <string name="warp_peer_public_key">Peer public key</string>
-    <string name="warp_peer_public_key_message">Base64 DER of the server\'s public key. When set, it pins the server certificate.</string>
-    <string name="warp_interface_addresses">Interface addresses</string>
-    <string name="warp_reserved">Reserved</string>
-    <string name="warp_http_version">HTTP version</string>
-    <string name="warp_http_version_sum">%s\nHTTP/3 runs over UDP; HTTP/2 runs over TLS on TCP and works where UDP is blocked.</string>
-    <string name="warp_http3_fallback">HTTP/3 (fallback to HTTP/2)</string>
-    <string name="warp_http3_only">HTTP/3 only</string>
-    <string name="warp_registration">Registration</string>
-    <string name="warp_generate">Generate WARP config</string>
-    <string name="warp_generate_sum">Gets a new config of the chosen mode from the Cloudflare API</string>
     <string name="generating">Generating…</string>
     <string name="warp_generate_success">Success!</string>
-    <string name="warp_generate_failed">Failed to generate WARP config</string>
     <string name="warp_api_hosts">Registration domains</string>
     <string name="warp_api_hosts_message">One domain per line. They are tried in order and the first one that accepts the registration is used. Leave empty to use %s.</string>
-    <string name="warp_api_tls_fragment_title">TLS fragmentation for WARP registration</string>
-    <string name="warp_api_tls_fragment_note">Applies to direct registration.</string>
-    <string name="warp_not_generated">WARP is enabled but its config has not been generated. Generate it in Settings › Routing › WARP.</string>
 
     <!-- WireGuard / MASQUE profile editors -->
     <string name="warp_generate_identity">Generate WARP identity</string>

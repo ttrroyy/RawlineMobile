@@ -347,6 +347,8 @@ object SettingsRegistry {
     // ------------------------------------------------------------------------------------------------ warp
 
     @JvmField val ENABLE_WARP = bool("enable_warp", false)
+    /** The WARP profile all traffic goes through; without one, the identity kept in the settings below. */
+    @JvmField val WARP_PROFILE = long("warp_profile", -1L)
     @JvmField val WARP_MODE = oneOf("warp_mode", "wireguard", WARP_MODES)
     @JvmField val WARP_EP = string("warp_ep", "")
     @JvmField val WARP_PRIVATE_KEY = string("warp_private_key", "")

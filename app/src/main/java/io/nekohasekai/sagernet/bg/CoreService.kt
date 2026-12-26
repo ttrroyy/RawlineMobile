@@ -105,6 +105,9 @@ class CoreService : Service() {
             tlsFragment, tlsRecordFragment, tlsFragmentFallbackDelay.orEmpty(),
         )
 
+        override fun checkWarp(type: String?, json: String?, serverId: Long): String =
+            WarpCheck.check(type.orEmpty(), json.orEmpty(), serverId)
+
         override fun genQuicSignature(domain: String?): String = QuicSignature.generate(domain.orEmpty())
 
         override fun testRoute(requestJson: String?): String = RouteTester.test(requestJson.orEmpty())

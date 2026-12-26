@@ -228,7 +228,6 @@
     <string name="wireguard_public_key">节点公钥</string>
     <string name="wireguard_psk">节点预共享密钥</string>
     <string name="generating">正在生成…</string>
-    <string name="warp_generate">生成配置</string>
     <string name="naive_insecure_concurrency">不安全并发</string>
     <string name="naive_insecure_concurrency_summary">使用N个并发的隧道连接，在恶劣的网络条件下更加强大。更多的连接使隧道更容易被发现，安全性更低。这个项目力求对流量
 分析有最强的安全性。以不安全的方式使用它就违背了它的目的。
@@ -1485,39 +1484,17 @@
     <string name="warp_disable">禁用 WARP</string>
     <string name="warp_disabled">WARP 已禁用</string>
     <string name="warp_enable">启用 WARP</string>
-    <string name="warp_enable_sum">允许将下方配置用作出口，便于绕过限制非 WARP VPN 的服务</string>
     <string name="warp_enabled">WARP 已启用</string>
-    <string name="warp_endpoint">端点</string>
-    <string name="warp_generate_failed">生成 WARP 配置失败</string>
     <string name="warp_generate_identity">生成 WARP 身份</string>
     <string name="warp_generate_identity_masque_sum">为 MASQUE 注册新的 Cloudflare WARP 设备，并填写上方的密钥、地址与服务器字段</string>
     <string name="warp_generate_identity_wireguard_sum">生成 Cloudflare WARP 账户，并填写上方的密钥、地址与端点字段</string>
     <string name="warp_generate_success">成功！</string>
-    <string name="warp_generate_sum">从 Cloudflare API 获取所选模式的新配置</string>
-    <string name="warp_http3_fallback">HTTP/3（回退到 HTTP/2）</string>
-    <string name="warp_http3_only">仅 HTTP/3</string>
-    <string name="warp_http_version">HTTP 版本</string>
-    <string name="warp_http_version_sum">%s\nHTTP/3 基于 UDP；HTTP/2 基于 TCP 上的 TLS，在 UDP 被封锁时可用。</string>
     <string name="warp_identity_failed">生成 WARP 身份失败</string>
-    <string name="warp_interface_addresses">接口地址</string>
-    <string name="warp_masque_note">WARP 依托你的代理：HTTP/3 上的 MASQUE 需要转发 UDP 的代理，HTTP/2 上只需 TCP。</string>
-    <string name="warp_mode">模式</string>
-    <string name="warp_mode_sum">%s\nWireGuard 基于 UDP。AmneziaWG 会添加兼容 WARP 的垃圾包和伪装包。MASQUE 通过 HTTP/3 或 HTTP/2 隧道传输。</string>
-    <string name="warp_amnezia_generating">正在生成 AmneziaWG 的 QUIC 签名…</string>
-    <string name="warp_amnezia_missing">AmneziaWG 尚无 QUIC 签名：请点按「生成配置」。</string>
-    <string name="warp_not_generated">WARP 已启用但尚未生成配置。请在「设置 › 路由 › WARP」中生成。</string>
-    <string name="warp_peer_public_key">对端公钥</string>
-    <string name="warp_peer_public_key_message">服务器公钥的 Base64 DER。设置后将固定服务器证书。</string>
-    <string name="warp_private_key">私钥</string>
     <string name="warp_proxy_not_started">请求使用代理但未启动配置。</string>
-    <string name="warp_public_key">公钥</string>
-    <string name="warp_registration">注册</string>
-    <string name="warp_reserved">Reserved</string>
     <string name="warp_settings">WARP</string>
     <string name="warp_state_off">关</string>
     <string name="warp_state_on">开 · %s</string>
     <string name="warp_tos_message"><![CDATA[生成 WARP 身份会向 Cloudflare 注册新设备。<br><br>你是否接受 <a href="%1$s">Cloudflare WARP 服务条款</a>？]]></string>
-    <string name="warp_wireguard_note">WARP 依托你的代理：WireGuard 需要转发 UDP 的代理。</string>
     <string name="webdav_choose_backup">选择备份</string>
     <string name="webdav_downloading">正在从 WebDAV 下载…</string>
     <string name="webdav_listing">正在读取 WebDAV 文件夹…</string>
@@ -2576,7 +2553,6 @@
     <string name="masque_client_address">静态地址</string>
     <string name="masque_client_address_auto">由服务器分配</string>
     <string name="masque_client_headers">额外请求头</string>
-    <string name="warp_api_tls_fragment_title">WARP 注册时的 TLS 分片</string>
     <string name="webdav_deleting">正在从 WebDAV 删除…</string>
     <string name="webdav_backup_uploaded">备份已上传为 %s</string>
     <string name="webdav_index_upload_failed">备份已上传，但无法更新备份列表：%s</string>

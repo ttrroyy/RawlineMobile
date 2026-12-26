@@ -32,13 +32,25 @@ import app.rawline.mobile.validation.Validation
  */
 class ConfigGenerator @JvmOverloads constructor(
     private val profiles: ProfileProvider,
-    private val settings: GeneratorSettings,
+    settings: GeneratorSettings,
     buildContext: BuildContext = BuildContext.DEFAULT,
     private val routing: RoutingInput = RoutingInput.DEFAULT,
     /** Unix seconds: result freshness and warm-health ages of auto-selector members. */
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
-    private val buildContext = buildContext.copy(visionUdp443 = settings.enableWarp && settings.warpMode == "masque")
+    private val chosenWarp = WarpHop.chosen(settings, profiles)
+    private val settings = chosenWarp?.let { settings.copy(warpMode = WarpHop.modeOf(it)) } ?: settings
+    private val buildContext = buildContext.copy(visionUdp443 = this.settings.enableWarp && this.settings.warpMode == "masque")
+
+    private fun warpHop(): Outbound = chosenWarp ?: WarpHop.outbound(settings)
+
+    /** A server that already leaves through the chosen WARP is not wrapped in it again: one identity cannot carry itself. */
+    private fun leavesThroughChosenWarp(profileId: Long, landingProxyId: Long, frontProxyId: Long): Boolean {
+        val warp = settings.warpProfile
+        if (chosenWarp == null) return false
+        val hops = profiles.get(profileId)?.takeIf { it.type == "chain" }?.let { TypeAccess.chainHops(it) }.orEmpty()
+        return warp == profileId || warp == landingProxyId || warp == frontProxyId || warp in hops
+    }
 
     /**
      * The config for the started profile [profileId]; [landingProxyId] becomes the exit and [frontProxyId] the
@@ -60,7 +72,11 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     private fun buildLeased(profileId: Long, landingProxyId: Long, frontProxyId: Long, ports: PortLease, groupName: String): GeneratedConfig {
+        if (settings.enableWarp && leavesThroughChosenWarp(profileId, landingProxyId, frontProxyId))
+            return ConfigGenerator(profiles, settings.copy(enableWarp = false), buildContext, routing, clock)
+                .buildLeased(profileId, landingProxyId, frontProxyId, ports, groupName)
         val reads = RecordingProfiles(profiles)
+        if (chosenWarp != null) reads.get(settings.warpProfile)
         val profile = reads.get(profileId) ?: return GeneratedConfig.failure("Profile $profileId does not exist")
         if (profile.invalid) return GeneratedConfig.failure("Profile $profileId has a type this build cannot use: ${profile.type}")
         // A custom full config is the whole core config (:2320-2350), never wrapped in WARP.
@@ -134,7 +150,7 @@ class ConfigGenerator @JvmOverloads constructor(
             // A rule's Xray full config runs as its proxy outbound (the main profile keeps the whole config).
             (reads.get(id) as? app.rawline.mobile.outbound.types.Custom)?.routeOutbound()?.let { reads.overrides[id] = it }
         }
-        val chains = ChainBuilder(reads, buildContext, state, if (settings.enableWarp) WarpHop.outbound(settings) else null)
+        val chains = ChainBuilder(reads, buildContext, state, if (settings.enableWarp) warpHop() else null)
         calculatePrerequisites(state, chains, reads, profile, route, landing, front, plan)
         if (state.failed) return GeneratedConfig.failure(state.error)
 
@@ -209,7 +225,7 @@ class ConfigGenerator @JvmOverloads constructor(
         landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?,
     ) {
         val pre = state.prerequisites
-        if (settings.enableWarp && WarpHop.missing(settings)) {
+        if (settings.enableWarp && chosenWarp == null && (settings.warpProfile > 0 || WarpHop.missing(settings))) {
             state.error = WarpHop.MISSING_ERROR
             return
         }
@@ -224,6 +240,11 @@ class ConfigGenerator @JvmOverloads constructor(
         var suffix = 0
         for (id in route.usedOutboundIds()) {
             if (id < 0) continue
+            // One identity cannot run twice: a rule to the WARP that already carries everything takes that path.
+            if (chosenWarp != null && id == settings.warpProfile) {
+                pre.outboundMap[id] = Tags.PROXY
+                continue
+            }
             val needed = reads.get(id)
             if (needed == null) {
                 state.error = "The routing profile is referencing outbounds that no longer exist, consider revising your settings"
@@ -1272,7 +1293,7 @@ class ConfigGenerator @JvmOverloads constructor(
 
     /** buildWarpInFrontOfSelector (:1779-1792): the group holds warp-bypass, so WARP is `proxy` dialing through it. */
     private fun buildWarpInFrontOfSelector(state: BuildState) {
-        val warp = WarpHop.outbound(settings)
+        val warp = warpHop()
         val error = WarpHop.adaptToTransport(warp, state.carrierPlans.values.any { it.tcpOnly })
         if (error.isNotEmpty()) { state.error = error; return }
         val result = warp.buildChecked(buildContext)

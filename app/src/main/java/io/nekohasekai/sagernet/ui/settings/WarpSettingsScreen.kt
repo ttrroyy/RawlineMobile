@@ -3,6 +3,7 @@ package app.rawline.mobile.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
@@ -10,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.EditTextPreference
@@ -20,112 +22,92 @@ import androidx.preference.SwitchPreference
 import app.rawline.mobile.R
 import app.rawline.mobile.SagerNet
 import app.rawline.mobile.database.DataStore
-import app.rawline.mobile.database.SettingValidators
+import app.rawline.mobile.database.ProfileManager
 import app.rawline.mobile.database.ProxyEntity
-import app.rawline.mobile.database.SettingsMapper
+import app.rawline.mobile.database.SettingValidators
 import app.rawline.mobile.database.SettingsRegistry
 import app.rawline.mobile.database.preference.OnPreferenceDataStoreChangeListener
+import app.rawline.mobile.ktx.Logs
 import app.rawline.mobile.ktx.needReload
 import app.rawline.mobile.ktx.readableMessage
 import app.rawline.mobile.ktx.runOnMainDispatcher
-import app.rawline.mobile.database.ProfileManager
+import app.rawline.mobile.outbound.Outbound
+import app.rawline.mobile.scan.ScanProfiles
 import app.rawline.mobile.ui.MobileAlertDialogBuilder
-import app.rawline.mobile.outbound.config.WarpHop
-import app.rawline.mobile.outbound.link.Hosts
+import app.rawline.mobile.ui.MobileFeedback
+import app.rawline.mobile.ui.MobilePalette
 import app.rawline.mobile.ui.ProfileSelectActivity
+import app.rawline.mobile.ui.profile.profileSettingsIntent
 import app.rawline.mobile.ui.scan.ScanClient
 import app.rawline.mobile.ui.scan.WarpFinderActivity
-import app.rawline.mobile.ui.profile.ProfileSettingsActivity
-import app.rawline.mobile.ui.profile.profileSettingsIntent
-import app.rawline.mobile.utils.ru
 import app.rawline.mobile.ui.warp.WarpClient
 import app.rawline.mobile.ui.warp.WarpGenerate
 import app.rawline.mobile.ui.warp.WarpProfiles
+import app.rawline.mobile.utils.ru
 import app.rawline.mobile.validation.Validation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
 /**
- * Routing Settings › WARP: the desktop Warp tab (dialog_manage_routes.cpp:433-503, 570-590), saved as it is edited.
- * The WARP fields only shape the generated config while WARP is enabled.
+ * Routing Settings › WARP, laid out like the desktop's WARP tab: the switch for all traffic with the WARP it uses, the
+ * user's WARPs, and what only matters when Cloudflare does not answer. A WARP is saved only after a page opened through it.
  */
 class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
-    private var amneziaPending = false
-    private var amneziaError = ""
+    private class Row(val id: Long, val name: String, val mode: String, val address: String)
+
+    private var rows = emptyList<Row>()
+    private var chosen = 0L
+    /** The selected server when a WARP can go behind it; 0 otherwise. */
+    private var serverId = 0L
+    private var serverName = ""
+    private val results = HashMap<Long, String>()
+    private var checking = false
 
     override fun bind() {
+        pref<PreferenceCategory>(KEY_ALL).title = ru("Весь трафик через WARP")
+        pref<PreferenceCategory>(KEY_PROFILES).apply {
+            title = ru("Мои WARP")
+            summary = ru("Это обычные профили: к WARP можно подключиться и отдельно, поставить его в цепочку после сервера или выбрать в правиле маршрутизации.")
+        }
+        pref<PreferenceCategory>(KEY_EXTRA).apply {
+            title = ru("Дополнительно")
+            summary = ru("Нужно, только если Cloudflare не отвечает при добавлении WARP.")
+        }
+        pref<Preference>(KEY_ABOUT).summary = ru("Сайты увидят адрес Cloudflare вместо адреса вашего сервера. Отдельные сайты можно пустить мимо: в правилах маршрутизации выберите «В обход WARP».")
+
         val enable = pref<SwitchPreference>(SettingsRegistry.ENABLE_WARP.key)
+        enable.title = ru("Пускать весь трафик через WARP")
         enable.setOnPreferenceChangeListener { _, newValue ->
             val enabled = newValue as Boolean
             if (enabled && !WarpClient.isGenerated()) {
-                DataStore.enableWarp = false
-                toast(R.string.warp_not_generated)
+                if (rows.isEmpty()) askNewWarp() else askChosen()
                 return@setOnPreferenceChangeListener false
             }
             DataStore.enableWarp = enabled
             if (DataStore.serviceState.started) SagerNet.reloadService()
+            showPath()
             true
         }
-
-        val wireGuard = pref<PreferenceCategory>(KEY_WIREGUARD)
-        val masque = pref<PreferenceCategory>(KEY_MASQUE)
-        val mode = pref<SimpleMenuPreference>(SettingsRegistry.WARP_MODE.key)
-        mode.summaryProvider = Preference.SummaryProvider<SimpleMenuPreference> {
-            getString(R.string.warp_mode_sum, it.entry ?: "")
-        }
-        fun showMode(value: String?) {
-            masque.isVisible = value == WarpClient.TUNNEL_MASQUE
-            wireGuard.isVisible = !masque.isVisible
-            if (value == WarpClient.MODE_AMNEZIA && DataStore.warpAmneziaPackets.isEmpty()) generateAmneziaPackets()
-        }
-        showMode(mode.value)
-        mode.setOnPreferenceChangeListener { _, newValue ->
-            showMode(newValue as String)
-            reloadIfEnabled()
-            true
-        }
-        validation.addRule(listOf(enable.key, mode.key), label = mode.title?.toString()) {
-            when {
-                !enable.isChecked || mode.value != WarpClient.MODE_AMNEZIA -> ""
-                DataStore.warpAmneziaPackets.isNotEmpty() -> ""
-                amneziaPending -> getString(R.string.warp_amnezia_generating)
-                else -> amneziaError.ifEmpty { getString(R.string.warp_amnezia_missing) }
+        pref<Preference>(KEY_CHOSEN).apply {
+            title = ru("Какой WARP использовать")
+            setOnPreferenceClickListener {
+                if (rows.isEmpty()) askNewWarp() else askChosen()
+                true
             }
         }
-
-        for (setting in listOf(
-            SettingsRegistry.WARP_EP, SettingsRegistry.WARP_PRIVATE_KEY, SettingsRegistry.WARP_PUBLIC_KEY,
-            SettingsRegistry.WARP_MASQUE_EP, SettingsRegistry.WARP_MASQUE_PRIVATE_KEY,
-            SettingsRegistry.WARP_MASQUE_PEER_PUBLIC_KEY, SettingsRegistry.WARP_MASQUE_SNI,
-        )) trimmedText(setting.key)
-        for (setting in listOf(SettingsRegistry.WARP_PRIVATE_KEY, SettingsRegistry.WARP_MASQUE_PRIVATE_KEY)) {
-            pref<EditTextPreference>(setting.key).summaryProvider = ProfileSettingsActivity.PasswordSummaryProvider
+        pref<Preference>(KEY_PROFILE_CREATE).apply {
+            title = ru("Добавить WARP")
+            summary = ru("Rawline зарегистрирует его в Cloudflare, проверит подключение и только после этого добавит.")
+            setOnPreferenceClickListener {
+                askNewWarp()
+                true
+            }
         }
-        for (setting in listOf(
-            SettingsRegistry.WARP_IFC_ADDRS, SettingsRegistry.WARP_RESERVED, SettingsRegistry.WARP_MASQUE_IFC_ADDRS,
-        )) itemList(setting.key)
-
-        val httpMode = pref<SimpleMenuPreference>(SettingsRegistry.WARP_MASQUE_HTTP_MODE.key)
-        httpMode.summaryProvider = Preference.SummaryProvider<SimpleMenuPreference> {
-            getString(R.string.warp_http_version_sum, it.entry ?: "")
-        }
-        httpMode.setOnPreferenceChangeListener { _, _ ->
-            reloadIfEnabled()
-            true
-        }
-
-        pref<Preference>(KEY_GENERATE).setOnPreferenceClickListener { button ->
-            val masqueMode = mode.value == WarpClient.TUNNEL_MASQUE
-            val tunnelType = if (masqueMode) WarpClient.TUNNEL_MASQUE else WarpClient.TUNNEL_WIREGUARD
-            val onPackets = if (mode.value == WarpClient.MODE_AMNEZIA) ::packetsGenerated else null
-            WarpGenerate.generate(
-                this, requireContext(), button, tunnelType, R.string.warp_generate_failed, onPackets,
-            ) { fill(it, masqueMode) }
-            true
-        }
+        showRows()
 
         // editWarpApiHosts (dialog_manage_routes.cpp:51-81): shows the default host while empty, saves normalised.
         val hosts = pref<StringListPreference>(SettingsRegistry.WARP_API_HOSTS.key)
@@ -147,20 +129,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             false
         }
 
-        pref<PreferenceCategory>(KEY_PROFILES).title = ru("Отдельные WARP")
-        val create = pref<Preference>(KEY_PROFILE_CREATE)
-        create.title = ru("Создать WARP")
-        create.summary = ru("Своя регистрация в Cloudflare. Появится в выбранной группе как обычный профиль для цепочек и правил маршрутизации")
-        create.setOnPreferenceClickListener {
-            askWarpProfile()
-            true
-        }
-
-        pref<Preference>(KEY_FIND_ADDRESS).setOnPreferenceClickListener {
-            askWarpToSearch()
-            true
-        }
-
         val fragment = pref<SwitchPreference>(SettingsRegistry.WARP_API_TLS_FRAGMENT.key)
         val fallbackDelay = pref<EditTextPreference>(SettingsRegistry.WARP_API_TLS_FRAGMENT_FALLBACK_DELAY.key)
         fallbackDelay.isEnabled = fragment.isChecked
@@ -176,302 +144,426 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         fallbackDelay.summaryProvider = DefaultSummaryProvider("500ms")
     }
 
-    private val warpFinder = registerForActivityResult(WarpFinderActivity.Contract()) { choice ->
-        if (choice != null) applyFoundAddress(choice)
-    }
-
-    /** The search needs a WARP to try the addresses with: the common one, or one of the separate ones. */
-    private fun askWarpToSearch() {
-        lifecycleScope.launch {
-            val (common, profiles) = withContext(Dispatchers.IO) {
-                val settings = SettingsMapper.generatorSettings()
-                val draft = if (!WarpClient.isGenerated() || WarpHop.missing(settings)) null
-                else ProxyEntity(id = 0L).putOutbound(WarpHop.outbound(settings))
-                draft to WarpProfiles.all().map { it.id to it.displayName() }
-            }
-            if (!isAdded) return@launch
-            val requests = ArrayList<Pair<String, WarpFinderActivity.Request>>()
-            if (common != null) requests.add(ru("Общий WARP") to WarpFinderActivity.Request(0L, common))
-            for ((id, name) in profiles) requests.add(name to WarpFinderActivity.Request(id))
-            when (requests.size) {
-                0 -> MobileAlertDialogBuilder(requireContext()).setTitle(R.string.scan_finder_title)
-                    .setMessage(ru("Сначала создайте WARP: адреса проверяются настоящим подключением.")).setPositiveButton(android.R.string.ok, null).show()
-                1 -> warpFinder.launch(requests[0].second)
-                else -> MobileAlertDialogBuilder(requireContext()).setTitle(ru("Для какого WARP искать адрес"))
-                    .setItems(requests.map { it.first }.toTypedArray()) { _, which -> warpFinder.launch(requests[which].second) }
-                    .setNegativeButton(android.R.string.cancel, null).show()
-            }
-        }
-    }
-
-    private fun applyFoundAddress(choice: WarpFinderActivity.Choice) {
-        if (choice.profileId > 0) {
-            lifecycleScope.launch {
-                val error = ScanClient.applyWarpEndpoint(choice.profileId, choice.entry, choice.junk, choice.http2)
-                if (!isAdded) return@launch
-                if (error.isEmpty()) {
-                    reloadWarpProfiles()
-                    if (ProfileManager.runningUses(choice.profileId)) needReload()
-                }
-                else MobileAlertDialogBuilder(requireContext()).setTitle(R.string.scan_finder_title).setMessage(error)
-                    .setPositiveButton(android.R.string.ok, null).show()
-            }
-            return
-        }
-        val masque = DataStore.warpMode == WarpClient.TUNNEL_MASQUE
-        val host = choice.entry.cidr.substringBefore('/')
-        val port = choice.entry.port.takeIf { it > 0 } ?: if (masque) 443 else 2408
-        if (masque && DataStore.warpMasqueSni.isBlank()) {
-            // The search kept the old host name as SNI.
-            val previous = WarpHop.splitEndpoint(DataStore.warpMasqueEp, 443).first
-            if (previous.isNotEmpty() && !Hosts.isIpAddress(previous)) setText(SettingsRegistry.WARP_MASQUE_SNI, previous)
-        }
-        setText(if (masque) SettingsRegistry.WARP_MASQUE_EP else SettingsRegistry.WARP_EP, Hosts.displayAddress(host, port))
-        // The addresses were found with camouflage only, so plain WireGuard would not connect to them.
-        if (!masque && choice.junk && DataStore.warpMode == WarpClient.TUNNEL_WIREGUARD) {
-            val mode = pref<SimpleMenuPreference>(SettingsRegistry.WARP_MODE.key)
-            if (mode.callChangeListener(WarpClient.MODE_AMNEZIA)) mode.value = WarpClient.MODE_AMNEZIA
-        }
-        if (masque && choice.http2 && DataStore.warpMasqueHttpMode == 1) {
-            // Found over HTTP/2 only: "HTTP/3 only" becomes the automatic choice.
-            pref<SimpleMenuPreference>(SettingsRegistry.WARP_MASQUE_HTTP_MODE.key).value = "0"
-        }
-        reloadIfEnabled()
-    }
-
     override fun onResume() {
         super.onResume()
-        // An editor opened from the list may have renamed or deleted a profile.
-        reloadWarpProfiles()
+        // An editor opened from the list may have renamed or deleted a profile, and the switch lives on the home screen too.
+        reload()
     }
 
-    private fun reloadWarpProfiles() {
+    // ------------------------------------------------------------------------------------------------ the list
+
+    private fun reload() {
+        lifecycleScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        val (list, used, server) = withContext(Dispatchers.IO) {
+            val saved = WarpProfiles.all().map { it.id to it.outbound }
+            val builtin = listOf(WarpProfiles.BUILTIN_WIREGUARD, WarpProfiles.BUILTIN_MASQUE).mapNotNull { id ->
+                WarpProfiles.byId(id)?.let { id to it.apply { name = ru("Общий WARP") } }
+            }
+            val list = (saved + builtin).map { (id, outbound) ->
+                Row(id, outbound.displayName(), WarpProfiles.modeName(outbound), outbound.displayAddress())
+            }
+            Triple(list, WarpProfiles.chosenId(), ProfileManager.getProfile(DataStore.selectedProxy))
+        }
+        if (!isAdded) return
+        rows = list
+        chosen = used
+        serverName = server?.displayName().orEmpty()
+        serverId = server?.takeIf { usableServer(it) && !WarpProfiles.isWarp(it.outbound) }?.id ?: 0L
+        pref<SwitchPreference>(SettingsRegistry.ENABLE_WARP.key).isChecked = DataStore.enableWarp
+        showRows()
+        showPath()
+    }
+
+    private fun usableServer(server: ProxyEntity) =
+        server.type != "chain" && server.type != "autoselector" && !server.outbound.isExtraCore() && !server.outbound.isXrayFullConfig()
+
+    private fun showRows() {
+        val category = pref<PreferenceCategory>(KEY_PROFILES)
+        for (index in category.preferenceCount - 1 downTo 0) {
+            val row = category.getPreference(index)
+            if (row.key != KEY_PROFILE_CREATE) category.removePreference(row)
+        }
+        for (row in rows) category.addPreference(Preference(requireContext()).apply {
+            key = "warpProfile" + row.id
+            isPersistent = false
+            title = row.name
+            summary = listOfNotNull(row.mode + " · " + row.address, results[row.id]).joinToString("\n")
+            setIcon(R.drawable.ic_warp_cloud)
+            setOnPreferenceClickListener {
+                showActions(row)
+                true
+            }
+        })
+        pref<Preference>(KEY_CHOSEN).summary = rows.firstOrNull { it.id == chosen }?.let { it.name + " · " + it.mode }
+            ?: ru(if (rows.isEmpty()) "Сначала добавьте WARP" else "Не выбран")
+    }
+
+    private fun showPath() {
+        val server = if (serverName.isEmpty()) ru("сервер") else "«$serverName»"
+        val name = rows.firstOrNull { it.id == chosen }?.name
+        pref<SwitchPreference>(SettingsRegistry.ENABLE_WARP.key).summary = ru(
+            when {
+                !DataStore.enableWarp -> "Сейчас: вы → $server → сайт. WARP не участвует."
+                name == null -> "Включено, но WARP не выбран: подключение не запустится. Выберите WARP ниже или добавьте новый."
+                else -> "Сейчас: вы → $server → WARP «$name» → сайт"
+            }
+        )
+    }
+
+    private fun askChosen() {
+        MobileAlertDialogBuilder(requireContext()).setTitle(ru("Какой WARP использовать"))
+            .setSingleChoiceItems(rows.map { it.name + " · " + it.mode }.toTypedArray(), rows.indexOfFirst { it.id == chosen }) { dialog, index ->
+                dialog.dismiss()
+                val id = rows[index].id
+                if (id == chosen) return@setSingleChoiceItems
+                WarpProfiles.choose(id)
+                chosen = id
+                showRows()
+                showPath()
+                if (DataStore.enableWarp && DataStore.serviceState.started) SagerNet.reloadService()
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun showActions(row: Row) {
+        val actions = listOf<Pair<String, () -> Unit>>(
+            ru("Проверить") to { check(row) },
+            ru("Найти рабочий адрес") to { find(row) },
+            ru("Изменить") to { edit(row) },
+            ru("Удалить") to { remove(row) },
+        )
+        MobileAlertDialogBuilder(requireContext()).setTitle(row.name)
+            .setItems(actions.map { it.first }.toTypedArray()) { _, index -> actions[index].second() }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun checkText(check: WarpClient.Check): String = when {
+        check.unsupported -> ru("заранее не проверить")
+        !check.connected -> ru("не подключается")
+        else -> ru("${check.latency} мс") + if (check.node.isEmpty()) "" else ", " + check.node
+    }
+
+    /** Opens a page through the WARP: directly, and behind the selected server when there is one. */
+    private fun check(row: Row) {
+        if (checking) return
+        checking = true
+        results[row.id] = ru("Проверяю…")
+        showRows()
+        val behind = serverId
+        val behindName = serverName
         lifecycleScope.launch {
-            val rows = withContext(Dispatchers.IO) {
-                WarpProfiles.all().map { Triple(it, it.displayName(), WarpProfiles.modeName(it.outbound) + " · " + it.outbound.displayAddress()) }
-            }
-            if (!isAdded) return@launch
-            profileNames = rows.map { it.second }
-            val category = pref<PreferenceCategory>(KEY_PROFILES)
-            for (index in category.preferenceCount - 1 downTo 0) {
-                val row = category.getPreference(index)
-                if (row.key != KEY_PROFILE_CREATE && row.key != KEY_FIND_ADDRESS) category.removePreference(row)
-            }
-            for ((profile, name, details) in rows) category.addPreference(Preference(requireContext()).apply {
-                key = "warpProfile" + profile.id
-                isPersistent = false
-                title = name
-                summary = details
-                setIcon(R.drawable.ic_warp_cloud)
-                setOnPreferenceClickListener {
-                    startActivity(profile.profileSettingsIntent(requireContext(), false))
-                    true
+            try {
+                val outbound = withContext(Dispatchers.IO) { WarpProfiles.byId(row.id) }
+                if (outbound == null) {
+                    results.remove(row.id)
+                    load()
+                    return@launch
                 }
-            })
+                val direct = WarpClient.check(outbound, 0L)
+                if (direct.error.isNotEmpty()) Logs.w("[WARP] ${direct.error}")
+                var text = ru("Напрямую") + ": " + checkText(direct)
+                if (behind > 0) {
+                    val through = WarpClient.check(outbound, behind)
+                    if (through.error.isNotEmpty()) Logs.w("[WARP] ${through.error}")
+                    text += "\n«$behindName»: " + checkText(through)
+                }
+                results[row.id] = text
+            } finally {
+                checking = false
+            }
+            if (isAdded) showRows()
         }
     }
 
-    private class WarpRequest(val name: String, val mode: String, val groupId: Long)
+    private fun edit(row: Row) {
+        lifecycleScope.launch {
+            val profile = withContext(Dispatchers.IO) { ProfileManager.getProfile(WarpProfiles.materialize(row.id)) }
+            results.remove(row.id)
+            if (!isAdded) return@launch
+            if (profile == null) load() else startActivity(profile.profileSettingsIntent(requireContext(), false))
+        }
+    }
 
-    private var profileNames = emptyList<String>()
-    private var chainRequest: WarpRequest? = null
+    private fun remove(row: Row) {
+        val carriesAll = row.id == chosen && DataStore.enableWarp
+        MobileAlertDialogBuilder(requireContext()).setTitle(row.name)
+            .setMessage(
+                ru(
+                    if (carriesAll) "Через этот WARP сейчас идёт весь трафик. Удалить его и выключить WARP?"
+                    else "Удалить этот WARP? Цепочки и правила, где он используется, перестанут работать."
+                )
+            )
+            .setPositiveButton(ru("Удалить")) { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { WarpProfiles.delete(row.id) }
+                    results.remove(row.id)
+                    if (carriesAll && DataStore.serviceState.started) SagerNet.reloadService()
+                    if (isAdded) load()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    // ------------------------------------------------------------------------------------------------ address search
+
+    private val warpFinder = registerForActivityResult(WarpFinderActivity.Contract()) { choice ->
+        if (choice == null) return@registerForActivityResult
+        if (choice.profileId <= 0) return@registerForActivityResult applyToDraft(choice)
+        lifecycleScope.launch {
+            val error = ScanClient.applyWarpEndpoint(choice.profileId, choice.entry, choice.junk, choice.http2)
+            if (!isAdded) return@launch
+            if (error.isEmpty()) {
+                results.remove(choice.profileId)
+                load()
+                if (ProfileManager.runningUses(choice.profileId) || (DataStore.enableWarp && choice.profileId == chosen)) needReload()
+            } else MobileAlertDialogBuilder(requireContext()).setTitle(R.string.scan_finder_title).setMessage(error)
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+    }
+
+    private fun find(row: Row) {
+        lifecycleScope.launch {
+            val id = withContext(Dispatchers.IO) { WarpProfiles.materialize(row.id) }
+            if (isAdded && id > 0) warpFinder.launch(WarpFinderActivity.Request(id))
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ a new WARP
+
+    private class NewWarp(val name: String, val mode: String, val groupId: Long, val serverId: Long, val chain: Boolean) {
+        /** Kept between tries, so a repeat does not register another device. */
+        val identities = HashMap<String, WarpClient.Identity>()
+        var draft: Outbound? = null
+    }
+
+    private var pending: NewWarp? = null
+    private var onServerPicked: ((Long) -> Unit)? = null
 
     private val pickServer = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val request = chainRequest ?: return@registerForActivityResult
-        chainRequest = null
         val id = result.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: 0L
-        if (result.resultCode == android.app.Activity.RESULT_OK && id > 0) createWarpProfile(request, id)
+        if (result.resultCode == android.app.Activity.RESULT_OK && id > 0) onServerPicked?.invoke(id)
     }
 
-    private fun askWarpProfile() {
+    private fun askNewWarp() {
         lifecycleScope.launch {
+            load()
             val targets = withContext(Dispatchers.IO) { WarpProfiles.targets().map { it.id to it.displayName() } }
-            if (isAdded) showWarpDialog(targets)
+            if (isAdded) showNewWarpDialog(targets)
         }
     }
 
-    private fun showWarpDialog(existing: List<Pair<Long, String>>) {
+    private fun showNewWarpDialog(existing: List<Pair<Long, String>>) {
         val context = requireContext()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         val targets = if (existing.any { it.second == WarpProfiles.GROUP }) existing else listOf(0L to ru("Новая группа WARP")) + existing
         var target = targets.first().first
-        val density = resources.displayMetrics.density
+        var server = serverId
+        var serverTitle = serverName
+
+        fun note(text: String, indent: Int = 0) = TextView(context).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(MobilePalette.muted)
+            setPadding(dp(indent), 0, 0, dp(4))
+        }
+        fun link(onClick: () -> Unit) = TextView(context).apply {
+            minHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(MobilePalette.accent(context))
+            textSize = 15f
+            MobileFeedback.apply(this, radius = 12f)
+            setOnClickListener { onClick() }
+        }
+
+        val kinds = RadioGroup(context)
+        for ((mode, title, about) in listOf(
+            Triple(WarpClient.MODE_AUTO, ru("Подобрать автоматически"), ru("Попробует все три вида и добавит первый, который подключился.")),
+            Triple(WarpClient.TUNNEL_WIREGUARD, "WireGuard", ru("Самый быстрый, но в некоторых сетях его блокируют.")),
+            Triple(WarpClient.MODE_AMNEZIA, "AmneziaWG", ru("Тот же WireGuard с маскировкой: помогает, когда обычный блокируют.")),
+            Triple(WarpClient.TUNNEL_MASQUE, "MASQUE", ru("Похож на обычный HTTPS, работает и там, где не проходит UDP.")),
+        )) {
+            kinds.addView(RadioButton(context).apply {
+                id = View.generateViewId()
+                text = title
+                minHeight = dp(44)
+                tag = mode
+            })
+            kinds.addView(note(about, 32))
+        }
+        kinds.check(kinds.getChildAt(0).id)
+
+        val chain = CheckBox(context).apply {
+            text = ru("Добавить и готовую цепочку «сервер → WARP»")
+            minHeight = dp(48)
+            isChecked = true
+        }
+        lateinit var serverRow: TextView
+        fun showServer() {
+            serverRow.text = ru("Подключать") + ": " + if (server > 0) ru("через «$serverTitle»") else ru("Напрямую, без сервера")
+            chain.visibility = if (server > 0) View.VISIBLE else View.GONE
+        }
+        serverRow = link {
+            val choices = arrayListOf(ru("Напрямую, без сервера"))
+            if (serverId > 0) choices.add(serverName)
+            choices.add(ru("Выбрать другой сервер"))
+            MobileAlertDialogBuilder(context).setTitle(ru("Подключать"))
+                .setItems(choices.toTypedArray()) { _, index ->
+                    when {
+                        index == 0 -> server = 0L
+                        index == choices.lastIndex -> {
+                            onServerPicked = { id ->
+                                val picked = ProfileManager.getProfile(id)
+                                if (picked == null || picked.type == "chain" || picked.type == "autoselector") {
+                                    problem(ru("Для цепочки выберите обычный сервер, а не цепочку или автовыбор."))
+                                } else {
+                                    server = id
+                                    serverTitle = picked.displayName()
+                                    showServer()
+                                }
+                            }
+                            pickServer.launch(Intent(context, ProfileSelectActivity::class.java))
+                        }
+                        else -> {
+                            server = serverId
+                            serverTitle = serverName
+                        }
+                    }
+                    showServer()
+                }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        }
+        showServer()
+
+        lateinit var placeRow: TextView
+        fun showPlace() {
+            placeRow.text = ru("Группа") + ": " + targets.first { it.first == target }.second
+        }
+        placeRow = link {
+            MobileAlertDialogBuilder(context).setTitle(ru("Группа"))
+                .setSingleChoiceItems(targets.map { it.second }.toTypedArray(), targets.indexOfFirst { it.first == target }) { dialog, index ->
+                    target = targets[index].first
+                    showPlace()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        }
+        showPlace()
+
         val name = EditText(context).apply {
             setSingleLine()
-            setText(WarpProfiles.nextName(profileNames))
-        }
-        val modes = listOf(WarpClient.TUNNEL_WIREGUARD, WarpClient.MODE_AMNEZIA, WarpClient.TUNNEL_MASQUE)
-        val group = RadioGroup(context)
-        for (mode in modes) group.addView(RadioButton(context).apply {
-            id = View.generateViewId()
-            text = "WARP " + WarpClient.modeName(mode)
-            minHeight = (48 * density).toInt()
-            tag = mode
-        })
-        val current = modes.indexOf(DataStore.warpMode).coerceAtLeast(0)
-        group.check(group.getChildAt(current).id)
-        val chain = CheckBox(context).apply {
-            text = ru("Сразу собрать цепочку через сервер")
-            minHeight = (48 * density).toInt()
-        }
-        val density48 = (48 * density).toInt()
-        fun targetText(): String = ru("Группа") + ": " + targets.first { it.first == target }.second
-        val place = android.widget.TextView(context).apply {
-            text = targetText()
-            minHeight = density48
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setTextColor(app.rawline.mobile.ui.MobilePalette.accent(context))
-            textSize = 15f
-            app.rawline.mobile.ui.MobileFeedback.apply(this, radius = 12f)
-            setOnClickListener {
-                MobileAlertDialogBuilder(context).setTitle(ru("Группа"))
-                    .setSingleChoiceItems(targets.map { it.second }.toTypedArray(), targets.indexOfFirst { it.first == target }) { dialog, index ->
-                        target = targets[index].first
-                        text = targetText()
-                        dialog.dismiss()
-                    }
-                    .setNegativeButton(android.R.string.cancel, null).show()
-            }
-        }
-        val placeNote = android.widget.TextView(context).apply {
-            text = ru("Можно выбрать и подписку: при её обновлении WARP останется в группе.")
-            textSize = 12f
-            setTextColor(app.rawline.mobile.ui.MobilePalette.muted)
+            setText(WarpProfiles.nextName(rows.map { it.name }))
+            hint = ru("Название")
         }
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            val side = (24 * density).toInt()
-            setPadding(side, (8 * density).toInt(), side, 0)
-            addView(name)
-            addView(group)
-            addView(place)
-            addView(placeNote)
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(kinds)
+            addView(serverRow)
             addView(chain)
+            addView(name)
+            addView(placeRow)
+            addView(note(ru("Можно выбрать и подписку: при её обновлении WARP останется в группе.")))
         }
         MobileAlertDialogBuilder(context)
-            .setTitle(ru("Создать WARP"))
+            .setTitle(ru("Добавить WARP"))
             .setView(ScrollView(context).apply { addView(box) })
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val mode = group.findViewById<View>(group.checkedRadioButtonId)?.tag as? String ?: WarpClient.TUNNEL_WIREGUARD
-                val request = WarpRequest(name.text.toString().trim().ifEmpty { WarpProfiles.nextName(profileNames) }, mode, target)
-                if (chain.isChecked) {
-                    chainRequest = request
-                    pickServer.launch(Intent(requireContext(), ProfileSelectActivity::class.java))
-                } else {
-                    createWarpProfile(request, 0L)
-                }
+            .setPositiveButton(ru("Проверить и добавить")) { _, _ ->
+                val mode = kinds.findViewById<View>(kinds.checkedRadioButtonId)?.tag as? String ?: WarpClient.MODE_AUTO
+                val title = name.text.toString().trim().ifEmpty { WarpProfiles.nextName(rows.map { it.name }) }
+                val request = NewWarp(title, mode, target, server, server > 0 && chain.isChecked)
+                WarpGenerate.confirmTerms(context) { prepare(request) }
             }
             .show()
     }
 
-    private fun createWarpProfile(request: WarpRequest, serverId: Long) {
-        // The packets come before the identity, and a failure of theirs is shown by generate itself.
-        var packets: Result<List<String>>? = null
-        val masque = request.mode == WarpClient.TUNNEL_MASQUE
-        WarpGenerate.generate(
-            this, requireContext(), pref(KEY_PROFILE_CREATE),
-            if (masque) WarpClient.TUNNEL_MASQUE else WarpClient.TUNNEL_WIREGUARD, R.string.warp_generate_failed,
-            if (request.mode == WarpClient.MODE_AMNEZIA) { result -> packets = result } else null,
-        ) { identity ->
-            if (packets?.isFailure == true) return@generate
-            val outbound = WarpProfiles.outbound(request.mode, request.name, identity, packets?.getOrNull().orEmpty())
-            lifecycleScope.launch {
-                val saved = withContext(Dispatchers.IO) {
-                    val server = if (serverId > 0) ProfileManager.getProfile(serverId) else null
-                    val usable = server == null || (server.type != "chain" && server.type != "autoselector")
-                    WarpProfiles.save(outbound, server.takeIf { usable }, request.groupId)
-                    usable
-                }
-                if (!saved && isAdded) MobileAlertDialogBuilder(requireContext())
-                    .setTitle(ru("Создать WARP"))
-                    .setMessage(ru("WARP создан, но цепочка не собрана: для неё нужен обычный сервер, а не цепочка или автовыбор."))
-                    .setPositiveButton(android.R.string.ok, null).show()
-                reloadWarpProfiles()
+    private fun problem(text: String) {
+        if (isAdded) MobileAlertDialogBuilder(requireContext()).setTitle(ru("WARP не добавлен")).setMessage(text)
+            .setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    /** Registers and checks; nothing is saved unless a page opened through the new WARP. */
+    private fun prepare(request: NewWarp) {
+        val context = context ?: return
+        val status = TextView(context).apply {
+            val side = (24 * resources.displayMetrics.density).toInt()
+            setPadding(side, side / 2, side, 0)
+            textSize = 15f
+            text = ru("Регистрирую WARP в Cloudflare…")
+        }
+        var job: Job? = null
+        val dialog = MobileAlertDialogBuilder(context).setTitle(ru("Добавить WARP")).setView(status).setCancelable(false)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> job?.cancel() }.show()
+        job = lifecycleScope.launch {
+            val draft = try {
+                WarpClient.prepare(request.mode, request.name, request.serverId, request.identities) { status.text = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                WarpClient.Draft(null, null, e.readableMessage, "")
+            } finally {
+                if (dialog.isShowing) dialog.dismiss()
+            }
+            if (!isAdded) return@launch
+            if (draft.details.isNotEmpty()) Logs.w("[WARP] ${draft.details}")
+            val outbound = draft.outbound
+            when {
+                outbound == null || !draft.ready -> failed(request, draft)
+                draft.check?.unsupported == true -> MobileAlertDialogBuilder(context).setTitle(ru("Добавить WARP"))
+                    .setMessage(ru("Этот сервер работает через отдельную программу, поэтому проверить WARP через него заранее нельзя. Добавить без проверки?"))
+                    .setPositiveButton(R.string.yes) { _, _ -> save(request, outbound) }
+                    .setNegativeButton(R.string.no, null).show()
+                else -> save(request, outbound)
             }
         }
     }
 
-    /** The fields of the generated mode (dialog_manage_routes.cpp:480-495), saved at once. */
-    private fun fill(identity: WarpClient.Identity, masque: Boolean) {
-        val addresses = identity.addresses.joinToString("\n")
-        if (masque) {
-            setText(SettingsRegistry.WARP_MASQUE_PRIVATE_KEY, identity.privateKey)
-            setText(SettingsRegistry.WARP_MASQUE_PEER_PUBLIC_KEY, identity.peerPublicKey)
-            setText(SettingsRegistry.WARP_MASQUE_EP, identity.endpoint)
-            setText(SettingsRegistry.WARP_MASQUE_IFC_ADDRS, addresses)
-        } else {
-            setText(SettingsRegistry.WARP_PRIVATE_KEY, identity.privateKey)
-            setText(SettingsRegistry.WARP_PUBLIC_KEY, identity.peerPublicKey)
-            setText(SettingsRegistry.WARP_EP, identity.endpoint)
-            setText(SettingsRegistry.WARP_IFC_ADDRS, addresses)
-            setText(SettingsRegistry.WARP_RESERVED, identity.reserved.joinToString("\n"))
+    private fun failed(request: NewWarp, draft: WarpClient.Draft) {
+        val builder = MobileAlertDialogBuilder(requireContext()).setTitle(ru("WARP не добавлен")).setMessage(draft.reason)
+            .setPositiveButton(ru("Повторить")) { _, _ -> prepare(request) }
+            .setNegativeButton(android.R.string.cancel, null)
+        // The address search dials directly, so it only helps a WARP used without a server.
+        val outbound = draft.outbound
+        if (outbound != null && request.serverId <= 0) builder.setNeutralButton(ru("Найти рабочий адрес")) { _, _ ->
+            request.draft = outbound
+            pending = request
+            warpFinder.launch(WarpFinderActivity.Request(0L, ProxyEntity(id = 0L).putOutbound(outbound)))
         }
-        reloadIfEnabled()
+        builder.show()
     }
 
-    /** generate_amnezia_packets (dialog_manage_routes.cpp): picking the amnezia mode without packets makes them. */
-    private fun generateAmneziaPackets() {
-        if (amneziaPending) return
-        amneziaPending = true
-        validation.refresh()
+    /** Only addresses that already opened a page are offered, so the chosen one needs no second check. */
+    private fun applyToDraft(choice: WarpFinderActivity.Choice) {
+        val request = pending ?: return
+        pending = null
+        val entity = ProxyEntity(id = 0L).putOutbound(request.draft ?: return)
+        if (ScanProfiles.applyWarpEndpoint(entity, choice.entry, choice.junk, choice.http2)) save(request, entity.outbound)
+    }
+
+    private fun save(request: NewWarp, outbound: Outbound) {
         lifecycleScope.launch {
-            val result = WarpClient.generateCamouflage()
-            amneziaPending = false
-            packetsGenerated(result)
-            if (result.isSuccess && DataStore.warpMode == WarpClient.MODE_AMNEZIA) reloadIfEnabled()
-        }
-    }
-
-    /** New packets are saved at once; a failure keeps the old ones and is shown on the mode row. */
-    private fun packetsGenerated(result: Result<List<String>>) {
-        result.onSuccess { DataStore.warpAmneziaPackets = it }
-        amneziaError = result.exceptionOrNull()?.readableMessage.orEmpty()
-        validation.refresh()
-    }
-
-    private fun setText(setting: SettingsRegistry.Setting<*>, value: String) {
-        pref<EditTextPreference>(setting.key).text = value
-    }
-
-    private fun reloadIfEnabled() {
-        if (DataStore.enableWarp) needReload()
-    }
-
-    private fun trimmedText(key: String) {
-        val preference = pref<EditTextPreference>(key)
-        preference.setOnPreferenceChangeListener { _, newValue ->
-            val raw = newValue?.toString().orEmpty()
-            val value = raw.trim()
-            if (value != preference.text) reloadIfEnabled()
-            if (value != raw) {
-                preference.text = value
-                return@setOnPreferenceChangeListener false
+            withContext(Dispatchers.IO) {
+                val server = if (request.chain) ProfileManager.getProfile(request.serverId) else null
+                val saved = WarpProfiles.save(outbound, server, request.groupId)
+                // The first one is ready for the switch right away; the switch itself stays the user's.
+                if (!WarpClient.isGenerated()) WarpProfiles.choose(saved.id)
             }
-            true
-        }
-    }
-
-    /** One item per line; commas separate items too, as in the desktop's single-line fields. */
-    private fun itemList(key: String) {
-        val preference = pref<StringListPreference>(key)
-        preference.setOnPreferenceChangeListener { _, newValue ->
-            val text = newValue?.toString().orEmpty().split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
-                .joinToString("\n")
-            if (text != preference.text) {
-                preference.text = text
-                reloadIfEnabled()
-            }
-            false
+            if (isAdded) load()
         }
     }
 
     private companion object {
-        const val KEY_WIREGUARD = "warpWireGuard"
-        const val KEY_MASQUE = "warpMasque"
-        const val KEY_GENERATE = "warpGenerate"
+        const val KEY_ALL = "warpAll"
+        const val KEY_CHOSEN = "warpChosen"
+        const val KEY_ABOUT = "warpAbout"
         const val KEY_PROFILES = "warpProfiles"
         const val KEY_PROFILE_CREATE = "warpProfileCreate"
-        const val KEY_FIND_ADDRESS = "warpFindAddress"
+        const val KEY_EXTRA = "warpExtra"
     }
 }
 
@@ -485,7 +577,7 @@ class WarpEntryPreference @JvmOverloads constructor(
 ) : Preference(context, attrs), OnPreferenceDataStoreChangeListener {
 
     override fun getSummary(): CharSequence = if (DataStore.enableWarp) {
-        context.getString(R.string.warp_state_on, WarpClient.modeName(DataStore.warpMode))
+        context.getString(R.string.warp_state_on, WarpClient.modeName(WarpClient.modeInUse()))
     } else {
         context.getString(R.string.warp_state_off)
     }
@@ -501,7 +593,7 @@ class WarpEntryPreference @JvmOverloads constructor(
     }
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-        if (key == SettingsRegistry.ENABLE_WARP.key || key == SettingsRegistry.WARP_MODE.key) {
+        if (key == SettingsRegistry.ENABLE_WARP.key || key == SettingsRegistry.WARP_MODE.key || key == SettingsRegistry.WARP_PROFILE.key) {
             runOnMainDispatcher { notifyChanged() }
         }
     }

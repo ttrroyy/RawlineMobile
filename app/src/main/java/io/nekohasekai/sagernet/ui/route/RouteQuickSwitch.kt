@@ -15,6 +15,7 @@ import app.rawline.mobile.route.RouteProfile
 import app.rawline.mobile.ui.MainActivity
 import app.rawline.mobile.ui.settings.WarpSettingsFragment
 import app.rawline.mobile.ui.warp.WarpClient
+import app.rawline.mobile.utils.ru
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,7 +104,7 @@ object RouteQuickSwitch {
         val activity = fragment.activity as? MainActivity
         if (enabled && !WarpClient.isGenerated()) {
             DataStore.enableWarp = false
-            fragment.snackbar(fragment.getString(R.string.warp_not_generated)).apply {
+            fragment.snackbar(ru("Сначала добавьте WARP")).apply {
                 if (activity != null) setAction(R.string.settings) {
                     val screen = WarpSettingsFragment::class.java.name
                     activity.openSettingsScreen(screen, activity.getString(R.string.warp_settings))

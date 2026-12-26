@@ -375,6 +375,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     // warp
     var enableWarp by SettingsRegistry.ENABLE_WARP
+    var warpProfile by SettingsRegistry.WARP_PROFILE
     var warpAmneziaPackets by SettingsRegistry.WARP_AMNEZIA_PACKETS
     var warpMode by SettingsRegistry.WARP_MODE
     var warpEp by SettingsRegistry.WARP_EP

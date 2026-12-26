@@ -219,7 +219,6 @@
     <string name="wireguard_local_address">Локальна адреса</string>
     <string name="wireguard_public_key">Публічний ключ піра</string>
     <string name="wireguard_psk">Pre-Shared Key піра</string>
-    <string name="warp_generate">Згенерувати конфігурацію</string>
     <string name="generating">Генерація…</string>
     <string name="naive_insecure_concurrency">Небезпечна паралельність</string>
     <string name="naive_insecure_concurrency_summary">Використовуйте N паралельних тунельних з\'єднань для більшої стійкості в поганих мережевих умовах. Більша кількість з\'єднань полегшує виявлення тунелювання та робить його менш безпечним. Цей проєкт прагне до найсильнішого захисту від аналізу трафіку. Використання його небезпечним способом суперечить його меті. \n\nЯкщо ви все ж таки повинні це використовувати, спробуйте спочатку N=2, щоб побачити, чи це вирішить ваші проблеми. Наполегливо не рекомендується використовувати більше 4 з\'єднань.</string>
@@ -1418,39 +1417,17 @@
     <string name="warp_disable">Вимкнути WARP</string>
     <string name="warp_disabled">WARP вимкнено</string>
     <string name="warp_enable">Увімкнути WARP</string>
-    <string name="warp_enable_sum">Дозволяє використовувати конфігурацію нижче як вихід, корисно для обходу сервісів, що обмежують не-WARP VPN</string>
     <string name="warp_enabled">WARP увімкнено</string>
-    <string name="warp_endpoint">Кінцева точка</string>
-    <string name="warp_generate_failed">Не вдалося створити конфігурацію WARP</string>
     <string name="warp_generate_identity">Створити ідентифікатор WARP</string>
     <string name="warp_generate_identity_masque_sum">Зареєструвати новий пристрій Cloudflare WARP для MASQUE і заповніть поля ключа, адреси та сервера вище</string>
     <string name="warp_generate_identity_wireguard_sum">Створити обліковий запис Cloudflare WARP і заповніть поля ключа, адреси та кінцевої точки вище</string>
     <string name="warp_generate_success">Успішно!</string>
-    <string name="warp_generate_sum">Отримує нову конфігурацію обраного режиму з API Cloudflare</string>
-    <string name="warp_http3_fallback">HTTP/3 (з відкатом на HTTP/2)</string>
-    <string name="warp_http3_only">Лише HTTP/3</string>
-    <string name="warp_http_version">Версія HTTP</string>
-    <string name="warp_http_version_sum">%s\nHTTP/3 працює поверх UDP; HTTP/2 — поверх TLS на TCP і працює там, де UDP заблоковано.</string>
     <string name="warp_identity_failed">Не вдалося створити ідентифікатор WARP</string>
-    <string name="warp_interface_addresses">Адреси інтерфейсу</string>
-    <string name="warp_masque_note">WARP їде поверх вашого проксі: MASQUE через HTTP/3 потребує проксі, що пересилає UDP, через HTTP/2 достатньо лише TCP.</string>
-    <string name="warp_mode">Режим</string>
-    <string name="warp_mode_sum">%s\nWireGuard працює поверх UDP. AmneziaWG додає сумісні з WARP сміттєві й маскувальні пакети. MASQUE тунелює через HTTP/3 або HTTP/2.</string>
-    <string name="warp_amnezia_generating">Генерування підпису QUIC для AmneziaWG…</string>
-    <string name="warp_amnezia_missing">AmneziaWG ще не має підпису QUIC: натисніть «Згенерувати конфігурацію».</string>
-    <string name="warp_not_generated">WARP увімкнено, але його конфігурацію ще не створено. Створіть її в Налаштування › Маршрутизація › WARP.</string>
-    <string name="warp_peer_public_key">Відкритий ключ пари</string>
-    <string name="warp_peer_public_key_message">Base64 DER відкритого ключа сервера. Якщо задано, закріплює сертифікат сервера.</string>
-    <string name="warp_private_key">Приватний ключ</string>
     <string name="warp_proxy_not_started">Запит із проксі, але профіль не запущено.</string>
-    <string name="warp_public_key">Відкритий ключ</string>
-    <string name="warp_registration">Реєстрація</string>
-    <string name="warp_reserved">Зарезервовано</string>
     <string name="warp_settings">WARP</string>
     <string name="warp_state_off">Вимкн.</string>
     <string name="warp_state_on">Увімкн. · %s</string>
     <string name="warp_tos_message"><![CDATA[Створення ідентифікатора WARP реєструє новий пристрій у Cloudflare.<br><br>Чи приймаєте ви <a href="%1$s">умови використання Cloudflare WARP</a>?]]></string>
-    <string name="warp_wireguard_note">WARP їде поверх вашого проксі: WireGuard потребує проксі, що пересилає UDP.</string>
     <string name="webdav_choose_backup">Вибрати резервну копію</string>
     <string name="webdav_downloading">Завантаження з WebDAV…</string>
     <string name="webdav_listing">Читання теки WebDAV…</string>

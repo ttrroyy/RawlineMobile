@@ -7,6 +7,7 @@ import app.rawline.mobile.database.ProxyEntity
 import app.rawline.mobile.database.ProxyGroup
 import app.rawline.mobile.database.RouteManager
 import app.rawline.mobile.database.SagerDatabase
+import app.rawline.mobile.database.SettingsMapper
 import app.rawline.mobile.outbound.Outbound
 import app.rawline.mobile.outbound.config.WarpHop
 import app.rawline.mobile.outbound.types.Chain
@@ -19,8 +20,6 @@ import app.rawline.mobile.outbound.QtStrings
 object WarpProfiles {
 
     const val GROUP = "WARP"
-    private const val PEER_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
-    private const val HOST_SUFFIX = ".cloudflareclient.com"
 
     /** [mode] is a warp_mode; [packets] are the AmneziaWG I1-I5. */
     fun outbound(mode: String, name: String, identity: WarpClient.Identity, packets: List<String>): Outbound {
@@ -54,21 +53,61 @@ object WarpProfiles {
     }
 
     /** Whether the profile is a WARP one, wherever it came from. */
-    fun isWarp(outbound: Outbound): Boolean = when (outbound) {
-        is Masque -> true
-        is WireGuard -> outbound.peer.let {
-            it.public_key.trim() == PEER_KEY || it.address.trim().endsWith(HOST_SUFFIX, ignoreCase = true)
-        }
-        else -> false
+    fun isWarp(outbound: Outbound): Boolean = WarpHop.isWarp(outbound)
+
+    fun modeName(outbound: Outbound): String = WarpClient.modeName(WarpHop.modeOf(outbound))
+
+    // The identities older versions kept in the settings instead of a profile, shown under these ids.
+    const val BUILTIN_WIREGUARD = -2L
+    const val BUILTIN_MASQUE = -3L
+
+    private fun builtinMode(id: Long): String =
+        if (id == BUILTIN_MASQUE) WarpClient.TUNNEL_MASQUE else DataStore.warpMode.takeIf { it != WarpClient.TUNNEL_MASQUE } ?: WarpClient.TUNNEL_WIREGUARD
+
+    /** A saved WARP or, for a BUILTIN id, the settings' identity as an unsaved one. */
+    fun byId(id: Long): Outbound? {
+        if (id > 0) return ProfileManager.getProfile(id)?.outbound?.takeIf(::isWarp)
+        val mode = builtinMode(id)
+        return if (WarpClient.isConfigured(mode)) WarpHop.outbound(SettingsMapper.generatorSettings().copy(warpMode = mode)) else null
     }
 
-    fun modeName(outbound: Outbound): String = WarpClient.modeName(
-        when {
-            outbound is Masque -> WarpClient.TUNNEL_MASQUE
-            outbound is WireGuard && outbound.enable_amnezia -> WarpClient.MODE_AMNEZIA
-            else -> WarpClient.TUNNEL_WIREGUARD
+    /** The WARP all traffic uses when the switch is on; 0 when none is chosen. */
+    fun chosenId(): Long = when {
+        !WarpClient.isGenerated() -> 0L
+        DataStore.warpProfile > 0 -> DataStore.warpProfile
+        else -> if (DataStore.warpMode == WarpClient.TUNNEL_MASQUE) BUILTIN_MASQUE else BUILTIN_WIREGUARD
+    }
+
+    fun choose(id: Long) {
+        DataStore.warpProfile = if (id > 0) id else -1L
+        if (id < 0) DataStore.warpMode = builtinMode(id)
+    }
+
+    private fun clearBuiltin(id: Long) {
+        if (id == BUILTIN_MASQUE) DataStore.warpMasquePrivateKey = "" else DataStore.warpPrivateKey = ""
+    }
+
+    /** Makes the settings' identity an ordinary profile, so it can be edited like the others. */
+    suspend fun materialize(id: Long): Long {
+        if (id > 0) return id
+        val used = chosenId() == id
+        val outbound = byId(id) ?: return 0L
+        outbound.name = nextName(all().map { it.displayName() })
+        val saved = save(outbound, null)
+        clearBuiltin(id)
+        if (used) choose(saved.id)
+        return saved.id
+    }
+
+    /** Deletes a WARP; when all traffic went through it, the switch goes off with it. */
+    suspend fun delete(id: Long) {
+        val used = chosenId() == id
+        if (id > 0) ProfileManager.getProfile(id)?.let { ProfileManager.deleteProfile(it.groupId, id) } else clearBuiltin(id)
+        if (used) {
+            DataStore.warpProfile = -1L
+            DataStore.enableWarp = false
         }
-    )
+    }
 
     /** Off the main thread. */
     fun all(): List<ProxyEntity> = SagerDatabase.proxyDao.getByTypes(listOf("wireguard", "masque")).filter { isWarp(it.outbound) }
