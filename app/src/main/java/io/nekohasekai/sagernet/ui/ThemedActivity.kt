@@ -56,6 +56,7 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
         if (!isDialog) MobileScreenMotion.open(this)
         if (!isDialog) MobileScreenMotion.fadeAfterRecreate(this)
         if (!isDialog) window.setBackgroundDrawable(MobileHomeBackdrop())
+        if (!isDialog && MobileStyle.winter) MobileSnow.attach(this)
 
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentViewCreated(manager: androidx.fragment.app.FragmentManager, fragment: androidx.fragment.app.Fragment, view: android.view.View, state: Bundle?) {

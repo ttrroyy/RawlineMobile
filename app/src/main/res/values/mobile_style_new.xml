@@ -121,6 +121,21 @@
         <item name="qtSheetColor">#F8232529</item>
         <item name="elevationOverlayEnabled">false</item>
     </style>
+    <style name="MobileSurfaceNewWinter" parent="MobileSurfaceNewOled">
+        <item name="android:windowBackground">#0D112E</item>
+        <item name="android:colorBackground">#0D112E</item>
+        <item name="colorPrimary">#0D112E</item>
+        <item name="colorPrimaryDark">#0D112E</item>
+        <item name="colorSurface">#1D2040</item>
+        <item name="colorOnSurface">#F4F6FF</item>
+        <item name="colorOnPrimary">#F4F6FF</item>
+        <item name="android:textColorPrimary">#F4F6FF</item>
+        <item name="android:textColorSecondary">@color/rawline_winter_secondary</item>
+        <item name="colorControlNormal">@color/rawline_winter_secondary</item>
+        <item name="colorAccent">#F4F6FF</item>
+        <item name="qtSheetColor">#F8141734</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
     <!-- Pastel keeps a light bar in the day and a dark one at night, so the status icons stay readable. -->
     <style name="MobileSurfacePastelLight" parent="MobileSurfaceNewWhite">
         <item name="android:windowBackground">#FFE4D6</item>

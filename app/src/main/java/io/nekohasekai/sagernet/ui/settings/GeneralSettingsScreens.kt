@@ -196,6 +196,7 @@ class AppearanceSettingsFragment : SettingsScreenFragment(R.xml.settings_appeara
                 DataStore.uiStyle = when (selected) {
                     "pastel-dark", "pastel-light" -> "pastel"
                     "grey" -> "grey"
+                    "winter" -> "winter"
                     else -> "new"
                 }
                 DataStore.amoledTheme = false
@@ -274,6 +275,7 @@ class AppearanceSettingsFragment : SettingsScreenFragment(R.xml.settings_appeara
             app.rawline.mobile.ui.MobileStyle.pastel ->
                 if (app.rawline.mobile.ui.MobilePalette.light) "pastel-light" else "pastel-dark"
             app.rawline.mobile.ui.MobileStyle.grey -> "grey"
+            app.rawline.mobile.ui.MobileStyle.winter -> "winter"
             DataStore.nightTheme == 2 -> "light"
             else -> "oled"
         }
