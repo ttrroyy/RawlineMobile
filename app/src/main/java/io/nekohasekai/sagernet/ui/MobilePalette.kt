@@ -97,24 +97,22 @@ object MobilePalette {
         if (android.os.Build.VERSION.SDK_INT >= 29) context
         else android.view.ContextThemeWrapper(context, app.rawline.mobile.R.style.MobileScrollbars)
 
-    internal fun showScrollIndicator(view: android.view.View) = with(view) {
-        // Nougat and Oreo can leave ScrollBarDrawable null on programmatically created
-        // NestedScrollViews. View.onDrawScrollBars then crashes while opening a group.
-        if (android.os.Build.VERSION.SDK_INT <= 27) {
-            isVerticalScrollBarEnabled = false
-            return@with
+    internal fun showScrollIndicator(view: android.view.View) {
+        // Up to Android 9 a NestedScrollView made in code has no ScrollBarDrawable, and nothing public creates
+        // one: View.onDrawScrollBars then crashes as soon as the sheet opens.
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            view.isVerticalScrollBarEnabled = false
+            return
         }
-        isVerticalScrollBarEnabled = true
-        isScrollbarFadingEnabled = false
-        scrollBarStyle = android.view.View.SCROLLBARS_INSIDE_INSET
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val density = resources.displayMetrics.density
-            setVerticalScrollbarThumbDrawable(android.graphics.drawable.GradientDrawable().apply {
-                setColor(muted)
-                cornerRadius = 2 * density
-                setSize((4 * density).toInt().coerceAtLeast(1), 1)
-            })
-        }
+        val density = view.resources.displayMetrics.density
+        view.isVerticalScrollBarEnabled = true
+        view.isScrollbarFadingEnabled = false
+        view.scrollBarStyle = android.view.View.SCROLLBARS_INSIDE_INSET
+        view.setVerticalScrollbarThumbDrawable(android.graphics.drawable.GradientDrawable().apply {
+            setColor(muted)
+            cornerRadius = 2 * density
+            setSize((4 * density).toInt().coerceAtLeast(1), 1)
+        })
     }
 
     internal const val popupScrollVerticalInsetDp = 11

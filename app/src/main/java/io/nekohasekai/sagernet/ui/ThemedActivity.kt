@@ -22,7 +22,7 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
     constructor(contentLayoutId: Int) : super(contentLayoutId)
 
     companion object {
-        // The scrims androidx.activity uses for 3-button navigation before API 29 (from 29 the system draws one).
+        // The scrims androidx.activity uses for 3-button navigation.
         private val LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
         private val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
@@ -46,12 +46,16 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
         Theme.applyNightTheme()
         if (!isDialog) enableEdgeToEdge(statusBarStyle(), navigationBarStyle())
 
+        // MobileNavigationStrip is what lies under the buttons; the system's own veil would only grey it.
+        if (!isDialog && android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+
         super.onCreate(savedInstanceState)
         MobileScreenMotion.fullFrameRate(window)
         MobileFocusRing.attach(window)
         if (!isDialog) MobileScreenMotion.open(this)
         if (!isDialog) MobileScreenMotion.fadeAfterRecreate(this)
         if (!isDialog) window.setBackgroundDrawable(MobileHomeBackdrop())
+        if (!isDialog) MobileNavigationStrip.attach(window)
         if (!isDialog && MobileStyle.winter) MobileSnow.attach(this)
 
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
@@ -110,8 +114,10 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
         }
     }
 
-    /** Navigation bar icons follow the window background; 3-button navigation keeps a scrim. */
-    private fun navigationBarStyle() = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { !MobilePalette.light }
+    /** Navigation bar icons follow the window background. Android 7 has only white buttons: they keep the dark scrim. */
+    private fun navigationBarStyle() =
+        if (android.os.Build.VERSION.SDK_INT < 26) SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { !MobilePalette.light }
+        else SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !MobilePalette.light }
 
     override fun onContentChanged() {
         super.onContentChanged()
