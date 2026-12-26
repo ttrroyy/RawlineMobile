@@ -144,9 +144,9 @@ class OlcRtc:Outbound("olcrtc"),NativeCarrier {
             if(!text.matches(Regex("[+-]?\\d+"))) return null
             return text.toIntOrNull()?.toLong()
         }
-        /** Only VP8 and the DataChannel of WB Stream and SaluteJazz carry UDP; the other channels carry TCP alone. */
+        /** Only VP8 and the DataChannel of WB Stream, SaluteJazz and Bitrix24 carry UDP; the other channels carry TCP alone. */
         fun tcpOnly(provider:String,transport:String)=transport!="vp8channel" &&
-            !(transport=="datachannel" && provider in listOf("wbstream","salutejazz"))
+            !(transport=="datachannel" && provider in listOf("wbstream","salutejazz","bitrix24"))
         /** Short names some subscriptions use in place of the transport ids of the URI convention. */
         private val TRANSPORT_ALIASES=mapOf("dc" to "datachannel","data" to "datachannel","vp8" to "vp8channel","sei" to "seichannel","video" to "videochannel")
     }
