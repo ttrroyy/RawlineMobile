@@ -1,6 +1,7 @@
 package app.rawline.mobile.ui
 
 import app.rawline.mobile.utils.ru
+import app.rawline.mobile.bg.root.RootClient
 
 import android.app.Activity
 import android.content.ClipData
@@ -518,7 +519,7 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
                 BackupRestore.restore(backup, choice).also {
                     // Rules a kill switch kept at that stop outlive the app; the restored settings no longer take them down.
                     if (wasRoot && (!DataStore.rootMode || !DataStore.killSwitch)) runCatching {
-                        app.rawline.mobile.bg.root.RootClient.cleanup()
+                        RootClient.cleanup()
                     }.onFailure { Logs.w(it) }
                 }
             }
