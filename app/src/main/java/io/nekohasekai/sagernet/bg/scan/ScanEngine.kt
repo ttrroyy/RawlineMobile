@@ -228,6 +228,7 @@ object ScanEngine {
         draftJson: String,
         groupId: Long,
         nodeFilter: String,
+        extendedPorts: Boolean = false,
     ): Pair<Long, String> {
         val profile = try {
             if (draftType.isNotEmpty()) draft(profileId, draftType, draftJson, groupId) else ProfileManager.getProfile(profileId)
@@ -235,7 +236,7 @@ object ScanEngine {
             Logs.w(e)
             null
         }
-        return startWarpFinder(profile, NodeFilter.parse(nodeFilter))
+        return startWarpFinder(profile, NodeFilter.parse(nodeFilter), extendedPorts)
     }
 
     private fun draft(profileId: Long, type: String, json: String, groupId: Long): ProxyEntity? {
@@ -246,7 +247,7 @@ object ScanEngine {
     }
 
     /** A one-off WARP search on a deep copy of [profile]; it writes nothing (a deleted default WARP list is put back). */
-    fun startWarpFinder(profile: ProxyEntity?, nodeFilter: NodeFilter): Pair<Long, String> {
+    fun startWarpFinder(profile: ProxyEntity?, nodeFilter: NodeFilter, extendedPorts: Boolean = false): Pair<Long, String> {
         ensureStarted()
         val base = ScanProfiles.cloneWarpScanBase(profile)
         val copy = base.profile ?: return 0L to base.error
@@ -255,7 +256,7 @@ object ScanEngine {
         val run: WarpFinderRun
         synchronized(lock) {
             id = nextFinderId--
-            run = WarpFinderRun(id, copy, seeds, hooksFor(id))
+            run = WarpFinderRun(id, copy, seeds, hooksFor(id), extendedPorts)
             run.setNodeFilter(nodeFilter)
             runs[id] = run
             infos[id] = RunInfo(true, base.sourceId, copy.displayName())

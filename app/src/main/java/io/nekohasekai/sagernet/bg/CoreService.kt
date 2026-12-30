@@ -41,9 +41,10 @@ class CoreService : Service() {
             draftJson: String?,
             gid: Long,
             nodeFilter: String?,
+            extendedPorts: Boolean,
         ): String {
             val (id, error) =
-                ScanEngine.startWarpFinder(profileId, draftType.orEmpty(), draftJson.orEmpty(), gid, nodeFilter.orEmpty())
+                ScanEngine.startWarpFinder(profileId, draftType.orEmpty(), draftJson.orEmpty(), gid, nodeFilter.orEmpty(), extendedPorts)
             return jsonObjectOf("id" to id, "error" to error).toCompact()
         }
 

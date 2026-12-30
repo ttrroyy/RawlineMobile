@@ -33,6 +33,7 @@ internal class WarpFinderRun(
     base: ProxyEntity,
     private val seeds: List<IpListEntry>,
     private val hooks: ScanRunHooks,
+    private val extendedPorts: Boolean = false,
 ) : ScanRun {
 
     private class Target(val address: String, val port: Int)
@@ -341,7 +342,9 @@ internal class WarpFinderRun(
 
     private fun discoverPorts(seeds: MutableList<Target>): String {
         val masque = isMasque()
-        val primary = if (masque) WarpPresets.MASQUE_PORTS else WarpPresets.WIREGUARD_PORTS
+        val primary = if (masque) {
+            if (extendedPorts) WarpPresets.MASQUE_PORTS else WarpPresets.MASQUE_PRIMARY_PORTS
+        } else WarpPresets.WIREGUARD_PORTS
         // .1 of each /24 answers WireGuard; for MASQUE it is a plain CDN edge.
         if (!slow) discoveryHosts = discoveryAddresses(DISCOVERY_ADDRESSES, !masque)
         val addresses = if (slow) slowDiscoveryAddresses() else discoveryHosts
@@ -360,8 +363,8 @@ internal class WarpFinderRun(
         } else {
             // Junk on the usual ports comes before the rarer ports: where plain WireGuard is blocked, it answers within seconds.
             tryJunk(usual, found).let { if (it.isNotEmpty() || stop.get()) return it }
-            // At the slow pace the rarer ports take two long waves each for plain and junk, so one address and only with room left.
-            if (found.isEmpty() && !stopRuleMet() && (!slow || budgetLeftMs() >= SLOW_FALLBACK_MIN_MS)) {
+            // Extended ports are probed only when the user opts in via "Extended ports".
+            if (extendedPorts && found.isEmpty() && !stopRuleMet() && (!slow || budgetLeftMs() >= SLOW_FALLBACK_MIN_MS)) {
                 val extra = WarpPresets.WIREGUARD_ALL_PORTS.filter { it !in primary }
                 val rest = cross(addresses.take(if (slow) 1 else FALLBACK_ADDRESSES), extra)
                 pushLog(plural(R.plurals.scan_warp_log_more_ports, extra.size))

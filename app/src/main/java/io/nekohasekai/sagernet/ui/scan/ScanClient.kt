@@ -172,14 +172,14 @@ object ScanClient {
      * A WARP search for stored profile [profileId] that runs until enough hits pass [nodeFilter] (its text); the profile
      * itself is changed only by [applyWarpEndpoint].
      */
-    suspend fun startWarpFinder(profileId: Long, nodeFilter: String): FinderStart =
-        finder { it.startWarpFinder(profileId, "", "", 0L, nodeFilter) }
+    suspend fun startWarpFinder(profileId: Long, nodeFilter: String, extendedPorts: Boolean = false): FinderStart =
+        finder { it.startWarpFinder(profileId, "", "", 0L, nodeFilter, extendedPorts) }
 
     /** A WARP search for an editor's unsaved [draft]: its type, outbound, id (0 for a new profile) and group. */
-    suspend fun startWarpFinder(draft: ProxyEntity, nodeFilter: String): FinderStart {
+    suspend fun startWarpFinder(draft: ProxyEntity, nodeFilter: String, extendedPorts: Boolean = false): FinderStart {
         val type = draft.type
         val json = draft.outbound.exportToJson().toCompact()
-        return finder { it.startWarpFinder(draft.id, type, json, draft.groupId, nodeFilter) }
+        return finder { it.startWarpFinder(draft.id, type, json, draft.groupId, nodeFilter, extendedPorts) }
     }
 
     /** ScanManager::SetWarpFinderNodeFilter for finder run [id]; the last of quick changes is the one that stays. */

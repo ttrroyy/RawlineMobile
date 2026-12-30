@@ -80,6 +80,7 @@ class WarpFinderActivity : ThemedActivity() {
         private const val KEY_SELECTED = "selected"
         private const val KEY_BY_USER = "byUser"
         private const val KEY_FILTER = "filter"
+        private const val KEY_EXTENDED_PORTS = "extendedPorts"
 
         // Rows outside the node filter.
         private const val MUTED_ALPHA = 0.4f
@@ -171,6 +172,12 @@ class WarpFinderActivity : ThemedActivity() {
         /** The node filter's text as typed. */
         val filterText: String get() = state[KEY_FILTER] ?: ""
 
+        var extendedPorts: Boolean
+            get() = state[KEY_EXTENDED_PORTS] ?: false
+            set(value) {
+                state[KEY_EXTENDED_PORTS] = value
+            }
+
         var nodeFilter = NodeFilter()
             private set
 
@@ -204,12 +211,13 @@ class WarpFinderActivity : ThemedActivity() {
             val current = ++generation
             val sent = nodeFilter
             val text = filterText
+            val ext = extendedPorts
             // Not in viewModelScope: a run started after the screen closed must still be forgotten.
             runOnMainDispatcher {
                 val result = if (request.draft != null) {
-                    ScanClient.startWarpFinder(request.draft, text)
+                    ScanClient.startWarpFinder(request.draft, text, ext)
                 } else {
-                    ScanClient.startWarpFinder(request.profileId, text)
+                    ScanClient.startWarpFinder(request.profileId, text, ext)
                 }
                 if (cleared || current != generation) {
                     if (result.id < 0) ScanClient.forgetWarpFinder(result.id)
@@ -296,6 +304,13 @@ class WarpFinderActivity : ThemedActivity() {
         model.attach(request)
         binding.filter.setText(model.filterText)
         binding.filter.doAfterTextChanged { if (model.setFilter(it?.toString().orEmpty())) render() }
+        binding.extendedPorts.isChecked = model.extendedPorts
+        binding.extendedPorts.setOnCheckedChangeListener { _, isChecked ->
+            if (model.extendedPorts != isChecked) {
+                model.extendedPorts = isChecked
+                model.start()
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
