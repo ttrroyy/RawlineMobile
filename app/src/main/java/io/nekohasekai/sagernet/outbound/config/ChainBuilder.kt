@@ -28,6 +28,7 @@ internal class ChainRequest(
     val tailDetour: String = "",
     val tailResolvesViaDns: Boolean = false,
     val selectorMember: Boolean = false,
+    val allowEmbed: Boolean = true,
 )
 
 /** A group whose landing / front proxy a chain carries, by name. */
@@ -150,12 +151,13 @@ internal class ChainBuilder(
             if (!xray && inXray) xrayToSing = true
             inXray = xray
         }
-        if (tailIntoSing && inXray) xrayToSing = true
+        if (tailIntoSing && (inXray || xrayFullConfig)) xrayToSing = true
         return MemberBridges(singToXray, xrayToSing, xrayFullConfig)
     }
 
     /** fitsBeforeUpstream (generate.cpp): [resolveHops]' budget with the shared upstream counted as one more sing-box hop. */
     fun fitsBeforeUpstream(hopIds: List<Long>): Boolean {
+        if (hopIds.size == 1 && profiles.get(hopIds.first())?.isXrayFullConfig() == true) return true
         var transitions = 0
         var inXray = false
         for (id in hopIds) {
@@ -334,17 +336,23 @@ internal class ChainBuilder(
         state.singToXrayTransitioned = false
         state.xrayToSingTransitioned = false
         val hops = ArrayList<Hop>()
-        val embed = req.includeProxy && !state.forTest && req.tailDetour.isEmpty() && embedsFullConfig(req.hopIds)
+        val embed = req.allowEmbed && req.includeProxy && !state.forTest && req.tailDetour.isEmpty() && embedsFullConfig(req.hopIds)
         val scanError = resolveHops(req.hopIds, hops, req.origin, embed)
         if (scanError.isNotEmpty()) {
             state.error = scanError
             return ingressTag
         }
+        if (!embed && hops.size == 1 && hops[0].outbound.isXrayFullConfig() && req.tailDetour.isNotEmpty()) {
+            return buildIsolatedXrayFullConfig(
+                hops[0].outbound, ingressTag, req.xrayFullConfigPort, req.xrayToSingPort, req.tailDetour, allowExplicit = false,
+            )
+        }
         val carrierIds = if (req.selectorMember) state.selectorCarriers else state.requiredCarriers
         hops.mapTo(carrierIds) { it.id }
 
         fun carrierTcpOnly(hop: Hop) = (profiles.get(hop.id) as? app.rawline.mobile.bg.carrier.NativeCarrier)?.isTcpOnlyBridge == true
-        val tcpOnly = WarpHop.chainIsTcpOnly(hops, 0, ::carrierTcpOnly)
+        val tcpOnly = WarpHop.chainIsTcpOnly(hops, 0, ::carrierTcpOnly) ||
+            (req.tailDetour.isNotEmpty() && req.tailDetour in state.tcpOnlyTags)
         if (tcpOnly) state.tcpOnlyTags.add(ingressTag)
         val warpError = WarpHop.adaptToTransport(hops.firstOrNull { it.id == WarpHop.PROFILE_ID }?.outbound, tcpOnly)
         if (warpError.isNotEmpty()) { state.error = warpError; return ingressTag }
@@ -492,6 +500,124 @@ internal class ChainBuilder(
             )
         }
         return ingressTag
+    }
+
+    private fun injectXrayUpstream(userXrayConfig: JsonObject, upstreamBridge: BridgeConfig) {
+        val infra = setOf("freedom", "direct", "blackhole", "block", "dns", "loopback")
+        fun dialerOf(o: JsonObject): String =
+            o.obj("streamSettings").obj("sockopt").string("dialerProxy").ifEmpty { o.obj("proxySettings").string("tag") }
+        val outbounds = userXrayConfig.array("outbounds")
+        val objs = outbounds.filterIsInstance<JsonObject>()
+        val existingTags = objs.mapNotNullTo(HashSet()) { it.string("tag").ifEmpty { null } }
+        val dialed = objs.mapNotNullTo(HashSet()) { dialerOf(it).ifEmpty { null } }
+        var upstreamTag = "rawline-upstream"
+        var n = 1
+        while (upstreamTag in existingTags) upstreamTag = "rawline-upstream-${n++}"
+
+        // Narrow prefix selectors so they never accidentally grab the synthetic upstream SOCKS outbound.
+        fun narrow(owner: JsonObject, key: String) {
+            val own = XrayBalancers.selectors(owner, key)
+            if (own.none { upstreamTag.startsWith(it) }) return
+            owner[key] = JsonArray().also { list ->
+                objs.filter { it.string("protocol").lowercase() !in infra }
+                    .map { it.string("tag") }
+                    .filter { t -> t.isNotEmpty() && own.any(t::startsWith) }
+                    .forEach(list::add)
+            }
+        }
+        userXrayConfig.obj("routing").array("balancers").filterIsInstance<JsonObject>().forEach { narrow(it, "selector") }
+        for (key in listOf("observatory", "burstObservatory")) {
+            if (userXrayConfig.contains(key)) narrow(userXrayConfig.obj(key), "subjectSelector")
+        }
+
+        for (o in objs) {
+            val tag = o.string("tag")
+            if (dialerOf(o).isEmpty() && (o.string("protocol").lowercase() !in infra || tag in dialed)) {
+                setXrayDialerProxy(o, upstreamTag)
+            }
+        }
+        outbounds.add(
+            jsonObjectOf(
+                "tag" to upstreamTag,
+                "protocol" to "socks",
+                "settings" to jsonObjectOf(
+                    "address" to upstreamBridge.host,
+                    "port" to upstreamBridge.port,
+                    "user" to upstreamBridge.auth,
+                    "pass" to upstreamBridge.auth,
+                ),
+            ),
+        )
+        userXrayConfig["outbounds"] = outbounds
+    }
+
+    internal fun buildIsolatedXrayFullConfig(
+        fullOutbound: Outbound, tag: String, prePort: Int, preUpstreamPort: Int, tailDetour: String, allowExplicit: Boolean,
+    ): String {
+        val custom = TypeAccess.asCustom(fullOutbound)
+        if (custom == null) {
+            state.error = "Failed to cast to Custom for Xray full config hop"
+            return tag
+        }
+        val userXrayConfig = custom.xrayRuntimeConfig()
+        if (userXrayConfig.isEmpty()) {
+            state.error = "Custom Xray full config is not valid JSON"
+            return tag
+        }
+        val port = if (prePort > 0) prePort else state.ports.reserve(1, custom.bridgeHost)[0]
+        if (port <= 0) {
+            state.error = "Could not reserve a local port for the custom Xray full config bridge"
+            return tag
+        }
+        custom.bridgePort = port
+        custom.bridgeAuth = LocalPorts.randomAuth(32)
+        val bridgeInbound = xraySocksInbound(
+            Tags.XRAY_FULL_CONFIG_IN, BridgeConfig(true, custom.bridgePort, custom.bridgeAuth, custom.bridgeHost),
+        )
+        bridgeInbound["sniffing"] = jsonObjectOf(
+            "enabled" to true,
+            "destOverride" to JsonArray.of("http", "tls", "quic"),
+            "routeOnly" to false,
+        )
+        val inbounds = JsonArray().also { it.add(bridgeInbound) }
+        if (allowExplicit && !state.forTest && XrayExplicitRouting.needed(userXrayConfig)) {
+            val explicitPort = state.ports.reserve(1, custom.bridgeHost)[0]
+            if (explicitPort > 0 && XrayExplicitRouting.apply(userXrayConfig, Tags.XRAY_EXPLICIT_IN)) {
+                val explicit = BridgeConfig(true, explicitPort, LocalPorts.randomAuth(32), custom.bridgeHost)
+                inbounds.add(xraySocksInbound(Tags.XRAY_EXPLICIT_IN, explicit).also { it["sniffing"] = bridgeInbound.obj("sniffing").copy() })
+                state.outbounds.add(jsonObjectOf(
+                    "type" to "socks", "tag" to Tags.PROXY_EXPLICIT, "server" to explicit.host, "server_port" to explicit.port,
+                    "username" to explicit.auth, "password" to explicit.auth,
+                ))
+                state.explicitProxyTag = Tags.PROXY_EXPLICIT
+            }
+        }
+        userXrayConfig["inbounds"] = inbounds
+        if (ctx.xrayUseSystemCA) {
+            for (outbound in userXrayConfig.array("outbounds")) if (outbound is JsonObject) useXraySystemCA(outbound)
+        }
+        if (tailDetour.isNotEmpty()) {
+            val upPort = if (preUpstreamPort > 0) preUpstreamPort else state.ports.reserve(1)[0]
+            if (upPort <= 0) {
+                state.error = "Could not reserve a local port for the Xray full config upstream bridge"
+                return tag
+            }
+            val upBridge = BridgeConfig(true, upPort, LocalPorts.randomAuth(32))
+            state.xrayToSingBridges.add(upBridge)
+            state.singIngressTags.add(tailDetour)
+            injectXrayUpstream(userXrayConfig, upBridge)
+        }
+        state.xrayFullConfigs.add(userXrayConfig.toCompact())
+        val result = fullOutbound.buildChecked(ctx)
+        if (!result.ok) {
+            state.error += result.error
+            return tag
+        }
+        // Never detour the loopback bridge socket through tailDetour: Xray itself dials through rawline-upstream.
+        val obj = result.json
+        obj["tag"] = tag
+        state.outbounds.add(obj)
+        return tag
     }
 
     /** resolvesHostnamesViaDnsRules (generate.cpp): endpoints and plain SOCKS4, whose server cannot resolve names (SOCKS4a can). */

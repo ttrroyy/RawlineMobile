@@ -130,20 +130,30 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
         return scanError(proxyList.map { it.outbound })
     }
 
-    /** edit_chain.cpp editChainScanError: the hops above an auto selector and the ones below it are built as two separate chains. */
+    /** edit_chain.cpp editChainScanError: auto selectors and multiple full Xray configs split the chain into independent segments. */
     private fun scanError(topFirst: List<Outbound>): String {
-        var selectorAt = -1
-        for ((i, hop) in topFirst.withIndex()) {
-            if (hop.type != "autoselector") continue
-            if (selectorAt >= 0) return getString(R.string.validation_chain_selector_twice)
-            selectorAt = i
+        var selectorCount = 0
+        var xrayFullCount = 0
+        for (hop in topFirst) {
+            if ((hop as? Custom)?.isFullConfig() == true) {
+                return getString(R.string.validation_chain_custom_full_config)
+            }
+            if (hop.type == "autoselector") selectorCount++
+            if (hop.isXrayFullConfig()) xrayFullCount++
         }
-        if (selectorAt < 0) return segmentError(topFirst)
-        if (topFirst.any { it.isXrayFullConfig() || (it as? Custom)?.isFullConfig() == true }) {
-            return getString(R.string.validation_chain_selector_custom)
+        if (selectorCount == 0 && xrayFullCount <= 1) return segmentError(topFirst)
+        val segment = ArrayList<Outbound>()
+        for (hop in topFirst) {
+            if (hop.type == "autoselector" || hop.isXrayFullConfig()) {
+                if (segment.isNotEmpty()) {
+                    segmentError(segment).takeIf { it.isNotEmpty() }?.let { return it }
+                    segment.clear()
+                }
+                continue
+            }
+            segment.add(hop)
         }
-        // The selector stays in the lower part: an Xray hop below it switches back to sing-box to reach it.
-        return segmentError(topFirst.subList(selectorAt, topFirst.size)).ifEmpty { segmentError(topFirst.subList(0, selectorAt)) }
+        return if (segment.isNotEmpty()) segmentError(segment) else ""
     }
 
     /**

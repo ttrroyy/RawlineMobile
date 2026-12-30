@@ -137,12 +137,20 @@ class ConfigGenerator @JvmOverloads constructor(
         val route = routeProfileForBuild(storedRoute)
         val storedIndexes = storedRoute.rules.indices.filter { !storedRoute.rules[it].disabled }
 
-        // One plan serves the Xray decision and the build (the desktop plans twice, :446-452 and :1631).
-        val selectorHop = if (profile.type == "chain") TypeAccess.chainHops(profile).firstNotNullOfOrNull { id ->
-            (reads.get(id) as? AutoSelector)?.let { id to it }
-        } else null
-        val selector = (profile as? AutoSelector)?.let { profileId to it } ?: selectorHop
-        val plan = selector?.let { (id, outbound) -> AutoSelectorPlanner(routing.selectors, clock).plan(id, outbound) }
+        // Plan all auto-selector hops (or the root auto-selector) so the Xray decision and build share them.
+        val planner = AutoSelectorPlanner(routing.selectors, clock)
+        val selectorPlans = LinkedHashMap<Long, AutoSelectorPlan>()
+        val xrayFullCount = if (profile.type == "chain") TypeAccess.chainHops(profile).count { reads.get(it)?.isXrayFullConfig() == true } else 0
+        if (profile is AutoSelector) {
+            selectorPlans[profileId] = planner.plan(profileId, profile)
+        } else if (profile.type == "chain") {
+            for (id in TypeAccess.chainHops(profile)) {
+                val sel = reads.get(id) as? AutoSelector ?: continue
+                if (id !in selectorPlans) selectorPlans[id] = planner.plan(id, sel)
+            }
+        }
+        val useSegmentedChain = profile.type == "chain" && (selectorPlans.isNotEmpty() || xrayFullCount > 1)
+        val allSelectorBuilds = selectorPlans.values.flatMap { it.build }.distinct()
         // An auto-selector builds each member with the landing / front proxy of the group it came from.
         val landing = if (profile is AutoSelector) -1L else landingProxyId
         val front = if (profile is AutoSelector) -1L else frontProxyId
@@ -160,7 +168,7 @@ class ConfigGenerator @JvmOverloads constructor(
             (reads.get(id) as? app.rawline.mobile.outbound.types.Custom)?.routeOutbound()?.let { reads.overrides[id] = it }
         }
         val chains = ChainBuilder(reads, buildContext, state, if (settings.enableWarp) warpHop() else null)
-        calculatePrerequisites(state, chains, reads, profile, profileId, route, landing, front, plan)
+        calculatePrerequisites(state, chains, reads, profile, profileId, route, landing, front, allSelectorBuilds, selectorPlans.isNotEmpty())
         if (state.failed) return GeneratedConfig.failure(state.error)
 
         buildLogSection(state)
@@ -168,7 +176,7 @@ class ConfigGenerator @JvmOverloads constructor(
         buildCertificateSection(state)
         buildInboundSection(state)
         val origin = HopOrigin(profile, listOf(ChainGroup(groupName, landing, front)))
-        buildOutboundsSection(state, chains, reads, profile, profileId, landing, front, plan, selectorHop, origin)
+        buildOutboundsSection(state, chains, reads, profile, profileId, landing, front, selectorPlans, useSegmentedChain, origin)
         if (state.failed) return GeneratedConfig.failure(state.error)
         clampTunToWireGuard(state)
         buildDnsSection(state, useDnsObj = true)
@@ -231,7 +239,7 @@ class ConfigGenerator @JvmOverloads constructor(
      */
     private fun calculatePrerequisites(
         state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, profileId: Long, route: RouteProfile,
-        landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?,
+        landingProxyId: Long, frontProxyId: Long, selectorBuild: List<Long>, hasSelectors: Boolean,
     ) {
         val pre = state.prerequisites
         if (settings.enableWarp && chosenWarp == null && (settings.warpProfile > 0 || WarpHop.missing(settings))) {
@@ -241,13 +249,13 @@ class ConfigGenerator @JvmOverloads constructor(
         pre.outboundMap[OutboundIds.PROXY] = Tags.PROXY
         pre.outboundMap[OutboundIds.DIRECT] = Tags.DIRECT
         pre.outboundMap[OutboundIds.WARP_BYPASS] = if (settings.enableWarp) Tags.WARP_BYPASS else Tags.PROXY
-        state.proxyUsesXray = chains.proxyPathUsesXray(profile, plan?.build ?: emptyList())
+        state.proxyUsesXray = chains.proxyPathUsesXray(profile, selectorBuild)
 
         // Route outbounds (:580-618), each profile once (D12): a chain takes as many suffixes as it has hops.
         // Each outbound is wrapped in its group's landing / front proxies exactly like the main chain
         // (buildOutboundsSection), so a server the group only dials through its front proxy is not left bare here.
         var suffix = 0
-        val tunnelExit = if (settings.enableWarp || plan != null) -1L else tunnelExitOf(reads, profileId, landingProxyId)
+        val tunnelExit = if (settings.enableWarp || hasSelectors) -1L else tunnelExitOf(reads, profileId, landingProxyId)
         for (id in route.usedOutboundIds()) {
             if (id < 0) continue
             // One identity cannot run twice: a rule to the WARP that already carries everything takes that path.
@@ -977,11 +985,12 @@ class ConfigGenerator @JvmOverloads constructor(
      */
     private fun buildOutboundsSection(
         state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, profileId: Long,
-        landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?,
-        selectorHop: Pair<Long, AutoSelector>?, origin: HopOrigin,
+        landingProxyId: Long, frontProxyId: Long, selectorPlans: Map<Long, AutoSelectorPlan>,
+        useSegmentedChain: Boolean, origin: HopOrigin,
     ) {
         val warpWrap = settings.enableWarp
-        if (profile is AutoSelector && plan != null) {
+        if (profile is AutoSelector) {
+            val plan = selectorPlans[profileId] ?: return
             val request = SelectorGroupRequest(if (warpWrap) Tags.WARP_BYPASS else Tags.PROXY, landsOnProxy = warpWrap)
             buildAutoSelectorGroup(state, chains, reads, profile, profileId, plan, request)
             if (state.failed) return
@@ -989,10 +998,8 @@ class ConfigGenerator @JvmOverloads constructor(
                 buildWarpInFrontOfSelector(state)
                 if (state.failed) return
             }
-        } else if (selectorHop != null && plan != null) {
-            buildChainAroundSelector(
-                state, chains, reads, profile, selectorHop.first, selectorHop.second, plan, landingProxyId, frontProxyId, warpWrap, origin,
-            )
+        } else if (useSegmentedChain) {
+            buildSegmentedChain(state, chains, reads, profile, selectorPlans, landingProxyId, frontProxyId, warpWrap, origin)
             if (state.failed) return
         } else {
             // Exit first: the landing proxy becomes "proxy", the stored chain list is reversed, the front proxy is dialed directly.
@@ -1045,6 +1052,7 @@ class ConfigGenerator @JvmOverloads constructor(
         val upstreamResolvesViaDns: Boolean = false,
         /** Bytes land on WARP or the exit hops rather than on a member. */
         val landsOnProxy: Boolean = false,
+        val poolPrefix: String = Tags.POOL_CHAIN_PREFIX,
     ) {
         /** Set when a member's outermost hop looks hostnames up via DNS rules. */
         var headsResolveViaDns = false
@@ -1059,75 +1067,129 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     /**
-     * buildChainAroundSelector (generate.cpp): a chain with an auto-selector hop. The hops above the selector and the
-     * group's front proxy are built once as `upstream-<n>`, which every member's chain detours into; the hops below it,
-     * the group's landing proxy and WARP are the main chain, whose last hop detours into the group. The group is
-     * `auto-selector`, or `proxy` / `warp-bypass` when nothing but WARP is below it.
+     * Split chains containing one or more auto selectors and/or multiple full Xray configs into sequential segments
+     * built from entry to exit.
      */
-    private fun buildChainAroundSelector(
-        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, chain: Outbound, selectorId: Long,
-        selector: AutoSelector, plan: AutoSelectorPlan, landingProxyId: Long, frontProxyId: Long, warpWrap: Boolean,
+    private fun buildSegmentedChain(
+        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, chain: Outbound,
+        selectorPlans: Map<Long, AutoSelectorPlan>, landingProxyId: Long, frontProxyId: Long, warpWrap: Boolean,
         origin: HopOrigin,
     ) {
-        val list = TypeAccess.chainHops(chain)
-        val at = list.indexOf(selectorId)
-        val exitIds = ArrayList<Long>()
-        if (warpWrap) exitIds.add(WarpHop.PROFILE_ID)
-        if (landingProxyId > 0) exitIds.add(landingProxyId)
-        for (i in list.size - 1 downTo at + 1) exitIds.add(list[i])
-        val upstreamIds = ArrayList<Long>()
-        for (i in at - 1 downTo 0) upstreamIds.add(list[i])
-        if (frontProxyId > 0) upstreamIds.add(frontProxyId)
+        val entryToExit = ArrayList<Long>()
+        if (frontProxyId > 0) entryToExit.add(frontProxyId)
+        entryToExit.addAll(TypeAccess.chainHops(chain))
+        if (landingProxyId > 0) entryToExit.add(landingProxyId)
+        if (warpWrap) entryToExit.add(WarpHop.PROFILE_ID)
 
-        for (id in exitIds + upstreamIds) {
-            if (id == WarpHop.PROFILE_ID) continue
+        class Segment(val kind: Int, val ids: List<Long>, val outbound: Outbound? = null) // 0=regular, 1=selector, 2=xrayFull
+        val segments = ArrayList<Segment>()
+        val regularBuf = ArrayList<Long>()
+        var totalSelectors = 0
+        fun flushRegular() {
+            if (regularBuf.isNotEmpty()) {
+                segments.add(Segment(0, ArrayList(regularBuf)))
+                regularBuf.clear()
+            }
+        }
+        for (id in entryToExit) {
+            if (id == WarpHop.PROFILE_ID) {
+                regularBuf.add(id)
+                continue
+            }
             val hop = reads.get(id)
             if (hop == null) {
                 state.error = chains.missingHopError(id, origin)
                 return
             }
-            if (hop.type == "autoselector") {
-                state.error = vtr(R.string.validation_chain_selector_twice)
+            if (hop.type == "chain") {
+                state.error = "Chain in Chain is not allowed"
                 return
             }
-            if (hop.isExtraCore() || TypeAccess.isCustomFullConfig(hop) || hop.isXrayFullConfig()) {
-                state.error = vtr(R.string.validation_chain_selector_custom)
+            if (TypeAccess.isCustomFullConfig(hop)) {
+                state.error = vtr(R.string.validation_chain_custom_full_config)
                 return
+            }
+            when {
+                hop is AutoSelector -> {
+                    flushRegular()
+                    segments.add(Segment(1, listOf(id), hop))
+                    totalSelectors++
+                }
+                hop.isXrayFullConfig() -> {
+                    flushRegular()
+                    segments.add(Segment(2, listOf(id), hop))
+                }
+                else -> regularBuf.add(id)
             }
         }
-
-        if (exitIds.any { reads.get(it) is app.rawline.mobile.bg.carrier.NativeCarrier }) {
-            state.error = "A native transport must be the directly connected entry of a chain"
+        flushRegular()
+        if (segments.isEmpty()) {
+            state.error = "The chain has no hops"
             return
         }
 
-        var upstreamTag = ""
-        var upstreamResolvesViaDns = false
-        if (upstreamIds.isNotEmpty()) {
-            upstreamTag = chains.buildOutboundChain(ChainRequest(upstreamIds, Tags.SELECTOR_UPSTREAM_PREFIX, origin = origin))
-            if (state.failed) return
-            upstreamResolvesViaDns = reads.get(upstreamIds.first())?.let(chains::resolvesHostnamesViaDnsRules) == true
+        var prevTag = ""
+        var prevResolvesViaDns = false
+        var selectorIdx = 0
+        for (s in segments.indices) {
+            val seg = segments[s]
+            val isLast = s == segments.lastIndex
+            val onlyWarpLeft = s == segments.lastIndex - 1 && warpWrap && segments.last().kind == 0 &&
+                segments.last().ids == listOf(WarpHop.PROFILE_ID)
+            when (seg.kind) {
+                1 -> {
+                    val selId = seg.ids[0]
+                    val sel = seg.outbound as AutoSelector
+                    val plan = selectorPlans[selId] ?: AutoSelectorPlanner(routing.selectors, clock).plan(selId, sel)
+                    val groupTag = when {
+                        isLast -> Tags.PROXY
+                        onlyWarpLeft -> Tags.WARP_BYPASS
+                        totalSelectors == 1 -> Tags.CHAIN_SELECTOR
+                        else -> hopTag(Tags.CHAIN_SELECTOR, selectorIdx)
+                    }
+                    val poolPrefix = if (totalSelectors == 1) Tags.POOL_CHAIN_PREFIX else "${Tags.POOL_CHAIN_PREFIX}$selectorIdx"
+                    val request = SelectorGroupRequest(groupTag, prevTag, prevResolvesViaDns, landsOnProxy = !isLast, poolPrefix = poolPrefix)
+                    buildAutoSelectorGroup(state, chains, reads, sel, selId, plan, request)
+                    if (state.failed) return
+                    prevTag = groupTag
+                    prevResolvesViaDns = request.headsResolveViaDns
+                    selectorIdx++
+                }
+                2 -> {
+                    val segTag = when {
+                        isLast -> Tags.PROXY
+                        onlyWarpLeft -> Tags.WARP_BYPASS
+                        else -> hopTag("seg", s)
+                    }
+                    chains.buildIsolatedXrayFullConfig(seg.outbound!!, segTag, -1, -1, prevTag, allowExplicit = false)
+                    if (state.failed) return
+                    prevTag = segTag
+                    prevResolvesViaDns = false
+                }
+                else -> {
+                    val exitFirst = seg.ids.asReversed()
+                    if (exitFirst.any { it != WarpHop.PROFILE_ID && reads.get(it) is app.rawline.mobile.bg.carrier.NativeCarrier } && prevTag.isNotEmpty()) {
+                        state.error = "A native transport must be the directly connected entry of a chain"
+                        return
+                    }
+                    val segPrefix = when {
+                        isLast -> Tags.MAIN_CHAIN_PREFIX
+                        s == 0 && totalSelectors > 0 -> Tags.SELECTOR_UPSTREAM_PREFIX
+                        else -> hopTag("seg", s)
+                    }
+                    val outTag = chains.buildOutboundChain(
+                        ChainRequest(
+                            exitFirst, segPrefix, includeProxy = isLast, warpWrap = isLast && warpWrap, origin = origin,
+                            tailDetour = prevTag, tailResolvesViaDns = prevResolvesViaDns, allowEmbed = false,
+                        ),
+                    )
+                    if (state.failed) return
+                    prevTag = outTag
+                    prevResolvesViaDns = exitFirst.first().takeIf { it != WarpHop.PROFILE_ID }
+                        ?.let { reads.get(it)?.let(chains::resolvesHostnamesViaDnsRules) } == true
+                }
+            }
         }
-
-        val onlyWarp = exitIds == listOf(WarpHop.PROFILE_ID)
-        val groupTag = when {
-            exitIds.isEmpty() -> Tags.PROXY
-            onlyWarp -> Tags.WARP_BYPASS
-            else -> Tags.CHAIN_SELECTOR
-        }
-        val request = SelectorGroupRequest(groupTag, upstreamTag, upstreamResolvesViaDns, landsOnProxy = exitIds.isNotEmpty())
-        buildAutoSelectorGroup(state, chains, reads, selector, selectorId, plan, request)
-        if (state.failed || exitIds.isEmpty()) return
-        if (onlyWarp) {
-            buildWarpInFrontOfSelector(state)
-            return
-        }
-        chains.buildOutboundChain(
-            ChainRequest(
-                exitIds, Tags.MAIN_CHAIN_PREFIX, includeProxy = true, warpWrap = warpWrap, origin = origin,
-                tailDetour = groupTag, tailResolvesViaDns = request.headsResolveViaDns,
-            ),
-        )
     }
 
     /**
@@ -1209,7 +1271,7 @@ class ConfigGenerator @JvmOverloads constructor(
             val tag = if (planned.runningTag.isNotEmpty()) planned.runningTag else chains.buildOutboundChain(
                 ChainRequest(
                     planned.hopIds,
-                    hopTag(Tags.POOL_CHAIN_PREFIX, idx),
+                    hopTag(request.poolPrefix, idx),
                     singToXrayPort = if (bridges.singToXray) bridgePorts[portIdx++] else -1,
                     xrayToSingPort = if (bridges.xrayToSing) bridgePorts[portIdx++] else -1,
                     xrayFullConfigPort = if (bridges.xrayFullConfig) bridgePorts[portIdx++] else -1,
@@ -1220,8 +1282,8 @@ class ConfigGenerator @JvmOverloads constructor(
                 ),
             )
             if (state.failed) return
-            // buildOutboundChain has one Xray config slot; drain it per member.
-            if (bridges.xrayFullConfig) {
+            // buildOutboundChain has one Xray config slot; drain it per member (isolated upstream builds push directly).
+            if (bridges.xrayFullConfig && !viaUpstream) {
                 if (state.xrayConfig.isEmpty()) {
                     state.error = "Custom Xray full config member produced no Xray config"
                     return
