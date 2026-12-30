@@ -40,7 +40,6 @@ object WarpPresets {
 
     /** HTTP/3 over UDP and HTTP/2 over TCP alike. */
     @JvmField
-    @JvmField
     val MASQUE_PRIMARY_PORTS: List<Int> = listOf(443, 500, 1701, 4500)
 
     @JvmField
