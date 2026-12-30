@@ -60,7 +60,7 @@
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/baseline_public_24"
             app:key="handshake_region"
-            app:title="Регион Psiphon (напрямую)"
+            app:title="Регион Psiphon"
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
         <Preference

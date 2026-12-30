@@ -492,9 +492,10 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         var target = (targets.firstOrNull { it.first == form?.groupId } ?: targets.first()).first
         var server = form?.serverId ?: serverId
         var serverTitle = form?.serverName ?: serverName
-        var usePsiphon = form?.handshakeRegion?.isNotEmpty() == true
-        var psiphonRegion = form?.handshakeRegion?.ifEmpty { "DE" } ?: "DE"
+        var usePsiphon = form?.handshakeRegion?.isNotEmpty() == true && (form?.serverId ?: 0L) <= 0L
+        var psiphonRegion = form?.handshakeRegion.orEmpty()
         val psiphonRegions = listOf(
+            "" to "Как у сервера (без Psiphon)",
             "DE" to "🇩🇪 Германия (DE)",
             "NL" to "🇳🇱 Нидерланды (NL)",
             "US" to "🇺🇸 США (US)",
@@ -591,10 +592,11 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 server > 0 -> ru("через «$serverTitle»")
                 else -> ru("Напрямую, без сервера")
             }
-            regionRow.visibility = if (usePsiphon) View.VISIBLE else View.GONE
-            regionRow.text = ru("Страна") + ": " + (psiphonRegions.firstOrNull { it.first == psiphonRegion }?.second ?: psiphonRegion)
-            chain.visibility = if (!usePsiphon && server > 0) View.VISIBLE else View.GONE
             val masque = if (!usePsiphon && server > 0 && mode() == WarpClient.TUNNEL_MASQUE) View.VISIBLE else View.GONE
+            regionRow.visibility = if (usePsiphon || masque == View.VISIBLE) View.VISIBLE else View.GONE
+            if (usePsiphon && psiphonRegion.isEmpty()) psiphonRegion = "DE"
+            regionRow.text = ru("Страна Psiphon") + ": " + (psiphonRegions.firstOrNull { it.first == psiphonRegion }?.second ?: psiphonRegion)
+            chain.visibility = if (!usePsiphon && server > 0) View.VISIBLE else View.GONE
             handshakeOnly.visibility = masque
             val direct = masque == View.VISIBLE && handshakeOnly.isChecked
             // Only a connection that starts at the server changes the region.
@@ -651,13 +653,14 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
         regionRow = link {
+            val shown = if (usePsiphon) psiphonRegions.filter { it.first.isNotEmpty() } else psiphonRegions
             MobileSelector.show(
                 context,
                 ru("Страна Psiphon"),
-                psiphonRegions.map { it.second },
-                psiphonRegions.indexOfFirst { it.first == psiphonRegion }.coerceAtLeast(0),
+                shown.map { it.second },
+                shown.indexOfFirst { it.first == psiphonRegion }.coerceAtLeast(0),
             ) { idx ->
-                psiphonRegion = psiphonRegions[idx].first
+                psiphonRegion = shown[idx].first
                 showServer()
             }
         }
@@ -705,7 +708,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 serverTitle,
                 !usePsiphon && chain.isChecked,
                 !usePsiphon && handshakeOnly.isChecked,
-                if (usePsiphon) psiphonRegion else "",
+                if (usePsiphon || (server > 0 && mode() == WarpClient.TUNNEL_MASQUE)) psiphonRegion else "",
             )
         }
         readForm = ::read

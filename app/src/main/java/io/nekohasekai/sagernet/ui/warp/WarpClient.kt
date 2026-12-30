@@ -292,7 +292,7 @@ object WarpClient {
             val region = handshakeRegion.trim().uppercase()
             if (outbound is Masque) {
                 outbound.handshake_region = region
-                outbound.detour_handshake_only = region.isEmpty() && handshakeOnly
+                outbound.detour_handshake_only = handshakeOnly
             }
             progress(
                 ru(
@@ -321,7 +321,7 @@ object WarpClient {
                         outbound.serverPort = defaultPort
                     }
                 }
-                if (!check.connected && !check.unsupported && defaultPort != 2408) {
+                if (!check.connected && !check.unsupported && defaultPort != 2408 && outbound.handshake_region.isEmpty()) {
                     // Fallback to Cloudflare's alternate MASQUE port 2408 when 443 is blocked.
                     outbound.serverPort = 2408
                     progress(ru("Проверяю MASQUE (порт 2408)…"))
