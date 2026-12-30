@@ -1349,6 +1349,7 @@ class ConfigGenerator @JvmOverloads constructor(
         // Never the latency test URL: that one is fetched through the proxy and is routinely blocked directly.
         val connectivityUrl = selector.connectivityURL.ifEmpty { settings.directTestUrl }
         if (connectivityUrl.isNotEmpty()) group["connectivity_url"] = connectivityUrl
+        if (viaUpstream) group["upstream"] = request.upstreamTag
         if (selector.balance) {
             group["balance"] = true
             group["balance_mode"] = selector.balanceMode
