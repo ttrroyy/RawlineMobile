@@ -2020,8 +2020,11 @@ class MobileHomeFragment : ToolbarFragment() {
             option(getString(R.string.qmobile_qr),R.drawable.ic_mobile_qr) { app.rawline.mobile.widget.QRCodeDialog(link,profile.displayName()).show(parentFragmentManager,"profile-qr") },
             option("JSON",R.drawable.ic_mobile_json) { copy(org.json.JSONObject(profile.outbound.exportToJson().toCompact()).toString(2)) },
         )
-        if ((profile.outbound as? app.rawline.mobile.outbound.types.WireGuard)?.exportWireGuardConf() != null)
-            options += option(getString(R.string.wireguard_export), R.drawable.ic_mobile_json) { host().exportWireGuard(profile.id) }
+        val wgOutbound = profile.outbound as? app.rawline.mobile.outbound.types.WireGuard
+        if (wgOutbound?.exportWireGuardConf() != null) {
+            val label = if (wgOutbound.enable_amnezia) ru("Экспорт AmneziaWG (.conf)") else getString(R.string.wireguard_export)
+            options += option(label, R.drawable.ic_mobile_json) { host().exportWireGuard(profile.id, wgOutbound.enable_amnezia) }
+        }
         swipe.showShareChoices(*options.toTypedArray())
     }
     private fun groupMenu(group: ProxyGroup, anchor: View) {

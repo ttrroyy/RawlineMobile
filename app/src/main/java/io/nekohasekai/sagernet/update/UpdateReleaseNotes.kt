@@ -8,8 +8,9 @@ import org.json.JSONObject
 
 /** Verification metadata travels in the GitHub release body, without a downloadable sidecar. */
 object UpdateReleaseNotes {
-    const val START = "<!-- rawline-update\n"
-    const val END = "\n-->"
+    const val START = "<!-- rawline-update"
+    const val END = "-->"
+    private val START_REGEX = Regex("<!--\\s*rawline-update\\s+")
     private const val MAX_LENGTH = 256 * 1024
     private val HTML_COMMENT = Regex("<!--[\\s\\S]*?-->")
     private val HEADING = Regex("^\\s*(#{1,4})\\s+(.+?)\\s*$")
@@ -19,25 +20,23 @@ object UpdateReleaseNotes {
     private val MD_BOLD = Regex("\\*\\*([^*]+)\\*\\*")
     private val MD_CODE = Regex("`([^`]+)`")
 
-    fun containsMetadata(body: String) = body.replace("\r\n", "\n").contains(START)
+    fun containsMetadata(body: String) = START_REGEX.containsMatchIn(body.replace("\r\n", "\n"))
 
     fun metadata(releaseBody: String): JSONObject? {
         val body = releaseBody.replace("\r\n", "\n")
-        val start = body.indexOf(START)
-        if (start < 0) return null
-        require(body.indexOf(START, start + START.length) < 0) { "Duplicate update metadata" }
-        val content = start + START.length
+        val match = START_REGEX.find(body) ?: return null
+        require(START_REGEX.find(body, match.range.last + 1) == null) { "Duplicate update metadata" }
+        val content = match.range.last + 1
         val end = body.indexOf(END, content)
         require(end >= content && end - content <= MAX_LENGTH) { "Invalid update metadata" }
-        return JSONObject(body.substring(content, end))
+        return JSONObject(body.substring(content, end).trim())
     }
 
     fun visible(releaseBody: String): String {
         val body = releaseBody.replace("\r\n", "\n")
-        val start = body.indexOf(START)
-        if (start < 0) return body.trim()
-        val end = body.indexOf(END, start + START.length)
-        return (body.substring(0, start) + if (end < 0) "" else body.substring(end + END.length)).trim()
+        val match = START_REGEX.find(body) ?: return body.trim()
+        val end = body.indexOf(END, match.range.last + 1)
+        return (body.substring(0, match.range.first) + if (end < 0) "" else body.substring(end + END.length)).trim()
     }
 
     /** Extracts the "Что нового..." section and formats bullet items cleanly without raw Markdown syntax. */

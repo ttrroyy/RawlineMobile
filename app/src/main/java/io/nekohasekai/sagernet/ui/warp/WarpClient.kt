@@ -307,7 +307,20 @@ object WarpClient {
             if (!check.connected && !check.unsupported && outbound is Masque) {
                 val defaultPort = outbound.serverPort
                 val defaultHttpVersion = outbound.http_version
-                if (!outbound.detour_handshake_only && outbound.handshake_region.isEmpty()) {
+                val defaultSni = outbound.tls.server_name
+                if (defaultSni.isEmpty()) {
+                    // Some networks reject a TLS ClientHello without SNI with handshake_failure.
+                    outbound.tls.server_name = "masque.cloudflareclient.com"
+                    progress(ru("Проверяю MASQUE (SNI: masque.cloudflareclient.com)…"))
+                    val sniCheck = check(outbound, serverId)
+                    if (sniCheck.connected || sniCheck.unsupported) {
+                        check = sniCheck
+                    } else {
+                        details += "$title (SNI): ${sniCheck.error}"
+                        outbound.tls.server_name = defaultSni
+                    }
+                }
+                if (!check.connected && !check.unsupported && !outbound.detour_handshake_only && outbound.handshake_region.isEmpty()) {
                     // When a server blocks outbound UDP (QUIC), MASQUE over HTTP/2 (TCP:443) works over pure TCP.
                     outbound.http_version = 2
                     outbound.serverPort = 443

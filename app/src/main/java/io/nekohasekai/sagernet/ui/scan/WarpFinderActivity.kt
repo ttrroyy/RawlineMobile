@@ -514,8 +514,18 @@ class WarpFinderActivity : ThemedActivity() {
             val context = holder.itemView.context
             val unknown = "—"
             holder.binding.address.text = if (entry.port > 0) Hosts.displayAddress(entry.cidr, entry.port) else entry.cidr
-            // The port column shows the node here.
-            holder.binding.port.text = hit.node.ifEmpty { unknown }
+            // The port column shows the node here; DME indicates DPI throttling/block.
+            val isDme = hit.node.equals("DME", ignoreCase = true)
+            holder.binding.port.text = when {
+                isDme -> "DME (DPI)"
+                hit.node.isEmpty() -> unknown
+                else -> hit.node
+            }
+            holder.binding.port.setTextColor(
+                if (isDme) com.google.android.material.color.MaterialColors.getColor(
+                    context, androidx.appcompat.R.attr.colorError, 0xFFF59E0B.toInt()
+                ) else MobilePalette.text
+            )
             holder.binding.first.text = if (entry.latencyMs > 0) context.getString(R.string.scan_value_ms, entry.latencyMs) else unknown
             holder.binding.second.text = if (entry.lossPct >= 0) context.getString(R.string.scan_value_percent, entry.lossPct) else unknown
             val opacity = if (filter.passes(hit.node)) 1f else MUTED_ALPHA

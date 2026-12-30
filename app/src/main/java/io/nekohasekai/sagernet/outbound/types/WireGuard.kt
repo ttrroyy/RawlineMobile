@@ -846,11 +846,15 @@ class WireGuard : Outbound("wireguard") {
     }
 
     fun exportWireGuardConf(): String? {
-        if (enable_amnezia || obfsType().isNotEmpty() || peer.reserved.isNotEmpty()) return null
-        val keepalive = peer.persistent_keepalive
-        if (keepalive.isNotEmpty() && keepalive.toIntOrNull() == null) return null
+        if (obfsType().isNotEmpty()) return null
+        val keepalive = peer.persistent_keepalive.trim()
+        if (keepalive.isNotEmpty() && WireGuardChecks.wireguardKeepalive(keepalive).isNotEmpty()) return null
         val endpoint = Hosts.displayAddress(peer.address, peer.port)
-        val values = listOf(private_key, peer.public_key, peer.pre_shared_key, address.joinToString(), dns.joinToString(), endpoint)
+        val values = listOf(
+            private_key, peer.public_key, peer.pre_shared_key, address.joinToString(), dns.joinToString(), endpoint,
+            h1, h2, h3, h4, i1, i2, i3, i4, i5, header_protection_key, content_padding_addition,
+            rekey_after_time, rekey_timeout, reject_after_time, keepalive_timeout, max_handshake_attempts,
+        )
         if (values.any { '\r' in it || '\n' in it }) return null
         return buildString {
             appendLine("[Interface]")
@@ -858,6 +862,33 @@ class WireGuard : Outbound("wireguard") {
             appendLine("Address = ${address.joinToString()}")
             if (dns.isNotEmpty()) appendLine("DNS = ${dns.joinToString()}")
             if (mtu > 0) appendLine("MTU = $mtu")
+            if (enable_amnezia) {
+                if (jc > 0) appendLine("Jc = $jc")
+                if (jmin > 0) appendLine("Jmin = $jmin")
+                if (jmax > 0) appendLine("Jmax = $jmax")
+                if (s1 > 0) appendLine("S1 = $s1")
+                if (s2 > 0) appendLine("S2 = $s2")
+                if (s3 > 0) appendLine("S3 = $s3")
+                if (s4 > 0) appendLine("S4 = $s4")
+                if (h1.isNotEmpty()) appendLine("H1 = $h1")
+                if (h2.isNotEmpty()) appendLine("H2 = $h2")
+                if (h3.isNotEmpty()) appendLine("H3 = $h3")
+                if (h4.isNotEmpty()) appendLine("H4 = $h4")
+                if (i1.isNotEmpty()) appendLine("I1 = $i1")
+                if (i2.isNotEmpty()) appendLine("I2 = $i2")
+                if (i3.isNotEmpty()) appendLine("I3 = $i3")
+                if (i4.isNotEmpty()) appendLine("I4 = $i4")
+                if (i5.isNotEmpty()) appendLine("I5 = $i5")
+                if (header_protection_key.isNotEmpty()) appendLine("HeaderProtectionKey = $header_protection_key")
+                if (content_padding_addition.isNotEmpty()) appendLine("ContentPaddingAddition = $content_padding_addition")
+                if (rekey_after_time.isNotEmpty()) appendLine("RekeyAfterTime = $rekey_after_time")
+                if (rekey_timeout.isNotEmpty()) appendLine("RekeyTimeout = $rekey_timeout")
+                if (reject_after_time.isNotEmpty()) appendLine("RejectAfterTime = $reject_after_time")
+                if (keepalive_timeout.isNotEmpty()) appendLine("KeepaliveTimeout = $keepalive_timeout")
+                if (max_handshake_attempts.isNotEmpty()) appendLine("MaxHandshakeAttempts = $max_handshake_attempts")
+                if (random_trailers) appendLine("RandomTrailers = true")
+                if (disable_cookies) appendLine("DisableCookies = true")
+            }
             appendLine()
             appendLine("[Peer]")
             appendLine("PublicKey = ${peer.public_key}")
@@ -865,6 +896,7 @@ class WireGuard : Outbound("wireguard") {
             appendLine("AllowedIPs = ${peer.allowedNetworks().joinToString()}")
             appendLine("Endpoint = $endpoint")
             if (keepalive.isNotEmpty()) appendLine("PersistentKeepalive = $keepalive")
+            if (peer.reserved.isNotEmpty()) appendLine("# Reserved = ${peer.reserved.joinToString(",")}")
         }
     }
 

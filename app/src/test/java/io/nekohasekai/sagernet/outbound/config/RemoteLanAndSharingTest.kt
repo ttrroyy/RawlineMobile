@@ -73,6 +73,57 @@ class RemoteLanAndSharingTest {
         assertFalse(app.rawline.mobile.outbound.types.WireGuard().parseFromLink(config.replace("10.8.0.0/24", "invalid")))
     }
 
+    @Test fun amneziaAndWarpConfExportRoundTrips() {
+        val config = """
+            [Interface]
+            PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+            Address = 172.16.0.2/32, 2606:4700:110::2/128
+            DNS = 1.1.1.1, 1.0.0.1
+            MTU = 1280
+            Jc = 4
+            Jmin = 40
+            Jmax = 70
+            S1 = 0
+            S2 = 0
+            H1 = 1
+            H2 = 2
+            H3 = 3
+            H4 = 4
+            I1 = <b 0x01020304>
+            RandomTrailers = true
+            DisableCookies = true
+
+            [Peer]
+            PublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=
+            AllowedIPs = 0.0.0.0/0, ::/0
+            Endpoint = 162.159.192.1:2408
+            PersistentKeepalive = 22-30
+        """.trimIndent()
+        val wg = app.rawline.mobile.outbound.types.WireGuard()
+        assertTrue(wg.parseFromLink(config))
+        wg.peer.reserved = mutableListOf(12, 34, 56)
+        val exported = wg.exportWireGuardConf()
+        assertNotNull(exported)
+        exported!!
+        assertTrue(exported.contains("Jc = 4"))
+        assertTrue(exported.contains("I1 = <b 0x01020304>"))
+        assertTrue(exported.contains("RandomTrailers = true"))
+        assertTrue(exported.contains("DisableCookies = true"))
+        assertTrue(exported.contains("PersistentKeepalive = 22-30"))
+        assertTrue(exported.contains("# Reserved = 12,34,56"))
+        val reimported = app.rawline.mobile.outbound.types.WireGuard()
+        assertTrue(reimported.parseFromLink(exported))
+        assertTrue(reimported.enable_amnezia)
+        assertEquals(4, reimported.jc)
+        assertEquals(40, reimported.jmin)
+        assertEquals(70, reimported.jmax)
+        assertEquals("<b 0x01020304>", reimported.i1)
+        assertTrue(reimported.random_trailers)
+        assertTrue(reimported.disable_cookies)
+        assertEquals("22-30", reimported.peer.persistent_keepalive)
+        assertEquals(1280, reimported.mtu)
+    }
+
     @Test fun wireGuardRoutesBrowsersByDomainAndAppsByPackage() {
         val wg = app.rawline.mobile.outbound.types.WireGuard()
         assertTrue(wg.parseFromLink("""

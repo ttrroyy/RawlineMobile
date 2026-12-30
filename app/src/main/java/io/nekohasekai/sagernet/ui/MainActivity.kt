@@ -119,11 +119,11 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    fun exportWireGuard(profileId: Long) {
+    fun exportWireGuard(profileId: Long, isAmnezia: Boolean = false) {
         if (wireGuardExportProfile != 0L) return
         wireGuardExportProfile = profileId
         try {
-            wireGuardDocument.launch("wireguard.conf")
+            wireGuardDocument.launch(if (isAmnezia) "amneziawg.conf" else "wireguard.conf")
         } catch (_: ActivityNotFoundException) {
             wireGuardExportProfile = 0L
             snackbar(R.string.wireguard_export_failed).show()
