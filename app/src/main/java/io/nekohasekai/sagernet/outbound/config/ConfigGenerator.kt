@@ -168,7 +168,7 @@ class ConfigGenerator @JvmOverloads constructor(
             (reads.get(id) as? app.rawline.mobile.outbound.types.Custom)?.routeOutbound()?.let { reads.overrides[id] = it }
         }
         val chains = ChainBuilder(reads, buildContext, state, if (settings.enableWarp) warpHop() else null)
-        calculatePrerequisites(state, chains, reads, profile, profileId, route, landing, front, allSelectorBuilds, selectorPlans.isNotEmpty())
+        calculatePrerequisites(state, chains, reads, profile, profileId, route, landing, front, allSelectorBuilds, selectorPlans.values)
         if (state.failed) return GeneratedConfig.failure(state.error)
 
         buildLogSection(state)
@@ -239,7 +239,7 @@ class ConfigGenerator @JvmOverloads constructor(
      */
     private fun calculatePrerequisites(
         state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, profileId: Long, route: RouteProfile,
-        landingProxyId: Long, frontProxyId: Long, selectorBuild: List<Long>, hasSelectors: Boolean,
+        landingProxyId: Long, frontProxyId: Long, selectorBuild: List<Long>, selectorPlans: Collection<AutoSelectorPlan>,
     ) {
         val pre = state.prerequisites
         if (settings.enableWarp && chosenWarp == null && (settings.warpProfile > 0 || WarpHop.missing(settings))) {
@@ -255,7 +255,7 @@ class ConfigGenerator @JvmOverloads constructor(
         // Each outbound is wrapped in its group's landing / front proxies exactly like the main chain
         // (buildOutboundsSection), so a server the group only dials through its front proxy is not left bare here.
         var suffix = 0
-        val tunnelExit = if (settings.enableWarp || hasSelectors) -1L else tunnelExitOf(reads, profileId, landingProxyId)
+        val tunnelExit = if (settings.enableWarp || selectorPlans.isNotEmpty()) -1L else tunnelExitOf(reads, profileId, landingProxyId)
         for (id in route.usedOutboundIds()) {
             if (id < 0) continue
             // One identity cannot run twice: a rule to the WARP that already carries everything takes that path.
@@ -329,7 +329,7 @@ class ConfigGenerator @JvmOverloads constructor(
             }
         }
 
-        for (id in groupProxyIds(landingProxyId, frontProxyId, plan)) {
+        for (id in groupProxyIds(landingProxyId, frontProxyId, selectorPlans)) {
             if (id <= 0) continue
             val groupProxy = reads.get(id) ?: continue
             if (chains.usesXrayCore(groupProxy)) state.proxyUsesXray = true
@@ -391,13 +391,16 @@ class ConfigGenerator @JvmOverloads constructor(
      * The landing / front proxies the main path dials: the given pair, or for an auto-selector those of the groups its
      * built members came from, each once.
      */
-    private fun groupProxyIds(landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?): Collection<Long> {
-        if (plan == null) return listOf(frontProxyId, landingProxyId)
+    private fun groupProxyIds(landingProxyId: Long, frontProxyId: Long, plans: Collection<AutoSelectorPlan>): Collection<Long> {
         val ids = LinkedHashSet<Long>()
-        for (id in plan.build) {
-            val group = plan.groupOf(id) ?: continue
-            ids.add(group.frontProxyId)
-            ids.add(group.landingProxyId)
+        ids.add(frontProxyId)
+        ids.add(landingProxyId)
+        for (plan in plans) {
+            for (id in plan.build) {
+                val group = plan.groupOf(id) ?: continue
+                ids.add(group.frontProxyId)
+                ids.add(group.landingProxyId)
+            }
         }
         return ids
     }
