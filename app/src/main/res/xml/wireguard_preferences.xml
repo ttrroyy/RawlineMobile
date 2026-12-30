@@ -166,6 +166,12 @@
             app:persistent="false"
             app:summary="@string/amnezia_quic_signature_sum"
             app:title="@string/amnezia_quic_signature" />
+        <Preference
+            app:icon="@drawable/ic_baseline_manage_search_24"
+            app:key="amneziaAutoTune"
+            app:persistent="false"
+            app:summary="Перебирает клиентские пресеты (QUIC, QUIC+, DNS, STUN, Random), не меняя S1–S4 и H1–H4"
+            app:title="Подобрать маскировку AWG" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_texture_24"
             app:key="i1"

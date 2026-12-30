@@ -140,6 +140,11 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
             true
         }
 
+        findPreference<Preference>(KEY_AUTO_TUNE)?.setOnPreferenceClickListener { button ->
+            autoTuneMasking(this, button)
+            true
+        }
+
         findPreference<Preference>(KEY_WARP_FIND)?.setOnPreferenceClickListener {
             ScannerUi.findWarpEndpoint(this@WireGuardSettingsActivity, warpFinder) { validationOutbound() }
             true
@@ -263,8 +268,85 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
         }
     }
 
+    private data class AwgPreset(val name: String, val jc: Int, val jmin: Int, val jmax: Int, val packets: List<String>)
+
+    private fun autoTuneMasking(screen: PreferenceFragmentCompat, button: Preference) {
+        val base = validationOutbound() as? WireGuard ?: return
+        if (base.private_key.isBlank() || base.peer.public_key.isBlank() || base.peer.address.isBlank() || base.peer.port <= 0) {
+            MobileAlertDialogBuilder(this)
+                .setTitle("Подобрать маскировку AWG")
+                .setMessage("Сначала заполните ключи и адрес сервера в основных настройках WireGuard.")
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        val idle = button.summary
+        button.isEnabled = false
+        button.summary = "Подготовка пресетов…"
+        lifecycleScope.launch {
+            val quicPackets = WarpClient.generateCamouflage().getOrDefault(emptyList())
+            val presets = buildList {
+                if (quicPackets.isNotEmpty()) {
+                    add(AwgPreset("QUIC", 4, 40, 70, quicPackets))
+                    add(AwgPreset("QUIC+", 6, 50, 150, quicPackets))
+                }
+                add(AwgPreset("DNS", 4, 40, 80, listOf("<r 2><b 0x01000001000000000000037777770a636c6f7564666c61726503636f6d0000010001>")))
+                add(AwgPreset("STUN", 5, 40, 100, listOf("<b 0x000100002112a442><r 12>")))
+                add(AwgPreset("Random", 8, 64, 256, emptyList()))
+            }
+            var winner: Pair<AwgPreset, Int>? = null
+            for (preset in presets) {
+                button.summary = "Проверяю ${preset.name}…"
+                val candidate = WireGuard().apply {
+                    parseFromJson(base.exportToJson())
+                    enable_amnezia = true
+                    jc = preset.jc
+                    jmin = preset.jmin
+                    jmax = preset.jmax
+                    i1 = preset.packets.getOrElse(0) { "" }
+                    i2 = preset.packets.getOrElse(1) { "" }
+                    i3 = preset.packets.getOrElse(2) { "" }
+                    i4 = preset.packets.getOrElse(3) { "" }
+                    i5 = preset.packets.getOrElse(4) { "" }
+                }
+                val result = WarpClient.check(candidate, 0L)
+                if (result.connected) {
+                    winner = preset to result.latency
+                    break
+                }
+            }
+            button.summary = idle
+            button.isEnabled = true
+            val target = supportFragmentManager.findFragmentById(R.id.settings) as? PreferenceFragmentCompat ?: screen
+            if (winner != null) {
+                val (preset, latency) = winner
+                target.setFieldText("jc", preset.jc.toString())
+                target.setFieldText("jmin", preset.jmin.toString())
+                target.setFieldText("jmax", preset.jmax.toString())
+                SIGNATURE_FIELDS.forEachIndexed { i, key -> target.setFieldText(key, preset.packets.getOrElse(i) { "" }) }
+                target.findPreference<TwoStatePreference>("enable_amnezia")?.let {
+                    it.isChecked = true
+                    showAmnezia(target, true)
+                }
+                form?.refresh()
+                MobileAlertDialogBuilder(this@WireGuardSettingsActivity)
+                    .setTitle("Подбор маскировки AWG")
+                    .setMessage("Подошёл вариант ${preset.name} ($latency мс). Параметры Jc/Jmin/Jmax и I1–I5 заполнены.")
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            } else {
+                MobileAlertDialogBuilder(this@WireGuardSettingsActivity)
+                    .setTitle("Подбор маскировки AWG")
+                    .setMessage("Ни один клиентский пресет (QUIC, QUIC+, DNS, STUN, Random) не подключился. Возможно, в сети полностью закрыт UDP – попробуйте WARP MASQUE или другой адрес.")
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
+        }
+    }
+
     private companion object {
         const val KEY_QUIC_SIGNATURE = "amneziaQuicSignature"
+        const val KEY_AUTO_TUNE = "amneziaAutoTune"
         const val KEY_WARP_FIND = "warpFind"
         const val WARP_HOST_SUFFIX = ".cloudflareclient.com"
         val SIGNATURE_FIELDS = listOf("i1", "i2", "i3", "i4", "i5")
