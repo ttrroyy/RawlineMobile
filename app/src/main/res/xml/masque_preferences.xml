@@ -57,6 +57,12 @@
             app:key="detour_handshake_only"
             app:summary="@string/masque_detour_handshake_only_sum"
             app:title="@string/masque_detour_handshake_only" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/baseline_public_24"
+            app:key="handshake_region"
+            app:title="Регион Psiphon (напрямую)"
+            app:defaultValue=""
+            app:useSimpleSummaryProvider="true" />
         <Preference
             app:icon="@drawable/ic_file_cloud_queue"
             app:key="warpGenerate"

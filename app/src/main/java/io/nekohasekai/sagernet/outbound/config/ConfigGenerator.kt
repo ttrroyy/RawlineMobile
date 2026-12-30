@@ -1762,10 +1762,10 @@ class ConfigGenerator @JvmOverloads constructor(
                 ),
             ), RouteRuleOriginKind.TUN_GUARD)
         }
-        val skipTcpSniff = settings.sniffRouteOnly && state.endpoints.isNotEmpty() && !rulesNeedTcpSniff(profileRules.filterIsInstance<JsonObject>())
+        val skipTcpSniff = settings.sniffRouteOnly && !rulesNeedTcpSniff(profileRules.filterIsInstance<JsonObject>())
         if (skipTcpSniff) {
-            // Keep UDP (DNS/QUIC) and TCP/53 DNS sniffing, while letting non-DNS TCP flows use sing-box's
-            // L3 PreMatchFlow directly into WireGuard/VPN endpoints without double TCP termination.
+            // Keep UDP (DNS/QUIC) and TCP/53 DNS sniffing, while letting non-DNS TCP flows bypass extra TCP
+            // sniffing/termination across all protocols (WireGuard, qWDTT, relays, etc.) when no domain/protocol rules follow.
             append(jsonObjectOf("network" to "udp", "action" to "sniff"), RouteRuleOriginKind.SNIFF)
             append(jsonObjectOf("network" to "tcp", "port" to 53, "action" to "sniff"), RouteRuleOriginKind.SNIFF)
         } else {

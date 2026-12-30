@@ -33,6 +33,7 @@ class MasqueSettingsActivity : BindingSettingsActivity<Masque>() {
         pbm.int("http_version")
         pbm.bool("disable_version_fallback")
         pbm.bool("detour_handshake_only")
+        pbm.text("handshake_region")
         TlsBlock.bind(pbm)
         QuicBlock.bind(pbm)
         DialBlock.bindQuicOpener(pbm)
@@ -53,6 +54,37 @@ class MasqueSettingsActivity : BindingSettingsActivity<Masque>() {
         numberInput("mtu")
         passwordSummary("private_key")
         multilineInput("address")
+        findPreference<ListPreference>("handshake_region")?.apply {
+            val regions = listOf(
+                "" to "Выкл.",
+                "DE" to "🇩🇪 Германия (DE)",
+                "NL" to "🇳🇱 Нидерланды (NL)",
+                "US" to "🇺🇸 США (US)",
+                "GB" to "🇬🇧 Великобритания (GB)",
+                "FR" to "🇫🇷 Франция (FR)",
+                "FI" to "🇫🇮 Финляндия (FI)",
+                "SE" to "🇸🇪 Швеция (SE)",
+                "CH" to "🇨🇭 Швейцария (CH)",
+                "PL" to "🇵🇱 Польша (PL)",
+                "AT" to "🇦🇹 Австрия (AT)",
+                "CA" to "🇨🇦 Канада (CA)",
+                "JP" to "🇯🇵 Япония (JP)",
+                "SG" to "🇸🇬 Сингапур (SG)",
+                "CZ" to "🇨🇿 Чехия (CZ)",
+                "ES" to "🇪🇸 Испания (ES)",
+                "IT" to "🇮🇹 Италия (IT)",
+                "NO" to "🇳🇴 Норвегия (NO)",
+                "RO" to "🇷🇴 Румыния (RO)",
+                "EE" to "🇪🇪 Эстония (EE)",
+                "LV" to "🇱🇻 Латвия (LV)",
+                "LT" to "🇱🇹 Литва (LT)",
+                "BG" to "🇧🇬 Болгария (BG)",
+                "IE" to "🇮🇪 Ирландия (IE)",
+                "AU" to "🇦🇺 Австралия (AU)",
+            )
+            entries = regions.map { it.second }.toTypedArray()
+            entryValues = regions.map { it.first }.toTypedArray()
+        }
         TlsBlock.setup(this, mustTls = true)
         QuicBlock.setup(this)
 

@@ -1922,7 +1922,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     Toast.makeText(requireContext(), R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
                 }
             }
-            entry(ru("Спидтест"), R.drawable.ic_baseline_speed_24) {
+            entry(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
                 confirmSpeedTest(listOf(profile.id), group.id)
             }
             entry(getString(R.string.service_check), R.drawable.ic_baseline_check_circle_24) {
@@ -2056,7 +2056,7 @@ class MobileHomeFragment : ToolbarFragment() {
                 }
             }
         }
-        entry(ru("Спидтест"), R.drawable.ic_baseline_speed_24) {
+        entry(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
             viewLifecycleOwner.lifecycleScope.launch {
                 val ids = withContext(Dispatchers.IO) { ProfileManager.memberIds(group.id) }
                 if (ids.isEmpty()) return@launch

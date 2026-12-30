@@ -197,7 +197,7 @@ data class GeneratorSettings(
     val warpMasquePrivateKey: String = "",
     val warpMasquePeerPublicKey: String = "",
     val warpMasqueIfcAddrs: List<String> = emptyList(),
-    val warpMasqueSni: String = "consumer-masque.cloudflareclient.com",
+    val warpMasqueSni: String = "",
     /** warp_masque_http_mode: 0 HTTP/3 falling back to HTTP/2, 1 HTTP/3 only, 2 HTTP/2. */
     val warpMasqueHttpMode: Int = 0,
 

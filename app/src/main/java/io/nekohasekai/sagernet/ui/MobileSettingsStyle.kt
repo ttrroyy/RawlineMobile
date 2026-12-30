@@ -79,11 +79,11 @@ object MobileSettingsStyle {
                 val pref = if (position >= 0) (parent.adapter as? PreferenceGroupAdapter)?.getItem(position) else null
                 val category = pref is PreferenceCategory
                 val note = !category && pref?.isSelectable == false && pref.widgetLayoutResource == 0 && pref.icon == null
-                outRect.top = if (category && position > 0) (12 * density).toInt() else 0
+                outRect.top = if (category && position > 0) (8 * density).toInt() else 0
                 outRect.bottom = ((when {
-                    category -> 4
-                    note -> 8
-                    else -> 6
+                    category -> 2
+                    note -> 6
+                    else -> 5
                 }) * density).toInt()
             }
         })
@@ -108,8 +108,14 @@ object MobileSettingsStyle {
                 view.minimumHeight=0
                 // A note's text starts where the headings do, not at the edge of the cards.
                 val side = (16 * density).toInt()
-                view.setPaddingRelative(side, (4 * density).toInt(), side, (4 * density).toInt())
+                view.setPaddingRelative(side, (2 * density).toInt(), side, (2 * density).toInt())
                 if (category) {
+                    (view.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+                        if (lp.topMargin != 0) {
+                            lp.topMargin = 0
+                            view.layoutParams = lp
+                        }
+                    }
                     view.findViewById<TextView>(android.R.id.title)?.let { titleView ->
                         titleView.setPaddingRelative(titleView.paddingStart, 0, titleView.paddingEnd, 0)
                         (titleView.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->

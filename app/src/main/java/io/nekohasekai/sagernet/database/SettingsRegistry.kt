@@ -362,7 +362,7 @@ object SettingsRegistry {
     @JvmField val WARP_MASQUE_PRIVATE_KEY = string("warp_masque_private_key", "")
     @JvmField val WARP_MASQUE_PEER_PUBLIC_KEY = string("warp_masque_peer_public_key", "")
     @JvmField val WARP_MASQUE_IFC_ADDRS = stringList("warp_masque_ifc_addrs", emptyList())
-    @JvmField val WARP_MASQUE_SNI = string("warp_masque_sni", "consumer-masque.cloudflareclient.com")
+    @JvmField val WARP_MASQUE_SNI = string("warp_masque_sni", "")
     /** 0 HTTP/3 with fallback, 1 HTTP/3 only, 2 HTTP/2 (SettingsRepo.h:266). */
     @JvmField val WARP_MASQUE_HTTP_MODE = int("warp_masque_http_mode", 0) { it in 0..2 }
     /** Registration API hosts tried in order; empty = api.cloudflareclient.com. */

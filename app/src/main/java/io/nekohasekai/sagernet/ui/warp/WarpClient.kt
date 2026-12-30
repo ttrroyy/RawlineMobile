@@ -321,20 +321,17 @@ object WarpClient {
                         outbound.serverPort = defaultPort
                     }
                 }
-                if (!check.connected && !check.unsupported) {
-                    // Many VPN servers block outbound UDP:443 (QUIC); Cloudflare MASQUE also listens on 2408, 4500, 500.
-                    for (altPort in listOf(2408, 4500, 500)) {
-                        if (altPort == defaultPort) continue
-                        outbound.serverPort = altPort
-                        progress(ru("Проверяю MASQUE (порт $altPort)…"))
-                        val altCheck = check(outbound, serverId)
-                        if (altCheck.connected || altCheck.unsupported) {
-                            check = altCheck
-                            break
-                        }
-                        details += "$title (:$altPort): ${altCheck.error}"
+                if (!check.connected && !check.unsupported && defaultPort != 2408) {
+                    // Fallback to Cloudflare's alternate MASQUE port 2408 when 443 is blocked.
+                    outbound.serverPort = 2408
+                    progress(ru("Проверяю MASQUE (порт 2408)…"))
+                    val altCheck = check(outbound, serverId)
+                    if (altCheck.connected || altCheck.unsupported) {
+                        check = altCheck
+                    } else {
+                        details += "$title (:2408): ${altCheck.error}"
+                        outbound.serverPort = defaultPort
                     }
-                    if (!check.connected && !check.unsupported) outbound.serverPort = defaultPort
                 }
             }
             if (check.connected || check.unsupported) return Draft(outbound, check, "", "")

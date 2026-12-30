@@ -425,7 +425,7 @@ class WireGuard : Outbound("wireguard") {
             val value = q.valueFully("udp_timeout").trim()
             if (wireguardKeep("udp_timeout", value, Validation.Rules.duration())) udp_timeout = value
         }
-        if (q.has("dns")) dns = QtStrings.splitSkipEmpty(q.valueFully("dns").replace(" ", ""), ",")
+        if (q.has("dns")) dns = QtStrings.splitSkipEmpty(q.valueFully("dns").replace('+', ' ').replace(" ", ""), ",")
 
         if (q.valueFully("enable_amnezia") == "true") enable_amnezia = true
         fun intKey(key: String, max: Long, mustMatchServer: Boolean, set: (Int) -> Unit) {
@@ -542,7 +542,7 @@ class WireGuard : Outbound("wireguard") {
                     mtuSet = true
                 }
                 // The official clients resolve through the INI's DNS; some servers only forward what they resolved.
-                "dns" -> dns = (dns + QtStrings.splitSkipEmpty(value.replace(" ", ""), ",")).toMutableList()
+                "dns" -> dns = (dns + QtStrings.splitSkipEmpty(value.replace('+', ' ').replace(" ", ""), ",")).toMutableList()
                 "publickey" -> peer.public_key = value
                 "presharedkey", "preshared_key", "psk" -> peer.pre_shared_key = value
                 "persistentkeepalive", "persistent_keepalive" ->
