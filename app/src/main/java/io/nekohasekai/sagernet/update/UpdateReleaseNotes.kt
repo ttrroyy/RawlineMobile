@@ -8,9 +8,10 @@ import org.json.JSONObject
 
 /** Verification metadata travels in the GitHub release body, without a downloadable sidecar. */
 object UpdateReleaseNotes {
-    const val START = "<!-- rawline-update"
-    const val END = "-->"
+    const val START = "<!-- rawline-update\n"
+    const val END = "\n-->"
     private val START_REGEX = Regex("<!--\\s*rawline-update\\s+")
+    private const val END_MARKER = "-->"
     private const val MAX_LENGTH = 256 * 1024
     private val HTML_COMMENT = Regex("<!--[\\s\\S]*?-->")
     private val HEADING = Regex("^\\s*(#{1,4})\\s+(.+?)\\s*$")
@@ -27,7 +28,7 @@ object UpdateReleaseNotes {
         val match = START_REGEX.find(body) ?: return null
         require(START_REGEX.find(body, match.range.last + 1) == null) { "Duplicate update metadata" }
         val content = match.range.last + 1
-        val end = body.indexOf(END, content)
+        val end = body.indexOf(END_MARKER, content)
         require(end >= content && end - content <= MAX_LENGTH) { "Invalid update metadata" }
         return JSONObject(body.substring(content, end).trim())
     }
@@ -35,8 +36,8 @@ object UpdateReleaseNotes {
     fun visible(releaseBody: String): String {
         val body = releaseBody.replace("\r\n", "\n")
         val match = START_REGEX.find(body) ?: return body.trim()
-        val end = body.indexOf(END, match.range.last + 1)
-        return (body.substring(0, match.range.first) + if (end < 0) "" else body.substring(end + END.length)).trim()
+        val end = body.indexOf(END_MARKER, match.range.last + 1)
+        return (body.substring(0, match.range.first) + if (end < 0) "" else body.substring(end + END_MARKER.length)).trim()
     }
 
     /** Extracts the "Что нового..." section and formats bullet items cleanly without raw Markdown syntax. */

@@ -35,4 +35,13 @@ class UpdateReleaseNotesTest {
         }
         assertEquals("Release notes", UpdateReleaseNotes.visible(body.substringBefore(UpdateReleaseNotes.END)))
     }
+
+    @Test fun singleLineUpdateMetadataIsAlsoAccepted() {
+        val singleLine = """Release notes
+
+<!-- rawline-update {"schema":1,"versionCode":127999,"assets":{"arm64-v8a":{"sha256":"def"}}} -->"""
+        assertTrue(UpdateReleaseNotes.containsMetadata(singleLine))
+        assertEquals(127999L, UpdateReleaseNotes.metadata(singleLine)!!.getLong("versionCode"))
+        assertEquals("Release notes", UpdateReleaseNotes.visible(singleLine))
+    }
 }
