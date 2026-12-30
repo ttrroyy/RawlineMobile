@@ -49,6 +49,7 @@ object Theme {
     }
 
     private fun surfaceStyle(): Int = when {
+        MobileStyle.material -> R.style.MobileSurfaceMaterial
         MobileStyle.pastel -> if (MobilePalette.light) R.style.MobileSurfacePastelLight else R.style.MobileSurfacePastelDark
         MobileStyle.grey -> R.style.MobileSurfaceNewGrey
         MobileStyle.winter -> R.style.MobileSurfaceNewWinter
@@ -62,6 +63,7 @@ object Theme {
         context.theme.applyStyle(R.style.MobileStyleNew, true)
         // Not forced: only where no surface style has set them already.
         context.theme.applyStyle(if (MobilePalette.light) R.style.MobileWellNewWhite else R.style.MobileWellNewOled, false)
+        if (MobileStyle.material) context.theme.applyStyle(R.style.MobileStyleMaterial, true)
     }
 
     fun applyDialog(context: Context) {

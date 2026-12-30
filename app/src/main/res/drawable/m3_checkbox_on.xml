@@ -1,0 +1,6 @@
+<!-- The Material 3 check box: an 18 dp square with 2 dp corners. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M5,3 H19 A2,2 0 0,1 21,5 V19 A2,2 0 0,1 19,21 H5 A2,2 0 0,1 3,19 V5 A2,2 0 0,1 5,3 Z" android:fillColor="@color/m3_primary" />
+    <path android:pathData="M7,12.3 L10.4,15.7 L17,9" android:strokeColor="@color/m3_on_primary" android:strokeWidth="2" />
+</vector>

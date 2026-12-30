@@ -22,6 +22,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.updatePaddingRelative
 import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceDataStore
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.ui.MobileAlertDialogBuilder as MobileAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
@@ -651,6 +652,7 @@ class MainActivity : ThemedActivity(),
             true
         }
         popup.show()
+        binding.stats.closeWithScreen(popup)
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar {

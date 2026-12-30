@@ -1,0 +1,4 @@
+<!-- A field inside a card: visible on every surface tone, as MobilePalette.well. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/m3_on_surface" android:alpha="0.094" />
+</selector>

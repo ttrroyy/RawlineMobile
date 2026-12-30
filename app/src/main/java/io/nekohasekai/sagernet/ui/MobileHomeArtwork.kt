@@ -33,7 +33,7 @@ class MobileHomeBackdrop : Drawable() {
                 return
             }
             canvas.drawColor(MobilePalette.background)
-            if(!MobilePalette.light) return
+            if(!MobilePalette.light || MobileStyle.material) return
             val w=bounds.width().toFloat(); val h=bounds.height().toFloat()
             val light=Color.argb(26,70,70,90)
             for((x,y,r) in listOf(Triple(.92f,.1f,.85f),Triple(.02f,.48f,.8f),Triple(.8f,.95f,.9f))) {

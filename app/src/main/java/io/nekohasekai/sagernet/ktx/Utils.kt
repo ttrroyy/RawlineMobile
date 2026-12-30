@@ -10,10 +10,12 @@ import android.content.Intent
 import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.annotation.AttrRes
 import androidx.annotation.ColorRes
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
@@ -68,6 +70,31 @@ val app get() = SagerNet.application
 
 val shortAnimTime by lazy {
     app.resources.getInteger(android.R.integer.config_shortAnimTime).toLong()
+}
+
+/**
+ * For a menu opened at this view: its window outlives a recreated activity (the system went dark, say),
+ * and its rows would then act on the destroyed screen. The root view does not tell: the new activity takes it over.
+ */
+fun View.closeWithScreen(popup: PopupMenu) {
+    val forget = onScreenGone(popup::dismiss)
+    popup.setOnDismissListener { forget() }
+}
+
+fun View.closeWithScreen(popup: PopupWindow) {
+    val forget = onScreenGone(popup::dismiss)
+    popup.setOnDismissListener { forget() }
+}
+
+/** Returns what takes the listener off again: the screen would otherwise hold every menu ever opened on it. */
+private fun View.onScreenGone(dismiss: () -> Unit): () -> Unit {
+    val screen = rootView.findViewById<View>(android.R.id.content) ?: this
+    val listener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+        override fun onViewDetachedFromWindow(view: View) = dismiss()
+    }
+    screen.addOnAttachStateChangeListener(listener)
+    return { screen.removeOnAttachStateChangeListener(listener) }
 }
 
 fun View.crossFadeFrom(other: View) {

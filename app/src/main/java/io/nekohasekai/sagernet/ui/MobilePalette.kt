@@ -2,6 +2,7 @@ package app.rawline.mobile.ui
 
 import android.content.Context
 import android.graphics.Color
+import app.rawline.mobile.R
 import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.utils.Theme
 import com.google.android.material.color.MaterialColors
@@ -12,8 +13,10 @@ object MobileStyle {
     val grey get() = DataStore.uiStyle == "grey"
     /** Night blue with falling snow. */
     val winter get() = DataStore.uiStyle == "winter"
+    /** Material You: the system's colours, day or night mode and font. */
+    val material get() = DataStore.uiStyle == "material"
     /** A night palette of its own colours, not the plain black. */
-    val tinted get() = pastel || grey || winter
+    val tinted get() = pastel || grey || winter || material
     /** The neutral palettes, including the stored "classic" from older versions. */
     val new get() = !pastel
     const val modern = true
@@ -23,7 +26,10 @@ object MobilePalette {
     val oled get() = Theme.usingNightMode() && !MobileStyle.tinted
     val light get() = !oled && !Theme.usingNightMode()
     private val lilac = Color.rgb(0x7C, 0x6B, 0xF2)
+    /** A Material 3 role from material_you.xml, read anew each time: the wallpaper can change it. */
+    fun role(color: Int) = androidx.core.content.ContextCompat.getColor(app.rawline.mobile.ktx.app, color)
     val background get() = when {
+        MobileStyle.material -> role(R.color.m3_surface_container)
         MobileStyle.pastel && light -> Color.rgb(255, 228, 214)
         MobileStyle.pastel -> Color.rgb(22, 20, 31)
         MobileStyle.grey -> Color.rgb(35, 37, 41)
@@ -33,12 +39,14 @@ object MobilePalette {
     }
     /** Translucent in the new style: anything that has to hide what is under it uses [solid] or [frosted]. */
     val surface get() = when {
+        MobileStyle.material -> role(R.color.m3_surface_bright)
         MobileStyle.pastel && light -> Color.WHITE
         MobileStyle.pastel -> Color.rgb(42, 36, 62)
         light -> Color.argb(190, 255, 255, 255)
         else -> Color.argb(18, 255, 255, 255)
     }
     val solid get() = when {
+        MobileStyle.material -> role(R.color.m3_surface_container_high)
         MobileStyle.pastel && light -> Color.rgb(255, 247, 252)
         MobileStyle.pastel -> Color.rgb(36, 31, 51)
         MobileStyle.grey -> Color.rgb(45, 48, 53)
@@ -48,6 +56,7 @@ object MobilePalette {
     }
     val toolbar get() = Color.TRANSPARENT
     val text get() = when {
+        MobileStyle.material -> role(R.color.m3_on_surface)
         MobileStyle.pastel && light -> Color.rgb(0x1B, 0x1C, 0x2A)
         MobileStyle.pastel -> Color.rgb(0xF4, 0xF2, 0xFA)
         MobileStyle.grey -> Color.rgb(241, 242, 244)
@@ -56,6 +65,7 @@ object MobilePalette {
         else -> Color.rgb(245, 245, 247)
     }
     val muted get() = when {
+        MobileStyle.material -> role(R.color.m3_on_surface_variant)
         MobileStyle.pastel && light -> Color.rgb(110, 108, 136)
         MobileStyle.pastel -> Color.rgb(176, 170, 198)
         MobileStyle.grey -> Color.rgb(173, 177, 184)
@@ -65,6 +75,7 @@ object MobilePalette {
     }
     /** The dark field inside a card; on true black a lighter one, or it would vanish. */
     val well get() = when {
+        MobileStyle.material -> androidx.core.graphics.ColorUtils.setAlphaComponent(text, 24)
         MobileStyle.pastel && light -> Color.argb(18, 124, 107, 242)
         MobileStyle.pastel -> Color.argb(28, 255, 255, 255)
         light -> Color.argb(16, 0, 0, 0)
@@ -84,6 +95,7 @@ object MobilePalette {
     const val BLUR_DP = 20
     val windowDim get() = if (light) .35f else .6f
     val frosted get() = when {
+        MobileStyle.material -> solid
         MobileStyle.pastel && light -> Color.argb(248, 255, 250, 252)
         MobileStyle.pastel -> Color.argb(248, 24, 20, 36)
         MobileStyle.grey -> Color.argb(248, 35, 37, 41)
@@ -91,7 +103,7 @@ object MobilePalette {
         light -> Color.argb(248, 250, 250, 252)
         else -> Color.argb(248, 0, 0, 0)
     }
-    val outline get() = androidx.core.graphics.ColorUtils.setAlphaComponent(muted,55)
+    val outline get() = androidx.core.graphics.ColorUtils.setAlphaComponent(muted,if (MobileStyle.material) 40 else 55)
 
     internal fun scrollContext(context: Context): Context =
         if (android.os.Build.VERSION.SDK_INT >= 29) context
@@ -128,7 +140,7 @@ object MobilePalette {
         }
 
     @Suppress("UNUSED_PARAMETER")
-    fun accent(context: Context) = if (MobileStyle.pastel) lilac else text
+    fun accent(context: Context) = if (MobileStyle.material) role(R.color.m3_primary) else if (MobileStyle.pastel) lilac else text
 
     /** A row or button: every list row and action in the app. */
     fun rowShape(context: Context): android.graphics.drawable.Drawable = shape(context, rowDp)
@@ -136,13 +148,14 @@ object MobilePalette {
     fun cardShape(context: Context): android.graphics.drawable.Drawable = shape(context, cardDp)
     fun subscriptionActionShape(context: Context, verticalInsetDp: Int = 6): android.graphics.drawable.Drawable {
         val density = context.resources.displayMetrics.density
+        val material = MobileStyle.material
         val press = androidx.core.graphics.ColorUtils.setAlphaComponent(text, 42)
         val frame = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = subscriptionActionDp * density
-            setStroke(density.toInt().coerceAtLeast(1), outline)
+            cornerRadius = (if (material) rowDp else subscriptionActionDp) * density
+            if (!material) setStroke(density.toInt().coerceAtLeast(1), outline)
             setColor(android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf()),
-                intArrayOf(press, press, Color.TRANSPARENT),
+                intArrayOf(press, press, if (material) surface else Color.TRANSPARENT),
             ))
         }
         val x = (2 * density).toInt()

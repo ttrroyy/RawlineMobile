@@ -145,6 +145,61 @@
         <item name="qtSheetColor">#F8181424</item>
         <item name="elevationOverlayEnabled">false</item>
     </style>
+    <!-- Material You: one style for day and night, the m3_ colours follow the system's mode and wallpaper. -->
+    <style name="MobileSurfaceMaterial" parent="MobileSurfaceNewOled">
+        <item name="android:windowBackground">@color/m3_surface_container</item>
+        <item name="android:colorBackground">@color/m3_surface_container</item>
+        <item name="colorPrimary">@color/m3_surface_container</item>
+        <item name="colorPrimaryDark">@color/m3_surface_container</item>
+        <item name="colorSurface">@color/m3_surface_bright</item>
+        <item name="cardElevatedSurfaceColor">@color/m3_surface_bright</item>
+        <item name="colorOnSurface">@color/m3_on_surface</item>
+        <item name="colorOnPrimary">@color/m3_on_surface</item>
+        <item name="android:textColorPrimary">@color/m3_on_surface</item>
+        <item name="android:textColorSecondary">@color/m3_on_surface_variant</item>
+        <item name="colorControlNormal">@color/m3_on_surface_variant</item>
+        <item name="colorAccent">@color/m3_primary</item>
+        <item name="qtWellColor">@color/m3_well</item>
+        <item name="qtSheetColor">@color/m3_surface_container_high</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+    <!-- Over MobileControls and MobileStyleNew: the platform's font and the Material 3 controls. -->
+    <style name="MobileStyleMaterial" parent="">
+        <!-- The system font of a Pixel; other phones fall back to their own. -->
+        <item name="android:fontFamily">google-sans-text</item>
+        <item name="fontFamily">google-sans-text</item>
+        <item name="toolbarStyle">@style/MobileToolbarMaterial</item>
+        <item name="materialButtonStyle">@style/MobileButtonMaterial</item>
+        <item name="switchStyle">@style/MobileSwitchMaterial</item>
+        <item name="android:switchStyle">@style/MobilePlatformSwitchMaterial</item>
+        <item name="checkboxStyle">@style/MobileCheckBoxMaterial</item>
+        <item name="android:checkboxStyle">@style/MobilePlatformCheckBoxMaterial</item>
+        <item name="android:listChoiceIndicatorMultiple">@drawable/m3_checkbox</item>
+        <item name="listChoiceIndicatorMultipleAnimated">@drawable/m3_checkbox</item>
+    </style>
+    <style name="MobileSwitchMaterial" parent="MobileSwitch">
+        <item name="android:thumb">@drawable/m3_switch_thumb</item>
+        <item name="track">@drawable/m3_switch_track</item>
+        <item name="switchMinWidth">52dp</item>
+    </style>
+    <style name="MobilePlatformSwitchMaterial" parent="MobilePlatformSwitch">
+        <item name="android:thumb">@drawable/m3_switch_thumb</item>
+        <item name="android:track">@drawable/m3_switch_track</item>
+        <item name="android:switchMinWidth">52dp</item>
+    </style>
+    <style name="MobileCheckBoxMaterial" parent="MobileCheckBox"><item name="buttonCompat">@drawable/m3_checkbox</item></style>
+    <style name="MobilePlatformCheckBoxMaterial" parent="MobilePlatformCheckBox"><item name="android:button">@drawable/m3_checkbox</item></style>
+    <style name="MobileButtonMaterial" parent="MobileButtonNew">
+        <item name="shapeAppearanceOverlay">@style/MobileButtonMaterialShape</item>
+        <item name="backgroundTint">@color/m3_button_fill</item>
+        <item name="android:textColor">@color/m3_button_text</item>
+        <item name="iconTint">@color/m3_button_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="MobileButtonMaterialShape" parent=""><item name="cornerSize">50%</item></style>
+    <style name="MobileToolbarMaterial" parent="MobileToolbarNew"><item name="titleTextAppearance">@style/MobileToolbarMaterialTitle</item></style>
+    <style name="MobileToolbarMaterialTitle" parent="MobileToolbarNewTitle"><item name="android:textSize">22sp</item><item name="android:textStyle">normal</item></style>
     <style name="Theme.SagerNet.Pastel" parent="Theme.SagerNet">
         <item name="colorPrimary">#FFE4D6</item>
         <item name="colorPrimaryDark">#FFE4D6</item>

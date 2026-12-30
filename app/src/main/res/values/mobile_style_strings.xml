@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="qmobile_surface_themes_new" translatable="false">
+        <item>Material You</item>
         <item>Rawline OLED</item>
         <item>Rawline White</item>
         <item>Rawline Pastel Dark</item>
@@ -9,6 +10,7 @@
         <item>Rawline Winter</item>
     </string-array>
     <string-array name="qmobile_surface_values_new" translatable="false">
+        <item>material</item>
         <item>oled</item>
         <item>light</item>
         <item>pastel-dark</item>

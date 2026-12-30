@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui
 
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.utils.ru
 
 import android.content.ClipboardManager
@@ -78,7 +79,7 @@ class MobileHomeFragment : ToolbarFragment() {
     private var backgroundColor = Color.rgb(30,30,30)
     private fun readPalette() {
         blue=MobilePalette.accent(requireContext());surface=MobilePalette.surface;muted=MobilePalette.muted
-        foregroundColor=MobilePalette.text;toolbarColor=MobilePalette.toolbar;backgroundColor=MobilePalette.background
+        foregroundColor=MobilePalette.text;toolbarColor=MobilePalette.toolbar;backgroundColor=if(MobileStyle.material) MobilePalette.frosted else MobilePalette.background
     }
     private var content: LinearLayout? = null
     private var power: TextView? = null
@@ -391,6 +392,11 @@ class MobileHomeFragment : ToolbarFragment() {
     private fun tile(selected: Boolean = false): android.graphics.drawable.Drawable {
         return if(selected) MobilePalette.selectedShape(requireContext(),blue) else MobilePalette.rowShape(requireContext())
     }
+    /** A row of a list: in Material You a segment of its group. */
+    private fun rowTile(row: View, selected: Boolean = false): android.graphics.drawable.Drawable =
+        if(MobileStyle.material) MobileSegment.row(row,if(selected) blue else null) else tile(selected)
+    private fun rowGap(dp: Int) = dp(if(MobileStyle.material) MobileSegment.GAP_DP else dp)
+    private fun TextView.rowTitle() { if(!MobileStyle.material) setTypeface(typeface,Typeface.BOLD) }
     private fun text(value: String, size: Float = 16f, color: Int = foregroundColor) = TextView(requireContext()).apply {
         text = value; textSize = size; setTextColor(color)
         setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -508,15 +514,15 @@ class MobileHomeFragment : ToolbarFragment() {
         val body=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(16)) }
         val handle=View(requireContext()).apply { background=GradientDrawable().apply { setColor(muted);cornerRadius=dp(2).toFloat() } }
         body.addView(handle,LinearLayout.LayoutParams(dp(36),dp(4)).apply { gravity=Gravity.CENTER_HORIZONTAL;bottomMargin=dp(14) })
-        val list=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL }
+        val list=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL;if(MobileStyle.material) MobileSegment.follow(this) }
         val scroller=androidx.core.widget.NestedScrollView(MobilePalette.scrollContext(requireContext())).apply { addView(list) }
         val drag=MobileReorder(list,scroller,{ reorderActive(it) },{ saveReorder(null,it) },{ first,second -> (first in pinnedGroups())==(second in pinnedGroups()) })
         var opened: MobileSwipeTile?=null
         pickerGroups.forEachIndexed { index,group ->
             val row=LinearLayout(requireContext()).apply {
                 orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(60);setPadding(dp(16),dp(8),dp(12),dp(8))
-                background=tile(group.id==current);isFocusable=true
-                addView(text(group.displayName(),15f).apply { setTypeface(typeface,Typeface.BOLD);setPadding(0,0,0,dp(2));maxLines=3;ellipsize=android.text.TextUtils.TruncateAt.END })
+                background=rowTile(this,group.id==current);isFocusable=true
+                addView(text(group.displayName(),15f).apply { rowTitle();setPadding(0,0,0,dp(2));maxLines=3;ellipsize=android.text.TextUtils.TruncateAt.END })
                 addView(text(getString(if(group.isSubscription) R.string.subscription else R.string.group_basic),12f,muted).apply { setPadding(0,0,0,0) })
                 setOnClickListener { sheet.dismiss();selectGroup(group.id) }
                 MobileFeedback.apply(this)
@@ -535,7 +541,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     }
                 }).apply { onOpened={ tile -> opened?.takeIf { it!==tile }?.closeActions();opened=tile } }
             drag.bind(row,swipe,group.id)
-            list.addView(swipe,LinearLayout.LayoutParams(-1,-2).apply { if(index>0) topMargin=dp(6) })
+            list.addView(swipe,LinearLayout.LayoutParams(-1,-2).apply { if(index>0) topMargin=rowGap(6) })
         }
         body.addView(scroller,LinearLayout.LayoutParams(-1,-2,1f))
         body.addView(LinearLayout(requireContext()).apply {
@@ -603,7 +609,7 @@ class MobileHomeFragment : ToolbarFragment() {
             val body=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(16)) }
             val handle=View(requireContext()).apply { background=GradientDrawable().apply { setColor(muted);cornerRadius=dp(2).toFloat() } }
             body.addView(handle,LinearLayout.LayoutParams(dp(36),dp(4)).apply { gravity=Gravity.CENTER_HORIZONTAL;bottomMargin=dp(14) })
-            val list=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL }
+            val list=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL;if(MobileStyle.material) MobileSegment.follow(this) }
             val scroller=androidx.core.widget.NestedScrollView(MobilePalette.scrollContext(requireContext())).apply { addView(list) }
             if(source!=null && (source.kind!=app.rawline.mobile.route.RouteSource.Kind.CLIENT || source.provider!=null)) body.addView(routeSourceNotice(source) { sheet.dismiss() },LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
             val drag=MobileReorder(list,scroller,{},{ ids ->
@@ -618,14 +624,14 @@ class MobileHomeFragment : ToolbarFragment() {
                     // One line each, the current one lit: a caption under it only made that row taller than the rest.
                     orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(52);setPadding(dp(16),dp(6),dp(16),dp(6))
                     // While the provider's routing decides, no client profile is shown as the current one.
-                    background=tile(!locked && route.id==DataStore.currentRouteId);isFocusable=true
+                    background=rowTile(this,!locked && route.id==DataStore.currentRouteId);isFocusable=true
                     contentDescription=route.name+if(!locked && route.id==DataStore.currentRouteId) ", "+getString(R.string.route_profile_current) else ""
-                    addView(text(route.name,15f).apply { setTypeface(typeface,Typeface.BOLD);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(0,0,0,0) })
+                    addView(text(route.name,15f).apply { rowTitle();maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(0,0,0,0) })
                     setOnClickListener { sheet.dismiss();useClientRoute(route.id,route.name,locked) }
                     MobileFeedback.apply(this)
                 }
                 drag.bind(row,row,route.id)
-                list.addView(row,LinearLayout.LayoutParams(-1,-2).apply { if(index>0) topMargin=dp(6) })
+                list.addView(row,LinearLayout.LayoutParams(-1,-2).apply { if(index>0) topMargin=rowGap(6) })
             }
             body.addView(scroller,LinearLayout.LayoutParams(-1,-2,1f))
             body.addView(LinearLayout(requireContext()).apply {
@@ -908,6 +914,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     } else updates
                     popup.menu.add(title).setOnMenuItemClickListener { updatesMenu(anchor); true }
                     popup.show()
+                    anchor.closeWithScreen(popup)
                 }.also { updatesTile=it;updateUpdatesBadge() } else null
                 val tiles = if(quickMenu!=null) listOf(quickMenu, settingsTile) else if(extended) listOf(settingsTile) + quick else listOf(settingsTile, addTile)
                 tiles.forEachIndexed { index, button ->
@@ -1322,6 +1329,7 @@ class MobileHomeFragment : ToolbarFragment() {
                 // The full list keeps each group's header with its rows; one subscription at a time pins it.
                 val head = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
                 val rows =LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL }
+                if(MobileStyle.material) MobileSegment.follow(rows)
                 val profileDrag=MobileReorder(rows,serverScroll,{ reorderActive(it) },{
                     saveReorder(group.id,MobileProfilePaging.reorder(ids,visibleProfiles.take(built).map { p -> p.id },it))
                 })
@@ -1430,8 +1438,8 @@ class MobileHomeFragment : ToolbarFragment() {
                 }
                 fun addRow(profile: ProxyEntity,selected: Long) {
                     val row = LinearLayout(requireContext()).apply {
-                        gravity = Gravity.CENTER_VERTICAL; background = tile(profile.id == selected)
-                        minimumHeight = dp(48)
+                        gravity = Gravity.CENTER_VERTICAL; background = rowTile(this, profile.id == selected)
+                        minimumHeight = dp(if(MobileStyle.material) 60 else 48)
                         isFocusable = true
                         setOnClickListener {
                             val previous = DataStore.selectedProxy
@@ -1453,7 +1461,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     }
                     val title = shownFlag?.let { displayName.removeRange(it.range).replace("  ", " ").trim() } ?: displayName
                     labels.addView(text(title, 15f).apply {
-                        setTypeface(typeface, Typeface.BOLD)
+                        rowTitle()
                         includeFontPadding = false
                         setPadding(0, 0, 0, dp(2))
                         maxLines = 1
@@ -1504,7 +1512,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     }
                     profileDrag.bind(row,swipe,profile.id)
                     if(activeProfileDrag?.draggedId==profile.id) swipe.visibility=View.INVISIBLE
-                    rows.addView(swipe,built, LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(8),0,dp(8),dp(3)) })
+                    rows.addView(swipe,built, LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(8),0,dp(8),rowGap(3)) })
                     built++
                 }
                 // As many as reach the place the list returns to; the others follow once these are on the screen.
@@ -1646,7 +1654,7 @@ class MobileHomeFragment : ToolbarFragment() {
             val previous = renderedSelectedProxy
             renderedSelectedProxy=DataStore.selectedProxy
             for (id in listOf(previous, renderedSelectedProxy)) profileRows[id]?.let { row ->
-                row.background = tile(id == renderedSelectedProxy)
+                row.background = rowTile(row, id == renderedSelectedProxy)
                 MobileFeedback.apply(row)
             }
         }
@@ -1906,10 +1914,10 @@ class MobileHomeFragment : ToolbarFragment() {
         body.addView(handle,LinearLayout.LayoutParams(-1,dp(48)))
         body.addView(text(group.displayName(),18f).apply { setTypeface(typeface,Typeface.BOLD) })
         fun entry(label:String,icon:Int,action:()->Unit) {
-            val row=LinearLayout(requireContext()).apply { gravity=Gravity.CENTER_VERTICAL; minimumHeight=dp(56);background=tile(); isFocusable=true; contentDescription=label; setOnClickListener { dialog.dismiss();action() }; MobileFeedback.apply(this) }
+            val row=LinearLayout(requireContext()).apply { gravity=Gravity.CENTER_VERTICAL; minimumHeight=dp(56);background=rowTile(this); isFocusable=true; contentDescription=label; setOnClickListener { dialog.dismiss();action() }; MobileFeedback.apply(this) }
             row.addView(ImageView(requireContext()).apply { setImageResource(icon); imageTintList=android.content.res.ColorStateList.valueOf(blue) },LinearLayout.LayoutParams(dp(26),dp(26)).apply { marginStart=dp(14) })
-            row.addView(text(label,17f).apply { gravity=Gravity.CENTER_VERTICAL; setTypeface(typeface,Typeface.BOLD) },LinearLayout.LayoutParams(-1,-2))
-            body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
+            row.addView(text(label,17f).apply { gravity=Gravity.CENTER_VERTICAL; rowTitle() },LinearLayout.LayoutParams(-1,-2))
+            body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=rowGap(8) })
         }
         if(group.isSubscription) entry(getString(R.string.qmobile_refresh),R.drawable.ic_mobile_refresh) { SubscriptionClient.refreshGroup(group.id,false) }
         if(group.subOptions.routingProvider.isNotBlank()) entry(getString(R.string.provider_routing_title),R.drawable.ic_mobile_route) {
@@ -1990,7 +1998,7 @@ class MobileHomeFragment : ToolbarFragment() {
             imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         }
         body.addView(field,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
-        val results=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL }
+        val results=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL;if(MobileStyle.material) MobileSegment.follow(this) }
         body.addView(results,LinearLayout.LayoutParams(-1,-2))
         var profiles=emptyList<ProxyEntity>()
         var filling: kotlinx.coroutines.Job?=null
@@ -2003,7 +2011,7 @@ class MobileHomeFragment : ToolbarFragment() {
             // A few hundred rows keep the sheet quick; the query narrows the rest.
             fun addResult(profile: ProxyEntity) {
                 val row=LinearLayout(requireContext()).apply {
-                    orientation=LinearLayout.VERTICAL; background=tile(profile.id==DataStore.selectedProxy); isFocusable=true
+                    orientation=LinearLayout.VERTICAL; background=rowTile(this,profile.id==DataStore.selectedProxy); isFocusable=true
                     setPadding(dp(16),dp(10),dp(16),dp(10)); minimumHeight=dp(56); gravity=Gravity.CENTER_VERTICAL; contentDescription=profile.displayName()
                     setOnClickListener {
                         dialog.dismiss()
@@ -2013,10 +2021,10 @@ class MobileHomeFragment : ToolbarFragment() {
                     }
                     MobileFeedback.apply(this)
                 }
-                row.addView(text(profile.displayName(),15f).apply { setTypeface(typeface,Typeface.BOLD); maxLines=1; ellipsize=android.text.TextUtils.TruncateAt.END; setPadding(0,0,0,0) })
+                row.addView(text(profile.displayName(),15f).apply { rowTitle(); maxLines=1; ellipsize=android.text.TextUtils.TruncateAt.END; setPadding(0,0,0,0) })
                 // The row pads itself: text() padding on top of it made each server twice as tall.
                 row.addView(text(profile.outbound.displayAddress(),12f,muted).apply { maxLines=1; ellipsize=android.text.TextUtils.TruncateAt.END; setPadding(0,dp(2),0,0) })
-                results.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+                results.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=rowGap(6) })
             }
             val shown=found.take(SEARCH_LIMIT)
             shown.take(FIRST_ROWS).forEach { addResult(it) }
@@ -2069,6 +2077,7 @@ class MobileHomeFragment : ToolbarFragment() {
             };true
         }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
     private fun addSubscription() {
         addGroup.launch(Intent(requireContext(), SubscriptionEditorActivity::class.java))
@@ -2117,6 +2126,7 @@ class MobileHomeFragment : ToolbarFragment() {
                 host().openSettingsScreen(app.rawline.mobile.ui.settings.XrayGeoSettingsFragment::class.java.name, getString(R.string.xray_geo_download_title));true
             }
             popup.show()
+            anchor.closeWithScreen(popup)
         }
     }
     private fun modeMenu(anchor: View) {
@@ -2132,6 +2142,7 @@ class MobileHomeFragment : ToolbarFragment() {
             }
         }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
     /** Its own popup: PopupMenu cuts long rows at half the screen, these wrap instead. */
     private fun updatesMenu(anchor: View) {
@@ -2178,6 +2189,7 @@ class MobileHomeFragment : ToolbarFragment() {
             View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
         window.height = content.measuredHeight
         window.showAsDropDown(anchor, 0, if (above) -anchor.height - window.height else 0)
+        anchor.closeWithScreen(window)
     }
     private fun subscriptionsMenu(anchor: View) {
         val popup=androidx.appcompat.widget.PopupMenu(requireContext(),anchor)
@@ -2187,6 +2199,7 @@ class MobileHomeFragment : ToolbarFragment() {
         popup.menu.add(R.string.qmobile_manage_groups).setOnMenuItemClickListener { host().displayFragmentWithId(R.id.nav_group);true }
         popup.menu.add(R.string.qmobile_new_group).setOnMenuItemClickListener { addSubscription();true }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
     private fun manualProfile() {
         val sheet=MobileSheetDialog(requireContext())

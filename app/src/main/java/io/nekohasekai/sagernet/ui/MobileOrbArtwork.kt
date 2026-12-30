@@ -16,7 +16,9 @@ import kotlin.math.*
  */
 class MobileOrbArtwork(context: Context, private val idleText: String, private val compact: Boolean = false) : MobilePowerArtwork(0) {
     private val density = context.resources.displayMetrics.density
-    private val font = runCatching { ResourcesCompat.getFont(context, R.font.geologica) }.getOrNull() ?: Typeface.DEFAULT
+    private val material = MobileStyle.material
+    private val font = if (material) Typeface.create("google-sans-text", Typeface.NORMAL)
+        else runCatching { ResourcesCompat.getFont(context, R.font.geologica) }.getOrNull() ?: Typeface.DEFAULT
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Path()
     private val box = RectF()
@@ -105,7 +107,9 @@ class MobileOrbArtwork(context: Context, private val idleText: String, private v
         val cy = bounds.top + centerY(disc)
         val ink = MobilePalette.text
         val day = MobilePalette.light
-        shaders(cx, cy, base, day, ink)
+        // Material You draws the disc's light in the accent: a tonal shape that fills with it once connected.
+        val glare = if (material) MobilePalette.role(R.color.m3_primary) else ink
+        shaders(cx, cy, base, day, glare)
 
         // The rings leave the edge and fade before they reach the caption.
         if (lit > .01f && animated) {
@@ -113,13 +117,13 @@ class MobileOrbArtwork(context: Context, private val idleText: String, private v
             val cycle = 3400f
             for (index in 0 until 3) {
                 val travel = ((now % cycle.toLong()) / cycle + index / 3f) % 1f
-                paint.color = ColorUtils.setAlphaComponent(ink, ((1f - travel) * (1f - travel) * 70f * wave).toInt())
+                paint.color = ColorUtils.setAlphaComponent(glare, ((1f - travel) * (1f - travel) * 70f * wave).toInt())
                 canvas.drawCircle(cx, cy, base * (1.08f + .5f * travel), paint)
             }
         }
         paint.color = Color.BLACK
         // A soft light behind the disc grows with the connection.
-        if (lit > .01f) {
+        if (lit > .01f && !material) {
             paint.style = Paint.Style.FILL
             paint.shader = glow; paint.alpha = (255f * lit).toInt()
             canvas.drawCircle(cx, cy, base * 1.55f, paint)
@@ -135,7 +139,11 @@ class MobileOrbArtwork(context: Context, private val idleText: String, private v
         edge.close()
         paint.style = Paint.Style.FILL
         val body = combined
-        if (body != null) {
+        if (material) {
+            paint.shader = null
+            paint.color = ColorUtils.blendARGB(MobilePalette.role(R.color.m3_primary_container), glare, lit)
+            canvas.drawPath(edge, paint)
+        } else if (body != null) {
             paint.shader = body; paint.alpha = if (day) 255 else (127f + 128f * lit).toInt()
             canvas.drawPath(edge, paint)
         } else {
@@ -149,7 +157,7 @@ class MobileOrbArtwork(context: Context, private val idleText: String, private v
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density * 1.2f
         paint.shader = rimShader; paint.alpha = 255
-        canvas.drawPath(edge, paint)
+        if (!material) canvas.drawPath(edge, paint)
 
         if (focused) {
             paint.shader = null; paint.color = ink; paint.strokeWidth = 2f * density
@@ -170,7 +178,8 @@ class MobileOrbArtwork(context: Context, private val idleText: String, private v
         // Power symbol.
         val glyph = base * .34f
         paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.strokeWidth = base * .055f
-        paint.color = ColorUtils.blendARGB(MobilePalette.muted, ink, lit)
+        paint.color = if (material) ColorUtils.blendARGB(MobilePalette.role(R.color.m3_on_primary_container), MobilePalette.role(R.color.m3_on_primary), lit)
+            else ColorUtils.blendARGB(MobilePalette.muted, ink, lit)
         box.set(cx - glyph, cy - glyph, cx + glyph, cy + glyph)
         canvas.drawArc(box, -55f, 290f, false, paint)
         canvas.drawLine(cx, cy - glyph * 1.3f, cx, cy - glyph * .15f, paint)

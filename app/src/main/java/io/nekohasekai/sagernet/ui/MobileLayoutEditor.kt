@@ -28,6 +28,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.rawline.mobile.R
 import app.rawline.mobile.database.DataStore
+import app.rawline.mobile.ktx.closeWithScreen
 import java.util.Locale
 
 private typealias LayoutAction = Pair<View, () -> Unit>
@@ -254,6 +255,7 @@ class MobileLayoutEditorActivity : ServerScreenActivity() {
             val label = if (isJoined(part)) R.string.qmobile_layout_unjoin else R.string.qmobile_layout_scroll
             popup.menu.add(label).setOnMenuItemClickListener { toggleScroll(part); true }
             popup.show()
+            anchor.closeWithScreen(popup)
             return
         }
         val positions = resources.getStringArray(R.array.qmobile_tiles_positions)
@@ -291,6 +293,7 @@ class MobileLayoutEditorActivity : ServerScreenActivity() {
         if (part != Part.CHIP) popup.menu.add(R.string.qmobile_layout_size).setOnMenuItemClickListener { setCompact(part, !compact(part)); true }
         if (!isBottom(part) && !landscape) popup.menu.add(R.string.qmobile_layout_scroll).setOnMenuItemClickListener { toggleScroll(part); true }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
 
     private fun swapSwitches() {

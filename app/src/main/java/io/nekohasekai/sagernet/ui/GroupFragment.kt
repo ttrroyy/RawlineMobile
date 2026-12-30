@@ -33,6 +33,7 @@ import app.rawline.mobile.group.SubscriptionClient
 import app.rawline.mobile.group.SubscriptionScheduler
 import app.rawline.mobile.ktx.FixedLinearLayoutManager
 import app.rawline.mobile.ktx.Logs
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.ktx.confirmAction
 import app.rawline.mobile.ktx.getColorAttr
 import app.rawline.mobile.ktx.needReload
@@ -378,6 +379,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
                 menu.findItem(R.id.action_remove).isVisible = groupAdapter.rows.size > 1
                 popup.setOnMenuItemClickListener(this)
                 popup.show()
+                anchor.closeWithScreen(popup)
             }
         }
 

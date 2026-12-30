@@ -1,0 +1,7 @@
+<!-- The Material 3 switch: 52 by 32 dp, outlined while off. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <size android:width="52dp" android:height="32dp" />
+    <corners android:radius="16dp" />
+    <solid android:color="@color/m3_switch_track" />
+    <stroke android:width="2dp" android:color="@color/m3_switch_outline" />
+</shape>

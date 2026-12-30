@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui
 
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.utils.ru
 
 import android.content.Context
@@ -167,6 +168,7 @@ internal class ServerUi(private val context: Context) {
                     }
                 }
                 popup.show()
+                anchor.closeWithScreen(popup)
             }
         }
         parent.addView(LinearLayout(context).apply {
@@ -225,7 +227,7 @@ internal class ServerUi(private val context: Context) {
     /** Every server form: a bottom sheet with a title, its fields and, when given, the one button that applies them. */
     fun sheet(title: String, action: String? = null, apply: () -> Boolean = { true }, fill: (LinearLayout, MobileSheetDialog) -> Unit): MobileSheetDialog {
         val sheet = MobileSheetDialog(context)
-        val body = column(20).apply { setBackgroundColor(MobilePalette.surface) }
+        val body = column(20).apply { if (!MobileStyle.material) setBackgroundColor(MobilePalette.surface) }
         body.addView(text(title, 22f, bold = true).apply { setPadding(0, 0, 0, dp(4)) })
         fill(body, sheet)
         if (action != null) body.addView(button(action, primary = true) { if (apply()) sheet.dismiss() },

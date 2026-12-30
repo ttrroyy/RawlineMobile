@@ -1,0 +1,8 @@
+<!-- On: a 24 dp thumb with the check, as in the system settings. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="32dp" android:height="32dp"
+    android:viewportWidth="32" android:viewportHeight="32">
+    <group android:name="thumb" android:pivotX="16" android:pivotY="16">
+        <path android:pathData="M16,4 A12,12 0 1,1 16,28 A12,12 0 1,1 16,4 Z" android:fillColor="@color/m3_on_primary" />
+        <path android:pathData="M11.4,16.3 L14.6,19.5 L20.8,13" android:strokeColor="@color/m3_primary" android:strokeWidth="2" />
+    </group>
+</vector>

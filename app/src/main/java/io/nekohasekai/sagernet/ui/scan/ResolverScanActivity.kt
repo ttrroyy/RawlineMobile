@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.scan
 
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.ui.FirstFrame
 import android.content.Context
 import android.content.Intent
@@ -801,6 +802,7 @@ class ResolverScanActivity : ThemedActivity() {
             true
         }
         popup.show()
+        binding.startButton.closeWithScreen(popup)
     }
 
     private suspend fun startFromBeginning() {

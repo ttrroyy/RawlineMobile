@@ -20,6 +20,7 @@ import app.rawline.mobile.database.GroupRepo
 import app.rawline.mobile.database.ProxyEntity
 import app.rawline.mobile.database.ProxyGroup
 import app.rawline.mobile.database.SagerDatabase
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.outbound.types.Socks
 import app.rawline.mobile.ui.SubscribeFlows
 import app.rawline.mobile.ui.MainActivity
@@ -95,6 +96,56 @@ class MobileImportUiRegressionTest {
             DataStore.useSystemTheme = savedSystem; DataStore.amoledTheme = savedOled
             DataStore.uiStyle = savedStyle
         }
+    }
+
+    /** The roles change with the wallpaper and the Android version, so their contrast is checked where the test runs. */
+    @Test fun materialYouColorsRemainReadableInDayAndNightModes() {
+        for (night in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+            val themed = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+            })
+            fun role(id: Int) = androidx.core.content.ContextCompat.getColor(themed, id)
+            fun contrast(front: Int, back: Int, least: Double) = assertTrue(
+                context.resources.getResourceEntryName(front) + " on " + context.resources.getResourceEntryName(back) + ", night mode " + night,
+                androidx.core.graphics.ColorUtils.calculateContrast(role(front), role(back)) >= least)
+            for (surface in listOf(R.color.m3_surface_container, R.color.m3_surface_bright, R.color.m3_surface_container_high)) {
+                contrast(R.color.m3_on_surface, surface, 4.5)
+                contrast(R.color.m3_on_surface_variant, surface, 4.5)
+                contrast(R.color.m3_primary, surface, 3.0)
+            }
+            contrast(R.color.m3_on_primary, R.color.m3_primary, 4.5)
+            contrast(R.color.m3_on_primary_container, R.color.m3_primary_container, 4.5)
+            contrast(R.color.m3_on_secondary_container, R.color.m3_secondary_container, 4.5)
+        }
+    }
+
+    /** The system can switch to dark while a menu is open: left there, its rows crashed on the destroyed screen. */
+    @Test fun openMenuClosesWhenItsScreenIsRecreated() {
+        val activity = instrumentation.startActivitySync(Intent(context, app.rawline.mobile.ui.iplist.IpListsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        lateinit var popup: android.widget.PopupWindow
+        ui {
+            val anchor = activity.findViewById<View>(android.R.id.content)
+            popup = android.widget.PopupWindow(View(activity), 100, 100).apply { showAtLocation(anchor, 0, 0, 0) }
+            anchor.closeWithScreen(popup)
+            assertTrue(popup.isShowing)
+            activity.recreate()
+        }
+        await("The menu outlived its screen") { ui { !popup.isShowing } }
+    }
+
+    @Test fun closedMenuIsNotHeldByItsScreen() {
+        val activity = instrumentation.startActivitySync(Intent(context, app.rawline.mobile.ui.iplist.IpListsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        val menu = ui {
+            val anchor = activity.findViewById<View>(android.R.id.content)
+            val popup = android.widget.PopupWindow(View(activity), 100, 100).apply { showAtLocation(anchor, 0, 0, 0) }
+            anchor.closeWithScreen(popup)
+            popup.dismiss()
+            java.lang.ref.WeakReference(popup)
+        }
+        await("The screen still holds the closed menu") { Runtime.getRuntime().gc(); System.runFinalization(); menu.get() == null }
+        ui { activity.finish() }
     }
 
     @Test fun settingsTileOpensDirectlyAndNestedBackSurvivesRecreation() {

@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.route
 
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.ui.holdFirstFrame
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -443,7 +444,8 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         lifecycleScope.launch {
             try {
                 val id = withContext(Dispatchers.IO) {
-                    val saved = RouteManager.save(toSave)
+                    // Kept at once: a screen recreated meanwhile never gets the result, and Apply would add the profile again.
+                    val saved = RouteManager.save(toSave).also { p.id = it }
                     if (storedDns != null && opened != null) {
                         if (storedDns.remoteDns != opened.remoteDns) DnsServerHistory.rememberRemote(storedDns.remoteDns)
                         if (storedDns.directDns != opened.directDns) DnsServerHistory.rememberDirect(storedDns.directDns)
@@ -547,6 +549,7 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
             true
         }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
 
     /** Loads the server and app names a changed rule shows but the editor does not know yet. */

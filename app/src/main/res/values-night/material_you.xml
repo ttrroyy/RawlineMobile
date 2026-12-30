@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Baseline dark scheme. -->
+<resources>
+    <color name="m3_primary">#D0BCFF</color>
+    <color name="m3_on_primary">#381E72</color>
+    <color name="m3_primary_container">#4F378B</color>
+    <color name="m3_on_primary_container">#EADDFF</color>
+    <color name="m3_secondary_container">#4A4458</color>
+    <color name="m3_on_secondary_container">#E8DEF8</color>
+    <color name="m3_surface_container">#211F26</color>
+    <color name="m3_surface_bright">#3B383E</color>
+    <color name="m3_surface_container_high">#2B2930</color>
+    <color name="m3_surface_container_highest">#36343B</color>
+    <color name="m3_on_surface">#E6E0E9</color>
+    <color name="m3_on_surface_variant">#CAC4D0</color>
+    <color name="m3_outline">#938F99</color>
+</resources>

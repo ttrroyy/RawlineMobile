@@ -14,6 +14,11 @@ class MobileGlass(val radius: Float, private val tint: Int? = null) : Drawable()
     private val density get() = android.content.res.Resources.getSystem().displayMetrics.density
 
     override fun onBoundsChange(bounds: Rect) {
+        if (MobileStyle.material) {
+            corner = minOf(radius, bounds.height() / 2f, bounds.width() / 2f)
+            box.set(bounds)
+            return
+        }
         val light = MobilePalette.light
         val h = bounds.height().toFloat().coerceAtLeast(1f)
         val top = bounds.top.toFloat()
@@ -44,6 +49,12 @@ class MobileGlass(val radius: Float, private val tint: Int? = null) : Drawable()
 
     override fun draw(canvas: Canvas) {
         if (bounds.isEmpty) return
+        if (MobileStyle.material) {
+            paint.style = Paint.Style.FILL
+            paint.color = MobileSegment.fill(tint)
+            canvas.drawRoundRect(box, corner, corner, paint)
+            return
+        }
         if (MobileStyle.pastel && tint == null) {
             paint.style = Paint.Style.FILL
             paint.shader = null
@@ -65,6 +76,62 @@ class MobileGlass(val radius: Float, private val tint: Int? = null) : Drawable()
     override fun setAlpha(alpha: Int) { }
     override fun setColorFilter(colorFilter: ColorFilter?) { }
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+/**
+ * A row of a Material 3 grouped list: the group's outer corners are round, those between its rows nearly square.
+ * [edges] tells whether the row is the first and the last of its group, asked at every draw: rows come, go and move.
+ */
+class MobileSegment(private val tint: Int? = null, private val edges: () -> Pair<Boolean, Boolean>) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val box = RectF()
+    // Not in draw: the style is read from the database.
+    private val color = fill(tint)
+
+    override fun draw(canvas: Canvas) {
+        val density = android.content.res.Resources.getSystem().displayMetrics.density
+        val (first, last) = edges()
+        val top = (if (first) OUTER_DP else INNER_DP) * density
+        val bottom = (if (last) OUTER_DP else INNER_DP) * density
+        box.set(bounds)
+        path.rewind()
+        path.addRoundRect(box, floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom), Path.Direction.CW)
+        paint.color = color
+        canvas.drawPath(path, paint)
+    }
+    override fun setAlpha(alpha: Int) { }
+    override fun setColorFilter(colorFilter: ColorFilter?) { }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+
+    companion object {
+        const val OUTER_DP = 24f
+        const val INNER_DP = 4f
+        const val GAP_DP = 2
+        /** For a row of a plain column, swipeable or not: its neighbours there decide the corners. */
+        fun row(view: android.view.View, tint: Int?) = MobileSegment(tint) {
+            val item = view.parent as? MobileSwipeTile ?: view
+            val column = item.parent as? android.view.ViewGroup
+            val index = column?.indexOfChild(item) ?: 0
+            !joins(column?.getChildAt(index - 1)) to !joins(column?.getChildAt(index + 1))
+        }
+        private fun joins(item: android.view.View?): Boolean {
+            val background = (item as? MobileSwipeTile)?.row?.background ?: item?.background
+            return background is MobileSegment || (background as? android.graphics.drawable.RippleDrawable)?.getDrawable(0) is MobileSegment
+        }
+        /** Redraws the rows of [column] when one comes, goes or moves. */
+        fun follow(column: android.view.ViewGroup) {
+            column.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                for (index in 0 until column.childCount) column.getChildAt(index).let { ((it as? MobileSwipeTile)?.row ?: it).invalidate() }
+            }
+        }
+        /** The flat fill of a Material 3 surface: plain, chosen (the accent) or a light wash of any other colour. */
+        fun fill(tint: Int?) = when (tint) {
+            null -> MobilePalette.surface
+            MobilePalette.role(app.rawline.mobile.R.color.m3_primary) -> MobilePalette.role(app.rawline.mobile.R.color.m3_secondary_container)
+            else -> ColorUtils.blendARGB(MobilePalette.surface, tint, .22f)
+        }
+    }
 }
 
 /** The panel at the bottom of the new style's home screen: the same glass, its top edge rising round the connect button. */
@@ -95,10 +162,11 @@ class MobileDockGlass(private val corner: Float, private val discY: Float, priva
         shape.lineTo(left + corner, bottom); shape.quadTo(left, bottom, left, bottom - corner)
         shape.close()
         val light = MobilePalette.light
-        val pastel = MobileStyle.pastel
+        // Pastel and Material You: the dock is one solid plate, as their rows are.
+        val pastel = MobileStyle.pastel || MobileStyle.material
         val high = centreY - radius
         // Pastel's rows and cards are one solid plate (MobilePalette.shape): the dock is the same plate, not a glass of its own.
-        val plate = if (light) Color.WHITE else Color.rgb(42, 36, 62)
+        val plate = if (MobileStyle.material) MobilePalette.surface else if (light) Color.WHITE else Color.rgb(42, 36, 62)
         val topColor = when {
             pastel -> plate
             light -> Color.argb(205, 255, 255, 255)

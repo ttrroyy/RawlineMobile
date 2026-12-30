@@ -61,9 +61,13 @@ class UiTourTest {
             settings.childFragmentManager.executePendingTransactions()
             val current = settings.childFragmentManager.findFragmentById(R.id.settings)
             check(current is app.rawline.mobile.ui.settings.AppearanceSettingsFragment) { "Appearance did not open" }
-            check(settings.toolbar?.title?.toString() == title) { "Expected title '$title', got '${settings.toolbar?.title}'" }
         }
         Thread.sleep(700)
+        // The title changes together with the first frame of the screen, not at once.
+        instrumentation.runOnMainSync {
+            val shown = (activity.supportFragmentManager.findFragmentById(R.id.fragment_holder) as SettingsFragment).toolbar?.title
+            check(shown?.toString() == title) { "Expected title '$title', got '$shown'" }
+        }
     }
 
     /** Clicks the topmost shown view with [label] itself: before Android 10 the accessibility tree came back empty. */
@@ -95,7 +99,8 @@ class UiTourTest {
      * The middle, on the screen, of the shown view whose text or description is [label] (or contains it, unless [exact]),
      * looked up in the app's own windows, dialogs included, the topmost first: the accessibility tree missed some screens.
      */
-    private fun centerOf(label: String, exact: Boolean = true): IntArray? {
+    /** With [reachable], only where a tap would land on it: in the top window, not scrolled away. */
+    private fun centerOf(label: String, exact: Boolean = true, reachable: Boolean = false): IntArray? {
         var point: IntArray? = null
         instrumentation.runOnMainSync {
             fun matches(view: android.view.View): Boolean {
@@ -105,11 +110,12 @@ class UiTourTest {
             }
             fun find(view: android.view.View): android.view.View? {
                 if (!view.isShown) return null
-                if (matches(view)) return view
+                val seen = android.graphics.Rect()
+                if (matches(view) && (!reachable || view.getLocalVisibleRect(seen) && seen.contains(view.width / 2, view.height / 2))) return view
                 if (view is android.view.ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
                 return null
             }
-            for (root in android.view.inspector.WindowInspector.getGlobalWindowViews().asReversed()) {
+            for (root in android.view.inspector.WindowInspector.getGlobalWindowViews().asReversed().let { if (reachable) it.take(1) else it }) {
                 val view = find(root) ?: continue
                 val location = IntArray(2).also(view::getLocationOnScreen)
                 point = intArrayOf(location[0] + view.width / 2, location[1] + view.height / 2)
@@ -787,11 +793,16 @@ class UiTourTest {
                 Triple("Rawline White", "new", 2),
                 Triple("Rawline Winter", "winter", 1),
                 Triple("Rawline OLED", "new", 1),
+                Triple("Material You", "material", 0),
             )) {
                 press(title)
-                if (centerOf(name, exact = false) == null) {
-                    val from = checkNotNull(centerOf("Rawline Pastel Dark", exact = false))
-                    val to = checkNotNull(centerOf("Rawline OLED", exact = false))
+                // The menu shows a few rows at a time.
+                val names = context.resources.getStringArray(R.array.qmobile_surface_themes_new)
+                for (attempt in 0 until 6) {
+                    if (centerOf(name, exact = false, reachable = true) != null) break
+                    val shown = names.filter { centerOf(it, exact = false, reachable = true) != null }
+                    val rows = listOf(shown.first(), shown.last()).map { checkNotNull(centerOf(it, exact = false, reachable = true)) }
+                    val (from, to) = if (names.indexOf(name) > names.indexOf(shown.last())) rows.reversed() else rows
                     android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
                         "input swipe ${from[0]} ${from[1]} ${to[0]} ${to[1]} 350",
                     )).use { it.readBytes() }
@@ -801,9 +812,15 @@ class UiTourTest {
                 check(DataStore.uiStyle == style && DataStore.nightTheme == night) { "incorrect saved palette for $name" }
                 check(centerOf(name) != null) { "saved palette label $name is missing from settings" }
                 val value = android.util.TypedValue()
-                val theme = resumed().theme
-                check(theme.resolveAttribute(android.R.attr.switchStyle, value, true) && value.resourceId == R.style.MobilePlatformSwitch) {
-                    "$name shows the stock switch"
+                // The choice recreates the screen: [resumed] still holds the one that was opened first.
+                lateinit var theme: android.content.res.Resources.Theme
+                instrumentation.runOnMainSync {
+                    theme = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).single().theme
+                }
+                val switch = if (style == "material") R.style.MobilePlatformSwitchMaterial else R.style.MobilePlatformSwitch
+                check(theme.resolveAttribute(android.R.attr.switchStyle, value, true) && value.resourceId == switch) {
+                    "$name shows another style's switch"
                 }
                 check(theme.resolveAttribute(R.attr.qtRowRadius, value, true)) { "$name lost the shapes of our style" }
             }

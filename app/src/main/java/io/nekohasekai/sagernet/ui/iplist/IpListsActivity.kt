@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.iplist
 
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.ui.FirstFrame
 import android.annotation.SuppressLint
 import android.content.ContentResolver
@@ -556,6 +557,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
             true
         }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
 
     private inner class DragCallback : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {

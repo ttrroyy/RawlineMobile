@@ -23,6 +23,7 @@ object MobileSettingsStyle {
         val textColor=MobilePalette.text
         val muted=MobilePalette.muted
         val accent=MobilePalette.accent(root.context)
+        val material=MobileStyle.material
         fun compact(group: androidx.preference.PreferenceGroup) {
             for (i in 0 until group.preferenceCount) {
                 val preference = group.getPreference(i)
@@ -78,11 +79,19 @@ object MobileSettingsStyle {
                 val position=parent.getChildAdapterPosition(view)
                 val category=position>=0 && (parent.adapter as? PreferenceGroupAdapter)?.getItem(position) is PreferenceCategory
                 outRect.top=if(category && position>0) (2*density).toInt() else 0
-                outRect.bottom=((if(category) 2 else 6)*density).toInt()
+                outRect.bottom=((if(category) 2 else if(material) MobileSegment.GAP_DP else 6)*density).toInt()
             }
         })
         val styledBackgrounds = java.util.WeakHashMap<View, android.graphics.drawable.Drawable>()
         val styledKeys = java.util.WeakHashMap<View, String?>()
+        fun isWarning(key: String?)=key == "updateCurrentVersion" || key == "sharingInstructions" || key == "vkRelayAutoWarning" || key == "providerJsonWarning" || key?.startsWith("providerWarning") == true
+        /** The rows that make up a Material 3 group; headings, notes and plain actions stand between groups. */
+        fun grouped(position: Int): Boolean {
+            val adapter=list.adapter as? PreferenceGroupAdapter ?: return false
+            val row=(if(position in 0 until adapter.itemCount) adapter.getItem(position) else null) ?: return false
+            return row !is PreferenceCategory && row.key != RelayImportDefaultsFragment.RESET_KEY && !isWarning(row.key) &&
+                (row.isSelectable || row.widgetLayoutResource!=0 || row.icon!=null)
+        }
         fun style(view: View) {
             val position=list.getChildAdapterPosition(view)
             if(position==RecyclerView.NO_POSITION) return
@@ -97,7 +106,7 @@ object MobileSettingsStyle {
             iconFrame?.visibility=if(!category && preference?.icon!=null) View.VISIBLE else View.GONE
             // Only change the view here: preference setters notify the adapter while
             // onChildViewAttachedToWindow can still be inside RecyclerView layout.
-            val warning=preference?.key == "updateCurrentVersion" || preference?.key == "sharingInstructions" || preference?.key == "vkRelayAutoWarning" || preference?.key == "providerJsonWarning" || preference?.key?.startsWith("providerWarning") == true
+            val warning=isWarning(preference?.key)
             if(category || note) {
                 view.minimumHeight=0
                 // A note's text starts where the headings do, not at the edge of the cards.
@@ -126,7 +135,12 @@ object MobileSettingsStyle {
                     },android.view.ViewGroup.LayoutParams((40*density).toInt(),(40*density).toInt()))
                 }
             }
-            view.background=if(!category && !warning && !note && !plain) MobilePalette.rowShape(root.context) else android.graphics.drawable.GradientDrawable().apply {
+            view.background=if(!category && !warning && !note && !plain) {
+                if(material) MobileSegment {
+                    val place=list.getChildAdapterPosition(view)
+                    !grouped(place-1) to !grouped(place+1)
+                } else MobilePalette.rowShape(root.context)
+            } else android.graphics.drawable.GradientDrawable().apply {
                 setColor(if(note || plain) Color.TRANSPARENT else if(category || warning) background else surface)
                 cornerRadius=MobilePalette.rowDp*density
             }
@@ -141,16 +155,20 @@ object MobileSettingsStyle {
                 visibility=if(preference?.icon!=null) View.VISIBLE else View.GONE
                 imageTintList=if((preference?.key == "vkRelayAccount" && preference.icon is androidx.core.graphics.drawable.RoundedBitmapDrawable) || preference?.key?.startsWith("warpProfile") == true) null
                     // A solid mark would stand out among the outlined icons.
-                    else android.content.res.ColorStateList.valueOf(if(preference?.key?.startsWith("qmobileVk")==true && !MobileStyle.pastel) androidx.core.graphics.ColorUtils.blendARGB(MobilePalette.text,MobilePalette.muted,.5f) else accent)
+                    else android.content.res.ColorStateList.valueOf(if(preference?.key?.startsWith("qmobileVk")==true && !MobileStyle.pastel) androidx.core.graphics.ColorUtils.blendARGB(MobilePalette.text,MobilePalette.muted,.5f)
+                        else if(material) MobilePalette.role(app.rawline.mobile.R.color.m3_on_secondary_container) else accent)
                 // Each icon in its own small plate.
                 layoutParams=layoutParams.apply { width=(38*density).toInt(); height=(38*density).toInt() }
                 setPadding((8*density).toInt(),(8*density).toInt(),(8*density).toInt(),(8*density).toInt())
-                this.background=android.graphics.drawable.GradientDrawable().apply { setColor(MobilePalette.well); cornerRadius=12*density }
+                this.background=android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if(material) MobilePalette.role(app.rawline.mobile.R.color.m3_secondary_container) else MobilePalette.well)
+                    cornerRadius=(if(material) 19 else 12)*density
+                }
             }
             view.findViewById<TextView>(android.R.id.title)?.apply {
-                setTextColor(dimmedWhenDisabled(if(category) muted else if(plain) accent else textColor))
+                setTextColor(dimmedWhenDisabled(if(category && !material) muted else if(category || plain) accent else textColor))
                 textSize=if(category) 14f else 16f
-                setTypeface(typeface,Typeface.BOLD)
+                if(!material) setTypeface(typeface,Typeface.BOLD)
                 isSingleLine=false;maxLines=Int.MAX_VALUE;ellipsize=null
             }
             view.findViewById<TextView>(android.R.id.summary)?.apply { setTextColor(dimmedWhenDisabled(muted));textSize=13f }
@@ -172,6 +190,7 @@ object MobileSettingsStyle {
             override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = restyle()
             override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) = restyle()
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = restyle()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = restyle()
         })
         // A Preference rebind can restore its stock background without reattaching the row.
         // Restore the surface before drawing, including rows whose summaries arrive later.
@@ -180,7 +199,11 @@ object MobileSettingsStyle {
             // instead of scanning every visible row on every scrolling frame.
             if (restylePending) {
                 restylePending = false
-                for (i in 0 until list.childCount) style(list.getChildAt(i))
+                for (i in 0 until list.childCount) list.getChildAt(i).let { row ->
+                    style(row)
+                    // Its neighbours decide a segment's corners.
+                    if (material) row.invalidate()
+                }
             }
             true
         }

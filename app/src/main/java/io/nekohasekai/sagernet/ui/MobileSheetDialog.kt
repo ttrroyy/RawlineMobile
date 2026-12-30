@@ -59,7 +59,7 @@ class MobileSheetDialog(context: Context) : BottomSheetDialog(context) {
             // Android 7 has only white buttons: on a light sheet they need a dark bar.
             window.navigationBarColor=when {
                 android.os.Build.VERSION.SDK_INT < 26 && MobilePalette.light -> android.graphics.Color.BLACK
-                MobileStyle.pastel -> MobilePalette.frosted
+                MobileStyle.pastel || MobileStyle.material -> MobilePalette.frosted
                 else -> MobilePalette.background
             }
             androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars=MobilePalette.light

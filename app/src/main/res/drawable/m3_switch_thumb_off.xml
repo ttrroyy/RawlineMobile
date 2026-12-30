@@ -1,0 +1,7 @@
+<!-- Off: a 16 dp thumb. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="32dp" android:height="32dp"
+    android:viewportWidth="32" android:viewportHeight="32">
+    <group android:name="thumb" android:pivotX="16" android:pivotY="16">
+        <path android:pathData="M16,8 A8,8 0 1,1 16,24 A8,8 0 1,1 16,8 Z" android:fillColor="@color/m3_outline" />
+    </group>
+</vector>

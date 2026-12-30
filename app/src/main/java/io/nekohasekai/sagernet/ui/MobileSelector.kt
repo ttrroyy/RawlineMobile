@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.Gravity
 import android.widget.*
 import androidx.preference.ListPreference
+import app.rawline.mobile.ktx.closeWithScreen
 
 object MobileSelector {
     private val anchors = java.util.WeakHashMap<androidx.preference.Preference,java.lang.ref.WeakReference<android.view.View>>()
@@ -57,6 +58,7 @@ object MobileSelector {
         list.setOnItemClickListener { _, _, index, _ -> if(enabled(index)) { popup.dismiss(); onSelect(index) } }
         popup.height = minOf(popup.height, popup.getMaxAvailableHeight(anchor).coerceAtLeast(dp(120)))
         popup.showAsDropDown(anchor, dp(12), 0)
+        anchor.closeWithScreen(popup)
     }
     fun show(context: Context, preference: ListPreference): Boolean {
         val labels=preference.entries ?: return false

@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.iplist
 
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.ui.FirstFrame
 import android.content.Context
 import android.content.Intent
@@ -945,6 +946,7 @@ class IpListEditActivity : ThemedActivity(R.layout.layout_ip_list_edit) {
             true
         }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
 
     private fun addEntries(prefill: String) {

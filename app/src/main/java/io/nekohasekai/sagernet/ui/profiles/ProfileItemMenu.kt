@@ -2,6 +2,7 @@ package app.rawline.mobile.ui.profiles
 
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import app.rawline.mobile.ktx.closeWithScreen
 import app.rawline.mobile.ui.SaveDocument
 import androidx.appcompat.widget.PopupMenu
 import app.rawline.mobile.R
@@ -141,6 +142,7 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
             true
         }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
 
     private fun test(profile: ProxyEntity, kind: Int) {
@@ -238,6 +240,7 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
             true
         }
         popup.show()
+        anchor.closeWithScreen(popup)
     }
 
     /**

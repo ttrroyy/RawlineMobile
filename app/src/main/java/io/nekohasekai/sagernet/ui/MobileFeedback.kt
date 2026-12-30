@@ -42,7 +42,9 @@ object MobileFeedback {
                 else -> cornerRadius=radius*view.resources.displayMetrics.density
             }
         }
+        // A segment's corners depend on its place in the list: without a mask the ripple keeps to what it draws.
+        val shape=if(own is MobileSegment) null else mask
         val colour=if(MobilePalette.light && !white) Color.argb(28,0,0,0) else Color.argb(56,255,255,255)
-        view.background=RippleDrawable(ColorStateList.valueOf(colour),view.background,mask)
+        view.background=RippleDrawable(ColorStateList.valueOf(colour),view.background,shape)
     }
 }

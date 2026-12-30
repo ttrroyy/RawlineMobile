@@ -9,6 +9,7 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import app.rawline.mobile.R
+import app.rawline.mobile.ktx.closeWithScreen
 
 /** A popup menu whose long rows wrap: PopupMenu cuts them at half the screen. */
 class MobileRowMenu(private val context: Context) {
@@ -61,5 +62,6 @@ class MobileRowMenu(private val context: Context) {
         val top = minOf(place[1] + anchor.height, frame.bottom - dp(16) - popup.height).coerceAtLeast(frame.top + dp(16))
         window = popup
         popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, place[0] + dp(16), top)
+        anchor.closeWithScreen(popup)
     }
 }

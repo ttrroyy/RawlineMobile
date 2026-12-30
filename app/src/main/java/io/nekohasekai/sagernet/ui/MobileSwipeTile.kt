@@ -13,7 +13,7 @@ import android.widget.LinearLayout
 import kotlin.math.abs
 
 /** Horizontal swipe reveals actions; vertical drags continue scrolling the subscription list. */
-class MobileSwipeTile(context:Context, private val row:View, private val makeActions:() -> List<View?>, private val deleteOnly:Boolean=false):FrameLayout(context) {
+class MobileSwipeTile(context:Context, val row:View, private val makeActions:() -> List<View?>, private val deleteOnly:Boolean=false):FrameLayout(context) {
     constructor(context:Context, row:View, test:View?, share:View, delete:View, deleteOnly:Boolean=false):this(context,row,{ listOf(test,share,delete) },deleteOnly) { buildActions() }
     var trailingActionCount = 1
     var autoCloseMs = 0L
