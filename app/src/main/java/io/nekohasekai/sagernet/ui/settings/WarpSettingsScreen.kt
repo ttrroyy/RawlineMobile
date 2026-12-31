@@ -354,6 +354,16 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             val row = category.getPreference(index)
             if (row.key != KEY_PROFILE_CREATE && row.key != KEY_FIND_ENDPOINT) category.removePreference(row)
         }
+        val savedIds = rows.filter { it.id > 0L }.map { it.id }
+        if (savedIds.isNotEmpty()) {
+            category.addPreference(WarpVirtualGroupPreference(requireContext(), savedIds).apply {
+                key = "warpVirtualGroup"
+                isPersistent = false
+                title = ru("Все профили WARP (${savedIds.size})")
+                summary = ru("Виртуальная группа для общих проверок")
+                setIcon(R.drawable.ic_warp_cloud_small)
+            })
+        }
         for (row in rows) category.addPreference(WarpRowPreference(requireContext(), row).apply {
             key = "warpProfile" + row.id
             isPersistent = false
@@ -369,10 +379,156 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             ?: ru(if (rows.isEmpty()) "Сначала добавьте WARP" else "Не выбран")
     }
 
+    private fun runGroupTest(kind: Int, ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val started = app.rawline.mobile.ui.test.TestSessionClient.startProfiles(kind, ids, 0L)
+        val msg = if (started) ru("Тест запущен (${ids.size})") else getString(R.string.profiles_test_busy)
+        android.widget.Toast.makeText(requireContext(), msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showCompactPopup(anchor: View, header: String, items: List<Triple<String, Int, () -> Unit>>, dangerLast: Boolean = false) {
+        val context = requireContext()
+        val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+        val menuRows = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val window = android.widget.PopupWindow(
+            menuRows,
+            minOf(resources.displayMetrics.widthPixels - dp(32), dp(268)),
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            true,
+        ).apply {
+            setBackgroundDrawable(MobilePalette.frostedShape(context))
+            isOutsideTouchable = true
+            isFocusable = true
+            animationStyle = R.style.PopupMenuAnimation
+            elevation = dp(8).toFloat()
+        }
+        menuRows.addView(TextView(context).apply {
+            text = header
+            textSize = 13f
+            setTextColor(MobilePalette.muted)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+        })
+        menuRows.addView(View(context).apply { setBackgroundColor(MobilePalette.outline) },
+            LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(12), 0, dp(12), dp(2)) })
+        items.forEachIndexed { idx, (label, icon, action) ->
+            val danger = dangerLast && idx == items.lastIndex
+            val tint = if (danger) android.graphics.Color.rgb(220, 66, 61) else MobilePalette.accent(context)
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(42)
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                isClickable = true
+                isFocusable = true
+                MobileFeedback.apply(this)
+                setOnClickListener { window.dismiss(); action() }
+            }
+            row.addView(android.widget.ImageView(context).apply {
+                setImageResource(icon)
+                imageTintList = android.content.res.ColorStateList.valueOf(tint)
+            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+            row.addView(TextView(context).apply {
+                text = label
+                textSize = 14.5f
+                setTextColor(if (danger) tint else MobilePalette.text)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            menuRows.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        menuRows.measure(
+            View.MeasureSpec.makeMeasureSpec(window.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.heightPixels / 2, View.MeasureSpec.AT_MOST),
+        )
+        val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
+        val showAbove = loc[1] + anchor.height + menuRows.measuredHeight > resources.displayMetrics.heightPixels - dp(24)
+        val yOff = if (showAbove) -(anchor.height + menuRows.measuredHeight + dp(4)) else dp(4)
+        window.showAsDropDown(anchor, dp(12), yOff, Gravity.END)
+    }
+
+    private inner class WarpVirtualGroupPreference(context: Context, val ids: List<Long>) : Preference(context) {
+        override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
+            super.onBindViewHolder(holder)
+            holder.itemView.tag = null
+            val widgetFrame = holder.findViewById(android.R.id.widget_frame) as? android.view.ViewGroup ?: return
+            widgetFrame.visibility = View.VISIBLE
+            widgetFrame.removeAllViews()
+            val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+            val bar = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun iconBtn(res: Int, desc: String, onClick: (View) -> Unit) =
+                android.widget.ImageButton(context).apply {
+                    setImageResource(res)
+                    contentDescription = desc
+                    background = null
+                    imageTintList = android.content.res.ColorStateList.valueOf(MobilePalette.text)
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(4) }
+                    MobileFeedback.apply(this, radius = 17f)
+                    setOnClickListener { onClick(this) }
+                }
+            bar.addView(iconBtn(R.drawable.ic_baseline_speed_24, ru("Тест скорости всех WARP")) {
+                runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, ids)
+            })
+            bar.addView(iconBtn(R.drawable.ic_mobile_more, ru("Действия с группой WARP")) { btn ->
+                showCompactPopup(
+                    btn,
+                    ru("Все профили WARP (${ids.size})"),
+                    listOf(
+                        Triple(ru("Пинг тест всех"), R.drawable.ic_mobile_test) {
+                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, ids)
+                        },
+                        Triple(ru("Тест выходного IP (все)"), R.drawable.ic_mobile_globe) {
+                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, ids)
+                        },
+                        Triple(ru("Тест скорости (все)"), R.drawable.ic_baseline_speed_24) {
+                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, ids)
+                        },
+                        Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) {
+                            openEndpointFinder()
+                        },
+                    ),
+                )
+            })
+            widgetFrame.addView(bar)
+        }
+    }
+
     private inner class WarpRowPreference(context: Context, val row: Row) : Preference(context) {
         override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
             super.onBindViewHolder(holder)
             holder.itemView.tag = row
+            holder.itemView.setOnLongClickListener {
+                val actions = buildList {
+                    add(Triple(ru("Пинг тест"), R.drawable.ic_mobile_test) {
+                        if (row.id > 0L) runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, listOf(row.id))
+                        else model.check(row.id, serverId, serverName)
+                    })
+                    if (row.id > 0L) {
+                        add(Triple(ru("Тест выходного IP"), R.drawable.ic_mobile_globe) {
+                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, listOf(row.id))
+                        })
+                        add(Triple(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
+                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, listOf(row.id))
+                        })
+                    }
+                    add(Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) { find(row) })
+                    add(Triple(ru("Поделиться"), R.drawable.ic_mobile_share) { copyRow(row) })
+                    add(Triple(ru("Изменить"), R.drawable.ic_mobile_settings) { edit(row) })
+                    add(Triple(ru("Удалить"), R.drawable.ic_mobile_delete) { remove(row) })
+                }
+                showCompactPopup(holder.itemView, row.name, actions, dangerLast = true)
+                true
+            }
             val widgetFrame = holder.findViewById(android.R.id.widget_frame) as? android.view.ViewGroup ?: return
             widgetFrame.visibility = View.VISIBLE
             widgetFrame.removeAllViews()
@@ -394,9 +550,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     setOnClickListener { onClick() }
                 }
             val muted = MobilePalette.muted
-            bar.addView(iconBtn(R.drawable.ic_mobile_test, ru("Проверить"), muted) { model.check(row.id, serverId, serverName) })
-            bar.addView(iconBtn(R.drawable.ic_baseline_manage_search_24, ru("Найти рабочий адрес"), muted) { find(row) })
-            bar.addView(iconBtn(R.drawable.ic_mobile_share, ru("Копировать"), muted) { copyRow(row) })
+            bar.addView(iconBtn(R.drawable.ic_mobile_test, ru("Пинг тест"), muted) { model.check(row.id, serverId, serverName) })
+            bar.addView(iconBtn(R.drawable.ic_mobile_share, ru("Поделиться"), muted) { copyRow(row) })
             bar.addView(iconBtn(R.drawable.ic_mobile_delete, ru("Удалить"), android.graphics.Color.rgb(220, 66, 61)) { remove(row) })
             widgetFrame.addView(bar)
         }
