@@ -68,7 +68,7 @@ object ClashYaml {
     /** The limits of the original reader: nesting, aliases and size, and no recursive keys. */
     private fun options() = LoaderOptions().apply {
         nestingDepthLimit = MAX_DEPTH
-        maxAliasesForCollections = 50
+        maxAliasesForCollections = 1000
         codePointLimit = 4 * 1024 * 1024
         setAllowRecursiveKeys(false)
     }

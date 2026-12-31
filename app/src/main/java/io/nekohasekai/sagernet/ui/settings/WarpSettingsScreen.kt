@@ -141,7 +141,10 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             job = viewModelScope.launch(start = CoroutineStart.LAZY) {
                 val own = coroutineContext[Job]
                 val draft = try {
-                    WarpClient.prepare(request.mode, request.name, request.serverId, identities, request.handshakeOnly, request.handshakeRegion) { if (own === job) progress.value = it }
+                    WarpClient.prepare(
+                        request.mode, request.name, request.serverId, identities, request.handshakeOnly, request.handshakeRegion,
+                        request.masqueSni, request.masquePort, request.masqueHttpVersion,
+                    ) { if (own === job) progress.value = it }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -464,6 +467,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
     internal class NewWarp(
         val name: String, val mode: String, val groupId: Long, val serverId: Long, val serverName: String, val chain: Boolean,
         val handshakeOnly: Boolean, val handshakeRegion: String = "",
+        val masqueSni: String = "", val masquePort: Int = 0, val masqueHttpVersion: Int = 0,
     ) {
         var draft: Outbound? = null
     }
@@ -494,6 +498,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         var serverTitle = form?.serverName ?: serverName
         var usePsiphon = form?.handshakeRegion?.isNotEmpty() == true && (form?.serverId ?: 0L) <= 0L
         var psiphonRegion = form?.handshakeRegion.orEmpty()
+        var masqueHttpVersion = form?.masqueHttpVersion ?: 0
+        val masqueHttpOptions = listOf(
+            0 to ru("Авто (HTTP/3 → HTTP/2)"),
+            3 to "HTTP/3 (UDP)",
+            2 to "HTTP/2 (TCP)",
+        )
         val psiphonRegions = listOf(
             "" to "Как у сервера (без Psiphon)",
             "DE" to "🇩🇪 Германия (DE)",
@@ -582,17 +592,22 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         fun mode() = kinds.findViewById<View>(kinds.checkedRadioButtonId)?.tag as? String ?: WarpClient.MODE_AUTO
         lateinit var serverRow: TextView
         lateinit var regionRow: TextView
+        lateinit var masqueBox: LinearLayout
+        lateinit var masqueHttpRow: TextView
         fun supportsPsiphon() = mode() == WarpClient.MODE_AUTO || mode() == WarpClient.TUNNEL_MASQUE
         fun showServer() {
             if (usePsiphon && !supportsPsiphon()) {
                 usePsiphon = false
             }
+            val isMasqueMode = usePsiphon || mode() == WarpClient.TUNNEL_MASQUE
+            val masque = if (!usePsiphon && server > 0 && mode() == WarpClient.TUNNEL_MASQUE) View.VISIBLE else View.GONE
+            val wantsHandover = usePsiphon || (masque == View.VISIBLE && (handshakeOnly.isChecked || psiphonRegion.isNotEmpty()))
+            if (wantsHandover && masqueHttpVersion == 2) masqueHttpVersion = 0
             serverRow.text = ru("Подключать") + ": " + when {
                 usePsiphon -> ru("Смена региона через Psiphon (напрямую)")
                 server > 0 -> ru("через «$serverTitle»")
                 else -> ru("Напрямую, без сервера")
             }
-            val masque = if (!usePsiphon && server > 0 && mode() == WarpClient.TUNNEL_MASQUE) View.VISIBLE else View.GONE
             regionRow.visibility = if (usePsiphon || masque == View.VISIBLE) View.VISIBLE else View.GONE
             if (usePsiphon && psiphonRegion.isEmpty()) psiphonRegion = "DE"
             regionRow.text = ru("Страна Psiphon") + ": " + (psiphonRegions.firstOrNull { it.first == psiphonRegion }?.second ?: psiphonRegion)
@@ -602,12 +617,16 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             // Only a connection that starts at the server changes the region.
             if (direct) chain.isChecked = true
             chain.isEnabled = !direct
+            masqueBox.visibility = if (isMasqueMode) View.VISIBLE else View.GONE
+            masqueHttpRow.text = ru("Версия HTTP") + ": " + (masqueHttpOptions.firstOrNull { it.first == masqueHttpVersion }?.second ?: masqueHttpOptions.first().second)
             handshakeNote.text = ru(
                 when {
                     usePsiphon -> "Psiphon откроет туннель в выбранной стране, а весь трафик пойдёт напрямую через Cloudflare WARP. Свой сервер не нужен."
                     server <= 0 -> if (supportsPsiphon()) "Регион останется вашим. Чтобы сменить его, выберите Psiphon или сервер в нужной стране."
                         else "Регион останется вашим. Смена региона через Psiphon доступна только для MASQUE."
+                    direct && psiphonRegion.isNotEmpty() -> "Сначала через сервер откроется Psiphon ($psiphonRegion), затем трафик пойдёт напрямую через WARP."
                     direct -> "Регион станет как у сервера, а трафик пойдёт напрямую, на скорости вашего интернета. Сервер нужен только на время подключения. Подключайтесь к готовой цепочке."
+                    masque == View.VISIBLE && psiphonRegion.isNotEmpty() -> "Через сервер откроется Psiphon ($psiphonRegion) и WARP, весь трафик пойдёт через эту цепочку."
                     masque == View.VISIBLE -> "Регион станет как у сервера, но весь трафик пойдёт через него. Включите галку выше, чтобы трафик шёл напрямую."
                     else -> "Регион станет как у сервера, но весь трафик пойдёт через него. Менять регион и пускать трафик напрямую умеет только MASQUE."
                 }
@@ -648,7 +667,38 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                             serverTitle = serverName
                         }
                     }
-                    showServer()
+                    val masqueSniInput = EditText(context).apply {
+            setSingleLine()
+            setText(form?.masqueSni.orEmpty())
+            hint = ru("SNI MASQUE (пусто – без SNI)")
+        }
+        val masquePortInput = EditText(context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(form?.masquePort?.takeIf { it in 1..65535 }?.toString().orEmpty())
+            hint = ru("Порт MASQUE (по умолч. 443)")
+        }
+        masqueHttpRow = link {
+            val requiresH3 = usePsiphon || (!usePsiphon && server > 0 && mode() == WarpClient.TUNNEL_MASQUE && (handshakeOnly.isChecked || psiphonRegion.isNotEmpty()))
+            val allowed = if (requiresH3) masqueHttpOptions.filter { it.first != 2 } else masqueHttpOptions
+            MobileSelector.show(
+                context,
+                ru("Версия HTTP (MASQUE)"),
+                allowed.map { it.second },
+                allowed.indexOfFirst { it.first == masqueHttpVersion }.coerceAtLeast(0),
+            ) { idx ->
+                masqueHttpVersion = allowed[idx].first
+                showServer()
+            }
+        }
+        masqueBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(masqueSniInput)
+            addView(masquePortInput)
+            addView(masqueHttpRow)
+            addView(note(ru("Параметры применяются при проверке. Для Psiphon и прямой передачи трафика нужен HTTP/3.")))
+        }
+        showServer()
                 }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
@@ -661,8 +711,70 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 shown.indexOfFirst { it.first == psiphonRegion }.coerceAtLeast(0),
             ) { idx ->
                 psiphonRegion = shown[idx].first
+                val masqueSniInput = EditText(context).apply {
+            setSingleLine()
+            setText(form?.masqueSni.orEmpty())
+            hint = ru("SNI MASQUE (пусто – без SNI)")
+        }
+        val masquePortInput = EditText(context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(form?.masquePort?.takeIf { it in 1..65535 }?.toString().orEmpty())
+            hint = ru("Порт MASQUE (по умолч. 443)")
+        }
+        masqueHttpRow = link {
+            val requiresH3 = usePsiphon || (!usePsiphon && server > 0 && mode() == WarpClient.TUNNEL_MASQUE && (handshakeOnly.isChecked || psiphonRegion.isNotEmpty()))
+            val allowed = if (requiresH3) masqueHttpOptions.filter { it.first != 2 } else masqueHttpOptions
+            MobileSelector.show(
+                context,
+                ru("Версия HTTP (MASQUE)"),
+                allowed.map { it.second },
+                allowed.indexOfFirst { it.first == masqueHttpVersion }.coerceAtLeast(0),
+            ) { idx ->
+                masqueHttpVersion = allowed[idx].first
                 showServer()
             }
+        }
+        masqueBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(masqueSniInput)
+            addView(masquePortInput)
+            addView(masqueHttpRow)
+            addView(note(ru("Параметры применяются при проверке. Для Psiphon и прямой передачи трафика нужен HTTP/3.")))
+        }
+        showServer()
+            }
+        }
+        val masqueSniInput = EditText(context).apply {
+            setSingleLine()
+            setText(form?.masqueSni.orEmpty())
+            hint = ru("SNI MASQUE (пусто – без SNI)")
+        }
+        val masquePortInput = EditText(context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(form?.masquePort?.takeIf { it in 1..65535 }?.toString().orEmpty())
+            hint = ru("Порт MASQUE (по умолч. 443)")
+        }
+        masqueHttpRow = link {
+            val requiresH3 = usePsiphon || (!usePsiphon && server > 0 && mode() == WarpClient.TUNNEL_MASQUE && (handshakeOnly.isChecked || psiphonRegion.isNotEmpty()))
+            val allowed = if (requiresH3) masqueHttpOptions.filter { it.first != 2 } else masqueHttpOptions
+            MobileSelector.show(
+                context,
+                ru("Версия HTTP (MASQUE)"),
+                allowed.map { it.second },
+                allowed.indexOfFirst { it.first == masqueHttpVersion }.coerceAtLeast(0),
+            ) { idx ->
+                masqueHttpVersion = allowed[idx].first
+                showServer()
+            }
+        }
+        masqueBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(masqueSniInput)
+            addView(masquePortInput)
+            addView(masqueHttpRow)
+            addView(note(ru("Параметры применяются при проверке. Для Psiphon и прямой передачи трафика нужен HTTP/3.")))
         }
         showServer()
 
@@ -695,20 +807,28 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             addView(chain)
             addView(handshakeOnly)
             addView(handshakeNote)
+            addView(masqueBox)
             addView(name)
             addView(placeRow)
             addView(note(ru("Можно выбрать и подписку: при её обновлении WARP останется в группе.")))
         }
         fun read(): NewWarp {
+            val chosenMode = if (usePsiphon) WarpClient.TUNNEL_MASQUE else mode()
+            val chosenServer = if (usePsiphon) 0L else server
+            val chosenRegion = if (usePsiphon || (chosenServer > 0 && chosenMode == WarpClient.TUNNEL_MASQUE)) psiphonRegion else ""
+            val parsedPort = masquePortInput.text.toString().trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: 0
             return NewWarp(
                 name.text.toString().trim(),
-                if (usePsiphon) WarpClient.TUNNEL_MASQUE else mode(),
+                chosenMode,
                 target,
-                if (usePsiphon) 0L else server,
+                chosenServer,
                 serverTitle,
-                !usePsiphon && chain.isChecked,
-                !usePsiphon && handshakeOnly.isChecked,
-                if (usePsiphon || (server > 0 && mode() == WarpClient.TUNNEL_MASQUE)) psiphonRegion else "",
+                !usePsiphon && chosenServer > 0 && chain.isChecked,
+                !usePsiphon && chosenServer > 0 && chosenMode == WarpClient.TUNNEL_MASQUE && handshakeOnly.isChecked,
+                chosenRegion,
+                if (chosenMode == WarpClient.TUNNEL_MASQUE) masqueSniInput.text.toString().trim() else "",
+                if (chosenMode == WarpClient.TUNNEL_MASQUE) parsedPort else 0,
+                if (chosenMode == WarpClient.TUNNEL_MASQUE) masqueHttpVersion else 0,
             )
         }
         readForm = ::read
@@ -720,7 +840,38 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 } else {
                     server = id
                     serverTitle = picked.displayName()
-                    showServer()
+                    val masqueSniInput = EditText(context).apply {
+            setSingleLine()
+            setText(form?.masqueSni.orEmpty())
+            hint = ru("SNI MASQUE (пусто – без SNI)")
+        }
+        val masquePortInput = EditText(context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(form?.masquePort?.takeIf { it in 1..65535 }?.toString().orEmpty())
+            hint = ru("Порт MASQUE (по умолч. 443)")
+        }
+        masqueHttpRow = link {
+            val requiresH3 = usePsiphon || (!usePsiphon && server > 0 && mode() == WarpClient.TUNNEL_MASQUE && (handshakeOnly.isChecked || psiphonRegion.isNotEmpty()))
+            val allowed = if (requiresH3) masqueHttpOptions.filter { it.first != 2 } else masqueHttpOptions
+            MobileSelector.show(
+                context,
+                ru("Версия HTTP (MASQUE)"),
+                allowed.map { it.second },
+                allowed.indexOfFirst { it.first == masqueHttpVersion }.coerceAtLeast(0),
+            ) { idx ->
+                masqueHttpVersion = allowed[idx].first
+                showServer()
+            }
+        }
+        masqueBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(masqueSniInput)
+            addView(masquePortInput)
+            addView(masqueHttpRow)
+            addView(note(ru("Параметры применяются при проверке. Для Psiphon и прямой передачи трафика нужен HTTP/3.")))
+        }
+        showServer()
                 }
             }
         }
@@ -745,15 +896,21 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             .setPositiveButton(ru("Проверить и добавить")) { _, _ ->
                 val filled = read()
                 val title = filled.name.ifEmpty { WarpProfiles.nextName(rows.map { it.name }) }
+                val effectiveMode = if (filled.handshakeRegion.isNotEmpty()) WarpClient.TUNNEL_MASQUE else filled.mode
+                val effectiveServer = filled.serverId
+                val effectiveHandshakeOnly = effectiveServer > 0 && effectiveMode == WarpClient.TUNNEL_MASQUE && filled.handshakeOnly
                 val request = NewWarp(
                     title,
-                    if (filled.handshakeRegion.isNotEmpty()) WarpClient.TUNNEL_MASQUE else filled.mode,
+                    effectiveMode,
                     filled.groupId,
-                    if (filled.handshakeRegion.isNotEmpty()) 0L else filled.serverId,
+                    effectiveServer,
                     filled.serverName,
-                    filled.handshakeRegion.isEmpty() && filled.serverId > 0 && filled.chain,
-                    filled.handshakeRegion.isEmpty() && filled.serverId > 0 && filled.mode == WarpClient.TUNNEL_MASQUE && filled.handshakeOnly,
+                    effectiveServer > 0 && (filled.chain || effectiveHandshakeOnly),
+                    effectiveHandshakeOnly,
                     filled.handshakeRegion,
+                    filled.masqueSni,
+                    filled.masquePort,
+                    if ((filled.handshakeRegion.isNotEmpty() || effectiveHandshakeOnly) && filled.masqueHttpVersion == 2) 0 else filled.masqueHttpVersion,
                 )
                 WarpGenerate.confirmTerms(context) { model.prepare(request) }
             }

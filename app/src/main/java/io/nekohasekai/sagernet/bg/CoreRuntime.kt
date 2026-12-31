@@ -66,6 +66,8 @@ object CoreRuntime {
         app.applicationInfo?.nativeLibraryDir?.takeIf { it.isNotEmpty() }?.let { nativeDir ->
             runCatching {
                 Mobile::class.java.getMethod("setPsiphonBinaryPath", String::class.java).invoke(null, nativeDir)
+            }.onFailure {
+                CoreLog.write("[Warning] core: psiphon helper path unavailable: ${it.message}")
             }
         }
         CoreLog.write("[Info] core: sing-box ${Mobile.version()}, xray ${Mobile.xrayVersion()}, ${Mobile.goVersion()}")

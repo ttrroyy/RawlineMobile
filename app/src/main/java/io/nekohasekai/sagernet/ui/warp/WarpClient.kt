@@ -246,7 +246,8 @@ object WarpClient {
      */
     suspend fun prepare(
         mode: String, name: String, serverId: Long, identities: MutableMap<String, Identity>, handshakeOnly: Boolean,
-        handshakeRegion: String = "", progress: (String) -> Unit,
+        handshakeRegion: String = "", masqueSni: String = "", masquePort: Int = 0, masqueHttpVersion: Int = 0,
+        progress: (String) -> Unit,
     ): Draft {
         val server = if (serverId > 0) withContext(Dispatchers.IO) { ProfileManager.getProfile(serverId) } else null
         val modes = when {
@@ -290,13 +291,26 @@ object WarpClient {
             }
             val outbound = WarpProfiles.outbound(kind, name, identity, packets.getOrThrow())
             val region = handshakeRegion.trim().uppercase()
+            val explicitSni = masqueSni.trim()
+            val explicitPort = masquePort.takeIf { it in 1..65535 } ?: 0
+            val explicitHttp = masqueHttpVersion.takeIf { it == 2 || it == 3 } ?: 0
             if (outbound is Masque) {
                 outbound.handshake_region = region
-                outbound.detour_handshake_only = handshakeOnly
+                outbound.detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId > 0L)
+                if (explicitSni.isNotEmpty()) outbound.tls.server_name = explicitSni
+                if (explicitPort > 0) outbound.serverPort = explicitPort
+                if (explicitHttp == 2 && region.isEmpty() && !outbound.detour_handshake_only) {
+                    outbound.http_version = 2
+                    outbound.disable_version_fallback = false
+                } else if (explicitHttp == 3) {
+                    outbound.http_version = 3
+                    outbound.disable_version_fallback = true
+                }
             }
             progress(
                 ru(
                     when {
+                        region.isNotEmpty() && server != null -> "Проверяю подключение через «${server.displayName()}» → Psiphon ($region): $title…"
                         region.isNotEmpty() -> "Проверяю подключение через Psiphon ($region): $title…"
                         server == null -> "Проверяю подключение: $title…"
                         else -> "Проверяю подключение через «${server.displayName()}»: $title…"
@@ -308,7 +322,7 @@ object WarpClient {
                 val defaultPort = outbound.serverPort
                 val defaultHttpVersion = outbound.http_version
                 val defaultSni = outbound.tls.server_name
-                if (defaultSni.isEmpty()) {
+                if (explicitSni.isEmpty() && defaultSni.isEmpty()) {
                     // Some networks reject a TLS ClientHello without SNI with handshake_failure.
                     outbound.tls.server_name = "masque.cloudflareclient.com"
                     progress(ru("Проверяю MASQUE (SNI: masque.cloudflareclient.com)…"))
@@ -320,10 +334,10 @@ object WarpClient {
                         outbound.tls.server_name = defaultSni
                     }
                 }
-                if (!check.connected && !check.unsupported && !outbound.detour_handshake_only && outbound.handshake_region.isEmpty()) {
+                if (!check.connected && !check.unsupported && explicitHttp == 0 && !outbound.detour_handshake_only && outbound.handshake_region.isEmpty()) {
                     // When a server blocks outbound UDP (QUIC), MASQUE over HTTP/2 (TCP:443) works over pure TCP.
                     outbound.http_version = 2
-                    outbound.serverPort = 443
+                    outbound.serverPort = if (explicitPort > 0) explicitPort else 443
                     progress(ru("Проверяю MASQUE (HTTP/2 TCP)…"))
                     val h2Check = check(outbound, serverId)
                     if (h2Check.connected || h2Check.unsupported) {
@@ -334,7 +348,7 @@ object WarpClient {
                         outbound.serverPort = defaultPort
                     }
                 }
-                if (!check.connected && !check.unsupported && defaultPort != 2408 && outbound.handshake_region.isEmpty()) {
+                if (!check.connected && !check.unsupported && explicitPort == 0 && defaultPort != 2408 && outbound.handshake_region.isEmpty()) {
                     // Fallback to Cloudflare's alternate MASQUE port 2408 when 443 is blocked.
                     outbound.serverPort = 2408
                     progress(ru("Проверяю MASQUE (порт 2408)…"))
