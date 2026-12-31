@@ -149,7 +149,18 @@ object MobileSettingsStyle {
                     },android.view.ViewGroup.LayoutParams((40*density).toInt(),(40*density).toInt()))
                 }
             }
-            view.background=if(!category && !warning && !note && !plain) MobilePalette.rowShape(root.context) else android.graphics.drawable.GradientDrawable().apply {
+            view.background=if(!category && !warning && !note && !plain) android.graphics.drawable.GradientDrawable().apply {
+                val fill = when {
+                    MobileStyle.pastel && MobilePalette.light -> Color.WHITE
+                    MobileStyle.pastel -> Color.rgb(42, 36, 62)
+                    MobilePalette.light -> Color.argb(215, 255, 255, 255)
+                    MobileStyle.winter -> Color.argb(24, 255, 255, 255)
+                    else -> Color.argb(20, 255, 255, 255)
+                }
+                setColor(fill)
+                setStroke(maxOf(1, density.toInt()), MobilePalette.outline)
+                cornerRadius=MobilePalette.rowDp*density
+            } else android.graphics.drawable.GradientDrawable().apply {
                 setColor(if(note || plain) Color.TRANSPARENT else if(category || warning) background else surface)
                 cornerRadius=MobilePalette.rowDp*density
             }

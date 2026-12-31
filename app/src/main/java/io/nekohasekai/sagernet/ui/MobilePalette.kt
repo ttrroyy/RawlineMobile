@@ -91,7 +91,7 @@ object MobilePalette {
         light -> Color.argb(248, 250, 250, 252)
         else -> Color.argb(248, 0, 0, 0)
     }
-    val outline get() = androidx.core.graphics.ColorUtils.setAlphaComponent(muted,55)
+    val outline get() = androidx.core.graphics.ColorUtils.setAlphaComponent(muted, if (MobileStyle.winter) 78 else 58)
 
     internal fun scrollContext(context: Context): Context =
         if (android.os.Build.VERSION.SDK_INT >= 29) context

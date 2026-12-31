@@ -35,11 +35,16 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
         // qWDTT and CSQTT both ask VK for credentials: one budget for the two, so a sweep stays below VK's limits.
         val (vk,native)=all.partition { it.type in listOf("qwdtt","csqtt","mrtt","wdttplus","freeturn") }
         launch {
+            val (slowWarp, fastRegular) = regular.partition { warpHandshakeTimeoutMs(it) > 0 }
             // As in Throne and on the desktop: plain outbounds go to the core in batches of one box each, and the core
             // runs test_concurrent of them at once. One box per profile, at most 16 at a time, ignored the setting and
             // made a subscription of a few thousand servers take many minutes. A box that cannot start is split in
             // halves down to the profile at fault (LatencySweep.runBuild).
-            super.run(regular)
+            super.run(fastRegular)
+            for (profile in slowWarp) {
+                if (session.cancelled) break
+                super.run(listOf(profile))
+            }
         }
         launch {
             runIndependentProbes(vk,MAX_PARALLEL_PROBES,{ session.cancelled },{ (it.outbound as? Qwdtt)?.probeSessionKey() },{ (it.outbound as? Qwdtt)?.vkCallKey() }) { profile ->
@@ -85,9 +90,13 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
         measureOnce(probe, batch, emit)
     }
 
+    private fun probeTimeoutMs(probe: TestProbe, batch: List<ProxyEntity>): Int =
+        if (probe.carrierPlans.isNotEmpty()) relayTimeoutMs.toInt()
+        else maxOf(session.options.timeoutMs, batch.maxOfOrNull { warpHandshakeTimeoutMs(it) } ?: 0)
+
     private suspend fun measureOnce(probe: TestProbe, batch: List<ProxyEntity>, emit: (ProbeResult) -> Unit) {
         val accepting = AtomicBoolean(true)
-        val timeout = if (probe.carrierPlans.isNotEmpty()) relayTimeoutMs.toInt() else session.options.timeoutMs
+        val timeout = probeTimeoutMs(probe, batch)
         try {
             awaitScopedUrlProbe(urlProbeBudgetMs(probe.profileIds.size, session.options.concurrency, timeout)) { done ->
                 startScoped(probe, batch, { if (accepting.get()) emit(it) }, done)
@@ -109,7 +118,7 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
         val request = probe.request().apply {
             url = session.options.url
             // As on the desktop: the configured timeout, and the core gives the unmeasured first request 5 s more for the tunnel.
-            timeoutMs = if (probe.carrierPlans.isNotEmpty()) relayTimeoutMs.toInt() else session.options.timeoutMs
+            timeoutMs = probeTimeoutMs(probe, batch)
             maxConcurrency = session.options.concurrency
         }
         // The probe box closes with the test, so the verdict is asked for up front (TestRunner.cpp:171-176).
@@ -239,4 +248,29 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
         /** desktop qwdttPingAuthBudget: VK hashes and the helper's sign-in, before the handshake is timed. */
         private const val QWDTT_PING_AUTH_BUDGET_MS = 90_000L
     }
+}
+
+/** Extra startup timeout for MASQUE profiles that open via Psiphon or a handover server (matching WarpCheck). */
+internal fun warpHandshakeTimeoutMs(entity: ProxyEntity): Int {
+    val out = entity.outbound
+    if (out is app.rawline.mobile.outbound.types.Masque) {
+        return when {
+            out.handshake_region.isNotEmpty() -> 35_000
+            out.detour_handshake_only -> 20_000
+            else -> 0
+        }
+    }
+    if (out is app.rawline.mobile.outbound.types.Chain) {
+        val ids = out.list.filter { it > 0L }
+        if (ids.isEmpty()) return 0
+        val hops = app.rawline.mobile.database.SagerDatabase.proxyDao.getEntities(ids)
+        return hops.maxOfOrNull { warpHandshakeTimeoutMs(it) } ?: 0
+    }
+    return 0
+}
+
+internal fun warpHandshakeTimeoutMsById(id: Long): Int {
+    if (id <= 0L) return 0
+    val ent = ProfileManager.getProfile(id) ?: return 0
+    return warpHandshakeTimeoutMs(ent)
 }

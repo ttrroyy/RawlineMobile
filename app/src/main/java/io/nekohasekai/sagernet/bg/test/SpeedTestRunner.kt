@@ -104,7 +104,7 @@ internal class SpeedTestRunner(private val session: TestSession) {
             testUpload = mode == SpeedTestSettings.FULL || mode == SpeedTestSettings.UPLOAD_ONLY
             simpleDownload = mode == SpeedTestSettings.SIMPLE_DOWNLOAD
             simpleDownloadAddr = session.options.simpleDlUrl
-            timeoutMs = session.options.speedTimeoutMs
+            timeoutMs = maxOf(session.options.speedTimeoutMs, profileIds.maxOfOrNull { warpHandshakeTimeoutMsById(it) } ?: 0)
             onlyCountry = countryOnly
             countryConcurrency = session.options.concurrency
         }

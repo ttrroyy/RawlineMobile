@@ -578,8 +578,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(48))
                     setOnClickListener { onClick(this) }
                 }
-            bar.addView(subActionBtn(R.drawable.ic_baseline_speed_24, ru("Тест скорости всех WARP")) {
-                confirmWarpSpeed(ids)
+            bar.addView(subActionBtn(R.drawable.ic_mobile_test, ru("Пинг тест всех WARP")) {
+                runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, ids)
             })
             bar.addView(subActionBtn(R.drawable.ic_mobile_more, ru("Действия с группой WARP")) { btn ->
                 val groupActions = mutableListOf<Triple<String, Int, () -> Unit>?>()
@@ -901,6 +901,17 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
     private fun attachWarpSwipe() {
         val rv = listView ?: return
+        val density = resources.displayMetrics.density
+        val iconSize = (22 * density).toInt()
+        val margin = (20 * density).toInt()
+        val pingBg = MobilePalette.actionShape(requireContext(), android.graphics.Color.rgb(36, 171, 85))
+        val deleteBg = MobilePalette.actionShape(requireContext(), android.graphics.Color.rgb(220, 66, 61))
+        val pingIcon = androidx.core.content.ContextCompat.getDrawable(requireContext(), R.drawable.ic_mobile_test)?.mutate()?.apply {
+            setTint(android.graphics.Color.WHITE)
+        }
+        val deleteIcon = androidx.core.content.ContextCompat.getDrawable(requireContext(), R.drawable.ic_mobile_delete)?.mutate()?.apply {
+            setTint(android.graphics.Color.WHITE)
+        }
         androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
             0, androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT,
         ) {
@@ -920,6 +931,42 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
                 target: androidx.recyclerview.widget.RecyclerView.ViewHolder,
             ) = false
+
+            override fun onChildDraw(
+                c: android.graphics.Canvas,
+                recyclerView: androidx.recyclerview.widget.RecyclerView,
+                viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+                dX: Float,
+                dY: Float,
+                actionState: Int,
+                isCurrentlyActive: Boolean,
+            ) {
+                val item = viewHolder.itemView
+                if (actionState == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_SWIPE && dX != 0f) {
+                    val top = item.top
+                    val bottom = item.bottom
+                    val iconTop = top + (item.height - iconSize) / 2
+                    val iconBottom = iconTop + iconSize
+                    if (dX > 0f) {
+                        val right = minOf(item.left + dX.toInt(), item.right)
+                        pingBg.setBounds(item.left, top, right, bottom)
+                        pingBg.draw(c)
+                        if (pingIcon != null && dX > margin + iconSize) {
+                            pingIcon.setBounds(item.left + margin, iconTop, item.left + margin + iconSize, iconBottom)
+                            pingIcon.draw(c)
+                        }
+                    } else {
+                        val left = maxOf(item.right + dX.toInt(), item.left)
+                        deleteBg.setBounds(left, top, item.right, bottom)
+                        deleteBg.draw(c)
+                        if (deleteIcon != null && -dX > margin + iconSize) {
+                            deleteIcon.setBounds(item.right - margin - iconSize, iconTop, item.right - margin, iconBottom)
+                            deleteIcon.draw(c)
+                        }
+                    }
+                }
+                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
+            }
 
             override fun onSwiped(viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder, direction: Int) {
                 val target = viewHolder.itemView.tag as? Row ?: return
