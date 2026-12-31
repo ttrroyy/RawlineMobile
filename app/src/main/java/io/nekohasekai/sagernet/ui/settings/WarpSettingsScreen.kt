@@ -1143,12 +1143,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             minHeight = dp(44)
             isChecked = userChainChoice
         }
-        chain.setOnCheckedChangeListener { _, checked ->
-            if (!syncingChain) {
-                userChainChoice = checked
-                showServer()
-            }
-        }
         val usePsiphonBox = CheckBox(context).apply {
             text = ru("Использовать Psiphon для смены страны")
             minHeight = dp(44)
@@ -1237,6 +1231,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 kinds.findViewWithTag<View>(WarpClient.TUNNEL_MASQUE)?.let { kinds.check(it.id) }
             }
             showServer()
+        }
+        chain.setOnCheckedChangeListener { _, checked ->
+            if (!syncingChain) {
+                userChainChoice = checked
+                showServer()
+            }
         }
         handshakeOnly.setOnCheckedChangeListener { _, _ -> showServer() }
         kinds.setOnCheckedChangeListener { _, _ -> showServer() }
