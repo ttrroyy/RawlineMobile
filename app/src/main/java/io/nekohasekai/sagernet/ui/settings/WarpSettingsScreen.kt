@@ -202,14 +202,30 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             }
             false
         }
-        lifecycleScope.launch {
-            app.rawline.mobile.ui.test.TestSessionClient.state.collect {
-                if (isAdded) listView?.adapter?.notifyDataSetChanged()
+        var lastTestRelevant = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            app.rawline.mobile.ui.test.TestSessionClient.state.collect { state ->
+                if (!isAdded) return@collect
+                val warpIds = rows.asSequence().map { it.id }.filter { it > 0L }.toSet()
+                val relevant = warpIds.isNotEmpty() && (
+                    state.rows.keys.any { it in warpIds } ||
+                        state.speed?.profileId in warpIds ||
+                        (state.running && warpIds.any { it in app.rawline.mobile.ui.test.TestSessionClient.queuedProfiles.value })
+                    )
+                if (relevant || lastTestRelevant) {
+                    lastTestRelevant = relevant
+                    listView?.adapter?.notifyDataSetChanged()
+                }
             }
         }
-        lifecycleScope.launch {
-            app.rawline.mobile.ui.test.TestSessionClient.queuedProfiles.collect {
-                if (isAdded) listView?.adapter?.notifyDataSetChanged()
+        viewLifecycleOwner.lifecycleScope.launch {
+            app.rawline.mobile.ui.test.TestSessionClient.queuedProfiles.collect { queued ->
+                if (!isAdded) return@collect
+                val hasWarp = rows.any { it.id > 0L && it.id in queued }
+                if (hasWarp || lastTestRelevant) {
+                    lastTestRelevant = hasWarp || app.rawline.mobile.ui.test.TestSessionClient.state.value.running
+                    listView?.adapter?.notifyDataSetChanged()
+                }
             }
         }
         loaded = false
@@ -1120,10 +1136,18 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         kinds.check((kinds.findViewWithTag<View>(form?.mode ?: WarpClient.MODE_AUTO) ?: kinds.getChildAt(0)).id)
 
         var useServerPsiphon = form?.handshakeRegion?.isNotEmpty() == true && (form?.serverId ?: 0L) > 0L
+        var userChainChoice = form?.chain ?: false
+        var syncingChain = false
         val chain = CheckBox(context).apply {
             text = ru("Также создать готовую цепочку «Сервер → WARP»")
             minHeight = dp(44)
-            isChecked = form?.chain ?: false
+            isChecked = userChainChoice
+        }
+        chain.setOnCheckedChangeListener { _, checked ->
+            if (!syncingChain) {
+                userChainChoice = checked
+                showServer()
+            }
         }
         val usePsiphonBox = CheckBox(context).apply {
             text = ru("Использовать Psiphon для смены страны")
@@ -1178,10 +1202,14 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             chain.visibility = if (usesServer) View.VISIBLE else View.GONE
             handshakeOnly.visibility = if (canHandshakeOnly) View.VISIBLE else View.GONE
             val direct = canHandshakeOnly && handshakeOnly.isChecked
-            if (direct) chain.isChecked = true
+            syncingChain = true
+            chain.isChecked = if (direct) true else userChainChoice
+            syncingChain = false
             chain.isEnabled = !direct
+            val willChain = direct || userChainChoice
             masqueBox.visibility = if (isMasqueMode) View.VISIBLE else View.GONE
             masqueHttpRow.text = ru("Версия HTTP") + ": " + (masqueHttpOptions.firstOrNull { it.first == masqueHttpVersion }?.second ?: masqueHttpOptions.first().second)
+            val savedNote = if (usesServer && !willChain) "\nСохранится 1 профиль WARP (для цепочки или «Весь трафик через WARP»)." else ""
             handshakeNote.text = ru(
                 when {
                     routeMode == "direct_psiphon" ->
@@ -1189,13 +1217,13 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     usesServer && usesPsiphon && direct ->
                         "Рукопожатие: вы → сервер → Psiphon ($psiphonRegion) → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион $psiphonRegion, напрямую на вашей скорости)"
                     usesServer && usesPsiphon ->
-                        "Рукопожатие и трафик: вы → сервер → Psiphon ($psiphonRegion) → Cloudflare WARP\nМедленнее, но скрывает ваш IP даже от Cloudflare"
+                        "Рукопожатие и трафик: вы → сервер → Psiphon ($psiphonRegion) → Cloudflare WARP\nМедленнее, но скрывает ваш IP даже от Cloudflare$savedNote"
                     usesServer && direct ->
                         "Рукопожатие: вы → сервер → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион как у сервера, напрямую). Нужен сервер с UDP."
                     usesServer && isMasqueMode ->
-                        "Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера, весь трафик идёт через него."
+                        "Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера, весь трафик идёт через него.$savedNote"
                     usesServer ->
-                        "Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера. Psiphon и режим «трафик напрямую» доступны только в MASQUE."
+                        "Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера. Psiphon и «трафик напрямую» доступны только в MASQUE.$savedNote"
                     allowPsiphon ->
                         "Рукопожатие и трафик: вы → Cloudflare WARP\nРегион останется вашим. Для смены страны выберите режим с Psiphon или сервером."
                     else ->

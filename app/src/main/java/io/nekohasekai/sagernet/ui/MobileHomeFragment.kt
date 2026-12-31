@@ -1285,6 +1285,7 @@ class MobileHomeFragment : ToolbarFragment() {
                         if (selectedProfileIds.isNotEmpty()) clearProfileSelection()
                     }
                     setOnScrollChangeListener { scroll, _, y, _, _ ->
+                        activeProfileMenuPopup?.dismiss()
                         if (scroll === serverScrollView && !serverScrollRestorePending) groupScrollPositions[renderedGroupId]=y
                     }
                 }
