@@ -30,6 +30,19 @@ internal class MobileReorder(
     private var transferred=false
     private var startPointer=0f
     private var dragged=false
+    private var holdMenuView: View? = null
+    private var holdMenuId: Long? = null
+    private var holdStartX = 0f
+    private var holdStartY = 0f
+    private var holdActive = false
+    private var holdCancelledByDrag = false
+    private var dismissHoldMenu: (() -> Unit)? = null
+    fun registerHoldMenu(dismiss: () -> Unit): Boolean {
+        if (holdCancelledByDrag || source != null) return false
+        dismissHoldMenu = dismiss
+        return true
+    }
+    val isDragging: Boolean get() = source != null
     val draggedId: Long? get() = source?.let(ids::get)
     private var insertionMarker: View?=null
     private var incomingSource: MobileReorder?=null
@@ -106,43 +119,84 @@ internal class MobileReorder(
     fun bind(handle: View, item: View, id: Long, shadowView: View = item) {
         ids[item]=id
         bindKeyStart(handle,item)
-        handle.setOnLongClickListener {
-            if(source!=null) return@setOnLongClickListener true
-            // A remote or keyboard has no drag: holding OK picks the item up, the arrows move it, OK or Back puts it down.
-            if(!handle.isInTouchMode) { keyMove(handle,item); return@setOnLongClickListener true }
-            original=children()
-            source=item;accepted=false;transferred=false;dragged=false
-            handle.parent.requestDisallowInterceptTouchEvent(true)
+        val dragSlop = (18f * container.resources.displayMetrics.density).coerceAtLeast(
+            android.view.ViewConfiguration.get(container.context).scaledTouchSlop.toFloat() * 1.4f
+        )
+        fun beginPlatformDrag() {
+            if (source != null) return
+            original = children()
+            source = item; accepted = false; transferred = false; dragged = true
+            handle.parent?.requestDisallowInterceptTouchEvent(true)
             active(true)
             prepare(item)
-            item.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            // Animate before taking the platform drag shadow; keep the original slot occupied.
-            item.animate().scaleX(heldScale).scaleY(heldScale).setDuration(90).withEndAction {
-                if(source!==item || !handle.isPressed) { finish(false);return@withEndAction }
-                val shadow=object: View.DragShadowBuilder(shadowView) {
-                    override fun onProvideShadowMetrics(size: android.graphics.Point, touch: android.graphics.Point) {
-                        size.set((shadowView.width*1.025f).toInt(),(shadowView.height*1.025f).toInt())
-                        touch.set(size.x/2,size.y/2)
-                    }
-                    override fun onDrawShadow(canvas: android.graphics.Canvas) {
-                        canvas.scale(1.025f,1.025f)
-                        if(shadowView!==item) canvas.drawRoundRect(0f,0f,shadowView.width.toFloat(),shadowView.height.toFloat(),
-                            5*container.resources.displayMetrics.density,5*container.resources.displayMetrics.density,
-                            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color=MobilePalette.solid })
-                        super.onDrawShadow(canvas)
+            val shadow = object : View.DragShadowBuilder(shadowView) {
+                override fun onProvideShadowMetrics(size: android.graphics.Point, touch: android.graphics.Point) {
+                    size.set((shadowView.width * 1.025f).toInt(), (shadowView.height * 1.025f).toInt())
+                    touch.set(size.x / 2, size.y / 2)
+                }
+                override fun onDrawShadow(canvas: android.graphics.Canvas) {
+                    canvas.scale(1.025f, 1.025f)
+                    if (shadowView !== item) canvas.drawRoundRect(
+                        0f, 0f, shadowView.width.toFloat(), shadowView.height.toFloat(),
+                        5 * container.resources.displayMetrics.density, 5 * container.resources.displayMetrics.density,
+                        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = MobilePalette.solid }
+                    )
+                    super.onDrawShadow(canvas)
+                }
+            }
+            if (item.startDragAndDrop(ClipData.newPlainText("reorder", ""), shadow, this, 0)) {
+                item.visibility = View.INVISIBLE
+                item.scaleX = 1f; item.scaleY = 1f
+                val handleLocation = IntArray(2); handle.getLocationOnScreen(handleLocation)
+                val containerLocation = IntArray(2); container.getLocationOnScreen(containerLocation)
+                val axis = if (horizontal) 0 else 1
+                pointer = handleLocation[axis] - containerLocation[axis] + (if (horizontal) handle.width else handle.height) / 2f
+                startPointer = pointer
+                container.postOnAnimation(scrollStep)
+            } else finish(false)
+        }
+        handle.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    holdStartX = event.rawX
+                    holdStartY = event.rawY
+                    holdActive = false
+                    holdCancelledByDrag = false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (holdActive && source == null) {
+                        val dx = kotlin.math.abs(event.rawX - holdStartX)
+                        val dy = kotlin.math.abs(event.rawY - holdStartY)
+                        if (dx > dragSlop || dy > dragSlop) {
+                            holdActive = false
+                            holdCancelledByDrag = true
+                            dismissHoldMenu?.invoke()
+                            dismissHoldMenu = null
+                            beginPlatformDrag()
+                            return@setOnTouchListener true
+                        }
                     }
                 }
-                if(item.startDragAndDrop(ClipData.newPlainText("reorder",""),shadow,this,0)) {
-                    item.visibility=View.INVISIBLE
-                    item.scaleX=1f;item.scaleY=1f
-                    val handleLocation=IntArray(2);handle.getLocationOnScreen(handleLocation)
-                    val containerLocation=IntArray(2);container.getLocationOnScreen(containerLocation)
-                    val axis=if(horizontal) 0 else 1
-                    pointer=handleLocation[axis]-containerLocation[axis]+(if(horizontal) handle.width else handle.height)/2f
-                    startPointer=pointer
-                    container.postOnAnimation(scrollStep)
-                } else finish(false)
-            }.start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    holdActive = false
+                }
+            }
+            false
+        }
+        handle.setOnLongClickListener {
+            if (source != null) return@setOnLongClickListener true
+            if (!handle.isInTouchMode) { keyMove(handle, item); return@setOnLongClickListener true }
+            if (onHoldMenu != null) {
+                item.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                holdActive = true
+                holdMenuView = item
+                holdMenuId = id
+                handle.parent?.requestDisallowInterceptTouchEvent(true)
+                onHoldMenu.invoke(id)
+                return@setOnLongClickListener true
+            }
+            item.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            beginPlatformDrag()
             true
         }
     }
@@ -349,12 +403,11 @@ internal class MobileReorder(
         item.scaleX=heldScale;item.scaleY=heldScale
         item.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
         val wasHoldOnly = !changed && !transferred && !dragged
-        val holdId = if (wasHoldOnly) ids[item] else null
         original=emptyList()
         dragged=false
         if(commit && changed) save(order.mapNotNull { ids[it] })
         else active(false)
-        if(holdId != null) onHoldMenu?.invoke(holdId)
+        if(wasHoldOnly) { /* hold menu is now shown immediately in setOnLongClickListener */ }
     }
 
 }

@@ -457,7 +457,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         }
         val window = android.widget.PopupWindow(
             scroller,
-            minOf(resources.displayMetrics.widthPixels - dp(32), dp(276)),
+            minOf(resources.displayMetrics.widthPixels - dp(28), dp(264)),
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
             true,
         ).apply {
@@ -469,16 +469,16 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         }
         menuRows.addView(TextView(context).apply {
             text = header
-            textSize = 13f
+            textSize = 12.5f
             setTextColor(MobilePalette.muted)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setPadding(dp(12), dp(4), dp(12), dp(3))
         })
         fun divider() {
             menuRows.addView(View(context).apply { setBackgroundColor(MobilePalette.outline) },
-                LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(12), dp(2), dp(12), dp(2)) })
+                LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(10), dp(2), dp(10), dp(2)) })
         }
         divider()
         items.forEachIndexed { idx, entry ->
@@ -489,8 +489,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(38)
-                setPadding(dp(14), dp(5), dp(14), dp(5))
+                minimumHeight = dp(33)
+                setPadding(dp(12), dp(3), dp(12), dp(3))
                 isClickable = true
                 isFocusable = true
                 MobileFeedback.apply(this)
@@ -499,17 +499,17 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             row.addView(android.widget.ImageView(context).apply {
                 setImageResource(icon)
                 imageTintList = android.content.res.ColorStateList.valueOf(tint)
-            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(12) })
+            }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) })
             row.addView(TextView(context).apply {
                 text = label
-                textSize = 14f
+                textSize = 13.5f
                 setTextColor(if (danger) tint else MobilePalette.text)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, -2, 1f))
             menuRows.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
-        val maxH = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+        val maxH = (resources.displayMetrics.heightPixels * 0.78f).toInt()
         menuRows.measure(
             View.MeasureSpec.makeMeasureSpec(window.width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -1036,8 +1036,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         var server = form?.serverId ?: serverId
         var serverTitle = form?.serverName ?: serverName
         var routeMode = when {
-            form?.handshakeRegion?.isNotEmpty() == true && (form?.serverId ?: 0L) > 0L -> "server_psiphon"
-            form?.handshakeRegion?.isNotEmpty() == true -> "direct_psiphon"
+            form?.handshakeRegion?.isNotEmpty() == true && (form?.serverId ?: 0L) <= 0L -> "direct_psiphon"
             (form?.serverId ?: serverId) > 0L -> "server"
             else -> "direct"
         }
@@ -1046,7 +1045,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             "direct" to "User → WARP",
             "direct_psiphon" to "User → Psiphon → WARP",
             "server" to "User → Server → WARP",
-            "server_psiphon" to "User → Server → Psiphon → WARP",
         )
         val psiphonRegions = listOf(
             "DE" to "🇩🇪 Германия (DE)",
@@ -1121,14 +1119,20 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         }
         kinds.check((kinds.findViewWithTag<View>(form?.mode ?: WarpClient.MODE_AUTO) ?: kinds.getChildAt(0)).id)
 
+        var useServerPsiphon = form?.handshakeRegion?.isNotEmpty() == true && (form?.serverId ?: 0L) > 0L
         val chain = CheckBox(context).apply {
             text = ru("Также создать готовую цепочку «Сервер → WARP»")
-            minHeight = dp(48)
-            isChecked = form?.chain ?: true
+            minHeight = dp(44)
+            isChecked = form?.chain ?: false
+        }
+        val usePsiphonBox = CheckBox(context).apply {
+            text = ru("Использовать Psiphon для смены страны")
+            minHeight = dp(44)
+            isChecked = useServerPsiphon
         }
         val handshakeOnly = CheckBox(context).apply {
             text = ru("Только смена региона (трафик напрямую)")
-            minHeight = dp(48)
+            minHeight = dp(44)
             isChecked = form?.handshakeOnly ?: false
         }
         val handshakeNote = note("")
@@ -1153,11 +1157,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         fun supportsPsiphon() = mode() == WarpClient.MODE_AUTO || mode() == WarpClient.TUNNEL_MASQUE
         fun showServer() {
             val allowPsiphon = supportsPsiphon()
-            if (!allowPsiphon && (routeMode == "direct_psiphon" || routeMode == "server_psiphon")) {
-                routeMode = if (routeMode == "server_psiphon") "server" else "direct"
+            if (!allowPsiphon) {
+                if (routeMode == "direct_psiphon") routeMode = "direct"
+                if (useServerPsiphon) { useServerPsiphon = false; usePsiphonBox.isChecked = false }
             }
-            val usesPsiphon = routeMode == "direct_psiphon" || routeMode == "server_psiphon"
-            val usesServer = routeMode == "server" || routeMode == "server_psiphon"
+            val usesServer = routeMode == "server"
+            val usesPsiphon = routeMode == "direct_psiphon" || (usesServer && usePsiphonBox.isChecked && allowPsiphon)
             val isMasqueMode = usesPsiphon || mode() == WarpClient.TUNNEL_MASQUE
             val canHandshakeOnly = usesServer && isMasqueMode
             if (usesPsiphon && psiphonRegion.isEmpty()) psiphonRegion = "DE"
@@ -1167,6 +1172,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             routeModeRow.text = ru("Режим") + ": " + (routeModes.firstOrNull { it.first == routeMode }?.second ?: routeModes.first().second)
             serverRow.visibility = if (usesServer) View.VISIBLE else View.GONE
             serverRow.text = ru("Сервер") + ": " + if (server > 0) "«$serverTitle»" else ru("Выберите сервер…")
+            usePsiphonBox.visibility = if (usesServer && allowPsiphon) View.VISIBLE else View.GONE
             regionRow.visibility = if (usesPsiphon) View.VISIBLE else View.GONE
             regionRow.text = ru("Страна Psiphon") + ": " + (psiphonRegions.firstOrNull { it.first == psiphonRegion }?.second ?: psiphonRegion)
             chain.visibility = if (usesServer) View.VISIBLE else View.GONE
@@ -1179,23 +1185,30 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             handshakeNote.text = ru(
                 when {
                     routeMode == "direct_psiphon" ->
-                        "User → Psiphon ($psiphonRegion) → WARP. Свой сервер не нужен: Psiphon откроет WARP в выбранной стране, трафик пойдёт напрямую."
-                    routeMode == "server_psiphon" && direct ->
-                        "Рукопожатие идёт через Server → Psiphon ($psiphonRegion) → Cloudflare (чтобы получить регион $psiphonRegion), а затем трафик данных идёт напрямую на скорости вашего интернета."
-                    routeMode == "server_psiphon" ->
-                        "Весь трафик идёт через цепочку: ваш сервер → Psiphon ($psiphonRegion) → Cloudflare WARP. Медленнее, но скрывает домашний IP даже от Cloudflare."
-                    routeMode == "server" && direct ->
-                        "User → Server → WARP (трафик напрямую). Регион станет как у сервера, трафик пойдёт напрямую. Нужен сервер с UDP."
-                    routeMode == "server" && isMasqueMode ->
-                        "User → Server → WARP. Регион станет как у сервера, весь трафик пойдёт через него."
-                    routeMode == "server" ->
-                        "User → Server → WARP. Регион станет как у сервера, трафик пойдёт через него. Смена региона без пропуска трафика доступна только в MASQUE."
+                        "Рукопожатие: вы → Psiphon ($psiphonRegion) → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион $psiphonRegion, напрямую на вашей скорости)"
+                    usesServer && usesPsiphon && direct ->
+                        "Рукопожатие: вы → сервер → Psiphon ($psiphonRegion) → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион $psiphonRegion, напрямую на вашей скорости)"
+                    usesServer && usesPsiphon ->
+                        "Рукопожатие и трафик: вы → сервер → Psiphon ($psiphonRegion) → Cloudflare WARP\nМедленнее, но скрывает ваш IP даже от Cloudflare"
+                    usesServer && direct ->
+                        "Рукопожатие: вы → сервер → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион как у сервера, напрямую). Нужен сервер с UDP."
+                    usesServer && isMasqueMode ->
+                        "Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера, весь трафик идёт через него."
+                    usesServer ->
+                        "Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера. Psiphon и режим «трафик напрямую» доступны только в MASQUE."
                     allowPsiphon ->
-                        "User → WARP. Регион останется вашим. Для смены страны выберите режим с Psiphon или сервером."
+                        "Рукопожатие и трафик: вы → Cloudflare WARP\nРегион останется вашим. Для смены страны выберите режим с Psiphon или сервером."
                     else ->
-                        "User → WARP. Регион останется вашим. Режимы с Psiphon доступны только для MASQUE."
+                        "Рукопожатие и трафик: вы → Cloudflare WARP\nРегион останется вашим. Режимы с Psiphon доступны только для MASQUE."
                 }
             )
+        }
+        usePsiphonBox.setOnCheckedChangeListener { _, checked ->
+            useServerPsiphon = checked
+            if (checked && mode() == WarpClient.MODE_AUTO) {
+                kinds.findViewWithTag<View>(WarpClient.TUNNEL_MASQUE)?.let { kinds.check(it.id) }
+            }
+            showServer()
         }
         handshakeOnly.setOnCheckedChangeListener { _, _ -> showServer() }
         kinds.setOnCheckedChangeListener { _, _ -> showServer() }
@@ -1209,10 +1222,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 shownModes.indexOfFirst { it.first == routeMode }.coerceAtLeast(0),
             ) { idx ->
                 routeMode = shownModes[idx].first
-                if (routeMode == "direct_psiphon" || routeMode == "server_psiphon") {
-                    if (mode() == WarpClient.MODE_AUTO) {
-                        kinds.findViewWithTag<View>(WarpClient.TUNNEL_MASQUE)?.let { kinds.check(it.id) }
-                    }
+                if (routeMode == "direct_psiphon" && mode() == WarpClient.MODE_AUTO) {
+                    kinds.findViewWithTag<View>(WarpClient.TUNNEL_MASQUE)?.let { kinds.check(it.id) }
                 }
                 showServer()
             }
@@ -1260,7 +1271,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             hint = ru("443")
         }
         masqueHttpRow = link {
-            val usesPsiphon = routeMode == "direct_psiphon" || routeMode == "server_psiphon"
+            val usesPsiphon = routeMode == "direct_psiphon" || (routeMode == "server" && usePsiphonBox.isChecked && supportsPsiphon())
             val requiresH3 = usesPsiphon || ((routeMode == "server") && mode() == WarpClient.TUNNEL_MASQUE && handshakeOnly.isChecked)
             val allowed = if (requiresH3) masqueHttpOptions.filter { it.first != 2 } else masqueHttpOptions
             MobileSelector.show(
@@ -1310,9 +1321,10 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             addView(kinds)
             addView(routeModeRow)
             addView(serverRow)
+            addView(usePsiphonBox)
             addView(regionRow)
-            addView(chain)
             addView(handshakeOnly)
+            addView(chain)
             addView(handshakeNote)
             addView(masqueBox)
             addView(fieldLabel(ru("Название")))
@@ -1321,8 +1333,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             addView(note(ru("Можно выбрать и подписку: при её обновлении WARP останется в группе.")))
         }
         fun read(): NewWarp {
-            val usesPsiphon = routeMode == "direct_psiphon" || routeMode == "server_psiphon"
-            val usesServer = routeMode == "server" || routeMode == "server_psiphon"
+            val usesServer = routeMode == "server"
+            val usesPsiphon = routeMode == "direct_psiphon" || (usesServer && usePsiphonBox.isChecked && supportsPsiphon())
             val chosenMode = if (usesPsiphon) WarpClient.TUNNEL_MASQUE else mode()
             val chosenServer = if (usesServer) server else 0L
             val chosenRegion = if (usesPsiphon) psiphonRegion.ifEmpty { "DE" } else ""
@@ -1374,7 +1386,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(ru("Проверить и добавить")) { _, _ ->
                 val filled = read()
-                if ((routeMode == "server" || routeMode == "server_psiphon") && filled.serverId <= 0L) {
+                if (routeMode == "server" && filled.serverId <= 0L) {
                     problem(ru("Выберите сервер в поле «Сервер» или переключите режим на «User → WARP»."))
                     return@setPositiveButton
                 }
