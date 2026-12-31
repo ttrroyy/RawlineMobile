@@ -1945,9 +1945,20 @@ class MobileHomeFragment : ToolbarFragment() {
             entry(getString(R.string.qmobile_ping), R.drawable.ic_mobile_test) {
                 testMenu(longArrayOf(profile.id), profile.displayName(), group.id)
             }
-            entry(ru("Тест выходного IP"), R.drawable.ic_mobile_globe) {
+            entry(ru("Определить выходной IP"), R.drawable.ic_mobile_globe) {
                 if (!TestSessionClient.startProfiles(TestSpec.KIND_IP, listOf(profile.id), group.id)) {
                     Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+                }
+            }
+            val addr = profile.outbound.getAddress()
+            if (!profile.outbound.invalid && addr.isNotEmpty() && !app.rawline.mobile.outbound.link.Hosts.isIpAddress(addr)) {
+                entry(ru("Преобразовать домен в IP"), R.drawable.ic_baseline_domain_24) {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val report = withContext(Dispatchers.IO) {
+                            app.rawline.mobile.group.SubscriptionClient.resolveProfiles(group.id, listOf(profile.id))
+                        }
+                        if (isAdded && report.isNotBlank()) Toast.makeText(context, report, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             entry(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {

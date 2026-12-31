@@ -514,12 +514,27 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                         else model.check(row.id, serverId, serverName)
                     })
                     if (row.id > 0L) {
-                        add(Triple(ru("Тест выходного IP"), R.drawable.ic_mobile_globe) {
+                        add(Triple(ru("Определить выходной IP"), R.drawable.ic_mobile_globe) {
                             runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, listOf(row.id))
                         })
                         add(Triple(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
                             runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, listOf(row.id))
                         })
+                        val hostOnly = row.address.substringBeforeLast(':').removeSurrounding("[", "]").trim()
+                        if (hostOnly.isNotEmpty() && !app.rawline.mobile.outbound.link.Hosts.isIpAddress(hostOnly)) {
+                            add(Triple(ru("Преобразовать домен в IP"), R.drawable.ic_baseline_domain_24) {
+                                lifecycleScope.launch {
+                                    val report = withContext(Dispatchers.IO) {
+                                        val ent = ProfileManager.getProfile(row.id)
+                                        if (ent != null) app.rawline.mobile.group.SubscriptionClient.resolveProfiles(ent.groupId, listOf(row.id)) else ""
+                                    }
+                                    if (isAdded && report.isNotBlank()) {
+                                        android.widget.Toast.makeText(requireContext(), report, android.widget.Toast.LENGTH_SHORT).show()
+                                        load()
+                                    }
+                                }
+                            })
+                        }
                     }
                     add(Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) { find(row) })
                     add(Triple(ru("Поделиться"), R.drawable.ic_mobile_share) { copyRow(row) })
