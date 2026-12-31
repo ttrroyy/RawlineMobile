@@ -104,7 +104,7 @@ class MobileHomeFragment : ToolbarFragment() {
             host().toggleService()
         }
     }
-    /** A white dot at the top-right corner of the updates tile while a newer version is offered. */
+    /** A white dot of uniform size (6dp) at the top-right corner of the updates tile while a newer version is offered. */
     private fun updateUpdatesBadge() {
         val tile=updatesTile ?: return
         val offered=DataStore.updateCheckAuto && UpdateDiscovery.available.value!=null
@@ -113,14 +113,23 @@ class MobileHomeFragment : ToolbarFragment() {
                 color = if (MobilePalette.light) MobilePalette.accent(tile.context) else Color.WHITE
             }
             override fun draw(canvas: android.graphics.Canvas) {
-                val r=dp(4).toFloat()
-                canvas.drawCircle(bounds.right-r-dp(2),bounds.top+r+dp(2),r,paint)
+                val r=dp(3).toFloat()
+                canvas.drawCircle(bounds.right-r-dp(3),bounds.top+r+dp(3),r,paint)
             }
             override fun setAlpha(alpha: Int) {}
             override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
             @Deprecated("Deprecated in Java") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
         }
     }
+
+    /** Places the same compact white dot immediately at the top-right of [label]'s text end. */
+    private fun withUpdateDot(label: String): CharSequence =
+        android.text.SpannableString("$label \u25CF").apply {
+            val dotColor = if (MobilePalette.light) MobilePalette.accent(requireContext()) else Color.WHITE
+            setSpan(android.text.style.ForegroundColorSpan(dotColor), label.length + 1, length, 0)
+            setSpan(android.text.style.SuperscriptSpan(), label.length + 1, length, 0)
+            setSpan(android.text.style.RelativeSizeSpan(0.65f), label.length + 1, length, 0)
+        }
     private var geoBanner: LinearLayout? = null
     private var geoStatus: TextView? = null
     private var geoProgress: ProgressBar? = null
@@ -911,14 +920,9 @@ class MobileHomeFragment : ToolbarFragment() {
                     popup.menu.add(R.string.route_profile_quick_switch).setOnMenuItemClickListener { routingMenu(anchor); true }
                     // The menu has a width limit: the long label was cut short.
                     popup.menu.add(R.string.qmobile_groups_menu).setOnMenuItemClickListener { subscriptionsMenu(anchor); true }
-                    // The same white dot at top-right of the label on the item it is about.
+                    // The same white dot at top-right of the label end on the item it is about.
                     val updates=getString(R.string.qmobile_updates)
-                    val title=if(DataStore.updateCheckAuto && UpdateDiscovery.available.value!=null) android.text.SpannableString("$updates ●").apply {
-                        val dotColor = if (MobilePalette.light) MobilePalette.accent(requireContext()) else Color.WHITE
-                        setSpan(android.text.style.ForegroundColorSpan(dotColor), updates.length + 1, length, 0)
-                        setSpan(android.text.style.SuperscriptSpan(), updates.length + 1, length, 0)
-                        setSpan(android.text.style.RelativeSizeSpan(0.7f), updates.length + 1, length, 0)
-                    } else updates
+                    val title=if(DataStore.updateCheckAuto && UpdateDiscovery.available.value!=null) withUpdateDot(updates) else updates
                     popup.menu.add(title).setOnMenuItemClickListener { updatesMenu(anchor); true }
                     popup.show()
                 }.also { updatesTile=it;updateUpdatesBadge() } else null
@@ -1897,29 +1901,61 @@ class MobileHomeFragment : ToolbarFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val profile = withContext(Dispatchers.IO) { ProfileManager.getProfile(profileId) } ?: return@launch
             if (!isAdded) return@launch
-            val dialog = MobileSheetDialog(requireContext())
-            val body = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(24)) }
-            val handle = FrameLayout(requireContext()).apply {
-                addView(View(requireContext()).apply { background = GradientDrawable().apply { setColor(muted); cornerRadius = dp(2).toFloat() } }, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER))
+            val context = requireContext()
+            val anchor = profileRows[profileId] ?: return@launch
+            val menuRows = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
             }
-            body.addView(handle, LinearLayout.LayoutParams(-1, dp(48)))
-            body.addView(text(profile.displayName(), 18f).apply { setTypeface(typeface, Typeface.BOLD) })
-            fun entry(label: String, icon: Int, action: () -> Unit) {
-                val row = LinearLayout(requireContext()).apply {
-                    gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); background = tile(); isFocusable = true; contentDescription = label
-                    setOnClickListener { dialog.dismiss(); action() }
+            val window = android.widget.PopupWindow(
+                menuRows,
+                minOf(resources.displayMetrics.widthPixels - dp(32), dp(268)),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                true,
+            ).apply {
+                setBackgroundDrawable(MobilePalette.frostedShape(context))
+                isOutsideTouchable = true
+                isFocusable = true
+                animationStyle = R.style.PopupMenuAnimation
+                elevation = dp(8).toFloat()
+            }
+            menuRows.addView(text(profile.displayName(), 13f, muted).apply {
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+            })
+            menuRows.addView(View(context).apply { setBackgroundColor(MobilePalette.outline) },
+                LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(12), 0, dp(12), dp(2)) })
+            fun entry(label: String, icon: Int, danger: Boolean = false, action: () -> Unit) {
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(42)
+                    setPadding(dp(14), dp(6), dp(14), dp(6))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = label
                     MobileFeedback.apply(this)
+                    setOnClickListener { window.dismiss(); action() }
                 }
-                row.addView(ImageView(requireContext()).apply { setImageResource(icon); imageTintList = android.content.res.ColorStateList.valueOf(blue) }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(14) })
-                row.addView(text(label, 17f).apply { gravity = Gravity.CENTER_VERTICAL; setTypeface(typeface, Typeface.BOLD) }, LinearLayout.LayoutParams(-1, -2))
-                body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                val tint = if (danger) Color.rgb(220, 66, 61) else blue
+                row.addView(ImageView(context).apply {
+                    setImageResource(icon)
+                    imageTintList = android.content.res.ColorStateList.valueOf(tint)
+                }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+                row.addView(text(label, 14.5f, if (danger) Color.rgb(220, 66, 61) else MobilePalette.text).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                menuRows.addView(row, LinearLayout.LayoutParams(-1, -2))
             }
             entry(getString(R.string.qmobile_ping), R.drawable.ic_mobile_test) {
                 testMenu(longArrayOf(profile.id), profile.displayName(), group.id)
             }
             entry(ru("Тест выходного IP"), R.drawable.ic_mobile_globe) {
                 if (!TestSessionClient.startProfiles(TestSpec.KIND_IP, listOf(profile.id), group.id)) {
-                    Toast.makeText(requireContext(), R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
                 }
             }
             entry(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
@@ -1937,13 +1973,13 @@ class MobileHomeFragment : ToolbarFragment() {
             }
             if (!group.isSubscription || !group.subOptions.hideServerSettings) {
                 entry(getString(R.string.qmobile_edit), R.drawable.ic_mobile_settings) {
-                    startActivity(profile.profileSettingsIntent(requireContext(), group.isSubscription))
+                    startActivity(profile.profileSettingsIntent(context, group.isSubscription))
                 }
             }
-            entry(getString(R.string.qmobile_delete), R.drawable.ic_mobile_delete) {
+            entry(getString(R.string.qmobile_delete), R.drawable.ic_mobile_delete, danger = true) {
                 viewLifecycleOwner.lifecycleScope.launch {
                     val result = withContext(Dispatchers.IO) { ProfileManager.batchDeleteProfiles(listOf(profile.id), stopRunning = true) }
-                    if (!result.ok) Toast.makeText(requireContext(), R.string.qmobile_delete_failed, Toast.LENGTH_LONG).show()
+                    if (!result.ok) Toast.makeText(context, R.string.qmobile_delete_failed, Toast.LENGTH_LONG).show()
                     else if (profile.type == "qwdtt" && profile.id !in result.kept) app.rawline.mobile.ktx.runOnDefaultDispatcher {
                         if (app.rawline.mobile.deploy.QwdttProfileApi.releaseDeleted(listOf(profile)) > 0) withContext(Dispatchers.Main) {
                             Toast.makeText(app.rawline.mobile.ktx.app, ru("Устройство отвязано от сервера"), Toast.LENGTH_SHORT).show()
@@ -1951,12 +1987,14 @@ class MobileHomeFragment : ToolbarFragment() {
                     }
                 }
             }
-            dialog.setContentView(androidx.core.widget.NestedScrollView(MobilePalette.scrollContext(requireContext())).apply {
-                isHorizontalScrollBarEnabled = false
-                clipToPadding = false
-                addView(body, FrameLayout.LayoutParams(-1, -2))
-            })
-            dialog.show()
+            menuRows.measure(
+                View.MeasureSpec.makeMeasureSpec(window.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.heightPixels / 2, View.MeasureSpec.AT_MOST),
+            )
+            val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
+            val showAbove = loc[1] + anchor.height + menuRows.measuredHeight > resources.displayMetrics.heightPixels - dp(24)
+            val yOff = if (showAbove) -(anchor.height + menuRows.measuredHeight + dp(4)) else dp(4)
+            window.showAsDropDown(anchor, dp(12), yOff, Gravity.START)
         }
     }
 
@@ -2297,7 +2335,7 @@ class MobileHomeFragment : ToolbarFragment() {
             animationStyle=R.style.PopupMenuAnimation
             elevation=dp(8).toFloat()
         }
-        fun row(title: CharSequence, checked: Boolean? = null, enabled: Boolean = true, dot: Boolean = false, click: () -> Unit = {}) {
+        fun row(title: CharSequence, checked: Boolean? = null, enabled: Boolean = true, click: () -> Unit = {}) {
             val container = FrameLayout(context)
             val line = LinearLayout(context).apply {
                 orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
@@ -2311,17 +2349,6 @@ class MobileHomeFragment : ToolbarFragment() {
                 })
             }
             container.addView(line, FrameLayout.LayoutParams(-1, -2))
-            if (dot) {
-                val dotSize = dp(7)
-                container.addView(View(context).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (MobilePalette.light) MobilePalette.accent(context) else Color.WHITE)
-                    }
-                }, FrameLayout.LayoutParams(dotSize, dotSize, Gravity.TOP or Gravity.END).apply {
-                    topMargin = dp(8); marginEnd = dp(10)
-                })
-            }
             if(enabled) { container.isClickable=true;MobileFeedback.apply(container);container.setOnClickListener { window.dismiss();click() } }
             rows.addView(container, LinearLayout.LayoutParams(-1, -2))
         }
@@ -2329,7 +2356,7 @@ class MobileHomeFragment : ToolbarFragment() {
         row(getString(R.string.update_home_auto),DataStore.updateCheckAuto) { DataStore.updateCheckAuto=!DataStore.updateCheckAuto;UpdateDiscovery.refresh() }
         val offered = UpdateDiscovery.available.value?.takeIf { DataStore.updateCheckAuto }
         if (offered != null) {
-            row(getString(R.string.update_home_banner, offered.versionName), dot = true) { UpdateActivity.start(context, offered) }
+            row(withUpdateDot(getString(R.string.update_home_banner, offered.versionName))) { UpdateActivity.start(context, offered) }
         } else {
             row(getString(R.string.update_check)) { UpdateActivity.start(context) }
         }

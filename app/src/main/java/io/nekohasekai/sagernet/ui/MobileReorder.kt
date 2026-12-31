@@ -87,7 +87,7 @@ internal class MobileReorder(
                     DragEvent.ACTION_DRAG_LOCATION -> {
                         clearInsertion()
                         pointer=if(horizontal) event.x else event.y
-                        if(!dragged && kotlin.math.abs(pointer - startPointer) > 12 * container.resources.displayMetrics.density) {
+                        if(!dragged && kotlin.math.abs(pointer - startPointer) > 14 * container.resources.displayMetrics.density) {
                             dragged = true
                         }
                         source?.let { move(it,pointer) }

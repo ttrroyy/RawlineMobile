@@ -189,6 +189,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        attachWarpSwipe()
         loaded = false
         FirstFrame.hold(view) { loaded }
         reload()
@@ -353,19 +354,99 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             val row = category.getPreference(index)
             if (row.key != KEY_PROFILE_CREATE && row.key != KEY_FIND_ENDPOINT) category.removePreference(row)
         }
-        for (row in rows) category.addPreference(Preference(requireContext()).apply {
+        for (row in rows) category.addPreference(WarpRowPreference(requireContext(), row).apply {
             key = "warpProfile" + row.id
             isPersistent = false
             title = row.name
             summary = listOfNotNull(row.mode + " · " + row.address, model.results[row.id]).joinToString("\n")
             setIcon(R.drawable.ic_warp_cloud)
             setOnPreferenceClickListener {
-                showActions(row)
+                edit(row)
                 true
             }
         })
         pref<Preference>(KEY_CHOSEN).summary = rows.firstOrNull { it.id == chosen }?.let { it.name + " · " + it.mode }
             ?: ru(if (rows.isEmpty()) "Сначала добавьте WARP" else "Не выбран")
+    }
+
+    private inner class WarpRowPreference(context: Context, val row: Row) : Preference(context) {
+        override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
+            super.onBindViewHolder(holder)
+            holder.itemView.tag = row
+            val widgetFrame = holder.findViewById(android.R.id.widget_frame) as? android.view.ViewGroup ?: return
+            widgetFrame.visibility = View.VISIBLE
+            widgetFrame.removeAllViews()
+            val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+            val bar = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun iconBtn(res: Int, desc: String, tint: Int, onClick: () -> Unit) =
+                android.widget.ImageButton(context).apply {
+                    setImageResource(res)
+                    contentDescription = desc
+                    background = null
+                    imageTintList = android.content.res.ColorStateList.valueOf(tint)
+                    setPadding(dp(5), dp(5), dp(5), dp(5))
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(2) }
+                    MobileFeedback.apply(this, radius = 15f)
+                    setOnClickListener { onClick() }
+                }
+            val muted = MobilePalette.muted
+            bar.addView(iconBtn(R.drawable.ic_mobile_test, ru("Проверить"), muted) { model.check(row.id, serverId, serverName) })
+            bar.addView(iconBtn(R.drawable.ic_baseline_manage_search_24, ru("Найти рабочий адрес"), muted) { find(row) })
+            bar.addView(iconBtn(R.drawable.ic_mobile_share, ru("Копировать"), muted) { copyRow(row) })
+            bar.addView(iconBtn(R.drawable.ic_mobile_delete, ru("Удалить"), android.graphics.Color.rgb(220, 66, 61)) { remove(row) })
+            widgetFrame.addView(bar)
+        }
+    }
+
+    private fun copyRow(row: Row) {
+        lifecycleScope.launch {
+            val link = withContext(Dispatchers.IO) {
+                WarpProfiles.byId(row.id)?.let { outbound ->
+                    runCatching { outbound.exportToLink() }.getOrNull()
+                }
+            }
+            if (!isAdded) return@launch
+            if (!link.isNullOrEmpty()) {
+                val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText(row.name, link))
+                android.widget.Toast.makeText(requireContext(), ru("Ссылка скопирована"), android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                android.widget.Toast.makeText(requireContext(), ru("Не удалось скопировать"), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun attachWarpSwipe() {
+        val rv = listView ?: return
+        androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            0, androidx.recyclerview.widget.ItemTouchHelper.LEFT,
+        ) {
+            override fun getSwipeDirs(
+                recyclerView: androidx.recyclerview.widget.RecyclerView,
+                viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+            ): Int {
+                val t = viewHolder.itemView.tag as? Row ?: return 0
+                val shownTitle = viewHolder.itemView.findViewById<TextView>(android.R.id.title)?.text?.toString()
+                return if (shownTitle == t.name && rows.any { it.id == t.id }) androidx.recyclerview.widget.ItemTouchHelper.LEFT else 0
+            }
+
+            override fun onMove(
+                recyclerView: androidx.recyclerview.widget.RecyclerView,
+                viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+                target: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+            ) = false
+
+            override fun onSwiped(viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder, direction: Int) {
+                val target = viewHolder.itemView.tag as? Row ?: return
+                val pos = viewHolder.bindingAdapterPosition
+                if (pos >= 0) rv.adapter?.notifyItemChanged(pos)
+                remove(target)
+            }
+        }).attachToRecyclerView(rv)
     }
 
     private fun showPath() {
@@ -394,18 +475,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 showPath()
                 if (DataStore.enableWarp && DataStore.serviceState.started) SagerNet.reloadService()
             }
-            .setNegativeButton(android.R.string.cancel, null).show()
-    }
-
-    private fun showActions(row: Row) {
-        val actions = listOf<Pair<String, () -> Unit>>(
-            ru("Проверить") to { model.check(row.id, serverId, serverName) },
-            ru("Найти рабочий адрес") to { find(row) },
-            ru("Изменить") to { edit(row) },
-            ru("Удалить") to { remove(row) },
-        )
-        MobileAlertDialogBuilder(requireContext()).setTitle(row.name)
-            .setItems(actions.map { it.first }.toTypedArray()) { _, index -> actions[index].second() }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
