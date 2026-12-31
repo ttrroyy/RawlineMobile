@@ -297,7 +297,10 @@ object WarpClient {
             if (outbound is Masque) {
                 outbound.handshake_region = region
                 outbound.detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId > 0L)
+                // Through Psiphon (or directly to Cloudflare), NO-SNI gets handshake_failure whereas
+                // masque.cloudflareclient.com succeeds; direct server detours stay NO-SNI first to avoid TLS sniffing.
                 if (explicitSni.isNotEmpty()) outbound.tls.server_name = explicitSni
+                else if (region.isNotEmpty()) outbound.tls.server_name = "masque.cloudflareclient.com"
                 if (explicitPort > 0) outbound.serverPort = explicitPort
                 if (explicitHttp == 2 && region.isEmpty() && !outbound.detour_handshake_only) {
                     outbound.http_version = 2
@@ -322,15 +325,20 @@ object WarpClient {
                 val defaultPort = outbound.serverPort
                 val defaultHttpVersion = outbound.http_version
                 val defaultSni = outbound.tls.server_name
-                if (explicitSni.isEmpty() && defaultSni.isEmpty()) {
-                    // Some networks reject a TLS ClientHello without SNI with handshake_failure.
-                    outbound.tls.server_name = "masque.cloudflareclient.com"
-                    progress(ru("Проверяю MASQUE (SNI: masque.cloudflareclient.com)…"))
+                if (explicitSni.isEmpty()) {
+                    val altSni = if (defaultSni.isEmpty()) "masque.cloudflareclient.com" else ""
+                    outbound.tls.server_name = altSni
+                    progress(
+                        ru(
+                            if (altSni.isEmpty()) "Проверяю MASQUE (без SNI)…"
+                            else "Проверяю MASQUE (SNI: $altSni)…"
+                        )
+                    )
                     val sniCheck = check(outbound, serverId)
                     if (sniCheck.connected || sniCheck.unsupported) {
                         check = sniCheck
                     } else {
-                        details += "$title (SNI): ${sniCheck.error}"
+                        details += "$title (${if (altSni.isEmpty()) "NO-SNI" else "SNI"}): ${sniCheck.error}"
                         outbound.tls.server_name = defaultSni
                     }
                 }
