@@ -22,7 +22,7 @@ class ClashYamlSecurityTest {
     }
 
     @Test(expected = YAMLException::class) fun aliasExpansionIsRejected() {
-        ClashYaml.proxies("a: &a [1, 2]\nproxies: [" + List(100) { "*a" }.joinToString(",") + "]")
+        ClashYaml.proxies("a: &a [1, 2]\nproxies: [" + List(1100) { "*a" }.joinToString(",") + "]")
     }
 
     @Test(expected = YAMLException::class) fun objectConstructionIsRejected() {
