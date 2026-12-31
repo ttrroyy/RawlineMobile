@@ -145,6 +145,16 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
             true
         }
 
+        findPreference<Preference>(KEY_AWG_TEMPLATES)?.setOnPreferenceClickListener {
+            showAwgTemplates(this)
+            true
+        }
+
+        findPreference<Preference>(KEY_DNS_PRESETS)?.setOnPreferenceClickListener {
+            showDnsPresets(this)
+            true
+        }
+
         findPreference<Preference>(KEY_WARP_FIND)?.setOnPreferenceClickListener {
             ScannerUi.findWarpEndpoint(this@WireGuardSettingsActivity, warpFinder) { validationOutbound() }
             true
@@ -344,9 +354,129 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
         }
     }
 
+    private data class AwgTemplate(
+        val name: String, val jc: Int, val jmin: Int, val jmax: Int, val packets: List<String>,
+    )
+
+    private fun loadAwgTemplates(): MutableList<AwgTemplate> = try {
+        val raw = DataStore.awgTemplates.trim()
+        if (raw.isEmpty()) mutableListOf() else {
+            val arr = org.json.JSONArray(raw)
+            MutableList(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                val pkts = obj.optJSONArray("packets")?.let { pa -> List(pa.length()) { pa.optString(it) } }.orEmpty()
+                AwgTemplate(obj.optString("name"), obj.optInt("jc"), obj.optInt("jmin"), obj.optInt("jmax"), pkts)
+            }.filter { it.name.isNotEmpty() }.toMutableList()
+        }
+    } catch (_: Exception) {
+        mutableListOf()
+    }
+
+    private fun saveAwgTemplates(list: List<AwgTemplate>) {
+        val arr = org.json.JSONArray()
+        for (t in list) {
+            arr.put(org.json.JSONObject().apply {
+                put("name", t.name)
+                put("jc", t.jc)
+                put("jmin", t.jmin)
+                put("jmax", t.jmax)
+                put("packets", org.json.JSONArray(t.packets))
+            })
+        }
+        DataStore.awgTemplates = arr.toString()
+    }
+
+    private fun showAwgTemplates(screen: PreferenceFragmentCompat) {
+        val templates = loadAwgTemplates()
+        val items = ArrayList<String>()
+        items.add("＋ Сохранить текущие как шаблон…")
+        for (t in templates) items.add("${t.name} (Jc=${t.jc}, ${t.jmin}–${t.jmax})")
+        if (templates.isNotEmpty()) items.add("Удалить шаблон…")
+        MobileAlertDialogBuilder(this)
+            .setTitle("Шаблоны AWG")
+            .setItems(items.toTypedArray()) { _, idx ->
+                when {
+                    idx == 0 -> {
+                        val input = TextInputEditText(this).apply {
+                            setSingleLine()
+                            hint = "Название шаблона"
+                        }
+                        val layout = TextInputLayout(this).apply { addView(input) }
+                        val pad = dp2px(20)
+                        val wrap = FrameLayout(this).apply {
+                            setPadding(pad, dp2px(8), pad, 0)
+                            addView(layout)
+                        }
+                        MobileAlertDialogBuilder(this)
+                            .setTitle("Сохранить шаблон AWG")
+                            .setView(wrap)
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                val title = input.text?.toString()?.trim().orEmpty()
+                                if (title.isEmpty()) return@setPositiveButton
+                                val cur = currentScreen() ?: screen
+                                fun num(k: String) = cur.findPreference<EditTextPreference>(k)?.text?.trim()?.toIntOrNull() ?: 0
+                                val pkts = SIGNATURE_FIELDS.map { cur.findPreference<EditTextPreference>(it)?.text?.trim().orEmpty() }
+                                val updated = loadAwgTemplates().filterNot { it.name == title }.toMutableList()
+                                updated.add(AwgTemplate(title, num("jc"), num("jmin"), num("jmax"), pkts))
+                                saveAwgTemplates(updated)
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                    templates.isNotEmpty() && idx == items.lastIndex -> {
+                        MobileAlertDialogBuilder(this)
+                            .setTitle("Удалить шаблон")
+                            .setItems(templates.map { it.name }.toTypedArray()) { _, delIdx ->
+                                val updated = loadAwgTemplates().apply { removeAt(delIdx) }
+                                saveAwgTemplates(updated)
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                    else -> {
+                        val t = templates[idx - 1]
+                        val cur = currentScreen() ?: screen
+                        cur.setFieldText("jc", t.jc.toString())
+                        cur.setFieldText("jmin", t.jmin.toString())
+                        cur.setFieldText("jmax", t.jmax.toString())
+                        SIGNATURE_FIELDS.forEachIndexed { i, key -> cur.setFieldText(key, t.packets.getOrElse(i) { "" }) }
+                        cur.findPreference<TwoStatePreference>("enable_amnezia")?.let {
+                            it.isChecked = true
+                            showAmnezia(cur, true)
+                        }
+                        form?.refresh()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showDnsPresets(screen: PreferenceFragmentCompat) {
+        val presets = listOf(
+            "Cloudflare (IP)" to "1.1.1.1\n1.0.0.1",
+            "Cloudflare (DoH)" to "https://cloudflare-dns.com/dns-query",
+            "Google (IP)" to "8.8.8.8\n8.8.4.4",
+            "Google (DoH)" to "https://dns.google/dns-query",
+            "Quad9 (IP)" to "9.9.9.9\n149.112.112.112",
+            "Quad9 (DoH)" to "https://dns.quad9.net/dns-query",
+            "AdGuard (IP)" to "94.140.14.14\n94.140.15.15",
+            "AdGuard (DoH)" to "https://dns.adguard-dns.com/dns-query",
+        )
+        MobileAlertDialogBuilder(this)
+            .setTitle("Пресеты DNS")
+            .setItems(presets.map { "${it.first} – ${it.second.replace('\n', ' ')}" }.toTypedArray()) { _, idx ->
+                (currentScreen() ?: screen).setFieldText("dns", presets[idx].second)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private companion object {
         const val KEY_QUIC_SIGNATURE = "amneziaQuicSignature"
         const val KEY_AUTO_TUNE = "amneziaAutoTune"
+        const val KEY_AWG_TEMPLATES = "amneziaTemplates"
+        const val KEY_DNS_PRESETS = "dnsPresets"
         const val KEY_WARP_FIND = "warpFind"
         const val WARP_HOST_SUFFIX = ".cloudflareclient.com"
         val SIGNATURE_FIELDS = listOf("i1", "i2", "i3", "i4", "i5")

@@ -97,9 +97,14 @@ object IpListUpdater {
         if (parsed == null || parsed.host.isEmpty() || (parsed.scheme != "http" && parsed.scheme != "https")) {
             return ImportOutcome(error = str(R.string.iplist_error_not_http))
         }
-        val response = httpGet(RuleSets.mirrorLink(url, DataStore.rulesetMirror), HttpGetOptions(maxBytes = MAX_BYTES))
-        if (response.error.isNotEmpty()) return ImportOutcome(error = response.error)
-        return parseImportBytes(response.data)
+        val candidates = RuleSets.mirrorCandidates(url, DataStore.rulesetMirror)
+        var lastError = ""
+        for (candidate in candidates) {
+            val response = httpGet(candidate, HttpGetOptions(maxBytes = MAX_BYTES))
+            if (response.error.isEmpty()) return parseImportBytes(response.data)
+            lastError = response.error
+        }
+        return ImportOutcome(error = lastError)
     }
 
     /** ParseImportBytes: a file's or a download's text; a web page or text without addresses is an error. */

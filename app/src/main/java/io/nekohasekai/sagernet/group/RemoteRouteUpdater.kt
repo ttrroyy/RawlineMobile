@@ -51,13 +51,20 @@ object RemoteRouteUpdater {
         if (!p.is_remote) return "not a remote routing profile"
         val url = p.remote_url.trim()
         if (url.isEmpty()) return "remote URL is empty"
-        val body = try {
-            fetchText(RuleSets.mirrorLink(url, DataStore.rulesetMirror)).body
-        } catch (e: Exception) {
-            return e.readableMessage
+        val candidates = RuleSets.mirrorCandidates(url, DataStore.rulesetMirror)
+        var body: String? = null
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            try {
+                body = fetchText(candidate).body
+                break
+            } catch (e: Exception) {
+                lastError = e
+            }
         }
+        val fetched = body ?: return (lastError?.readableMessage ?: "download failed")
         refreshRuleSetList()
-        return applyContent(p, body, warnings, fetched = true)
+        return applyContent(p, fetched, warnings, fetched = true)
     }
 
     private const val RULE_SET_LIST_MAX_AGE_MS = 10 * 60 * 1000L

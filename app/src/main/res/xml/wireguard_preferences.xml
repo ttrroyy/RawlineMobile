@@ -24,6 +24,12 @@
             app:title="DNS"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
+        <Preference
+            app:icon="@drawable/ic_baseline_domain_24"
+            app:key="dnsPresets"
+            app:persistent="false"
+            app:summary="Cloudflare, Google, Quad9, AdGuard (IP и DoH)"
+            app:title="Пресеты DNS" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_domain_24"
             app:key="address"
@@ -172,6 +178,12 @@
             app:persistent="false"
             app:summary="Перебирает клиентские пресеты (QUIC, QUIC+, DNS, STUN, Random), не меняя S1–S4 и H1–H4"
             app:title="Подобрать маскировку AWG" />
+        <Preference
+            app:icon="@drawable/ic_baseline_layers_24"
+            app:key="amneziaTemplates"
+            app:persistent="false"
+            app:summary="Сохранить текущие Jc/Jmin/Jmax и I1–I5 или применить свой шаблон в 1 клик"
+            app:title="Шаблоны AWG" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_texture_24"
             app:key="i1"

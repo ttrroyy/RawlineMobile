@@ -91,6 +91,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var mobilePinnedProfiles by configurationStore.string(Key.MOBILE_PINNED_PROFILES) { "" }
     /** The desktop's warp_kept_profiles: WARP profiles of our own that a subscription's update leaves alone. */
     var warpKeptProfiles by configurationStore.string("warp_kept_profiles") { "" }
+    var awgTemplates by configurationStore.string("awg_templates") { "" }
+    var warpFinderPreset by configurationStore.string("warp_finder_preset") { "balanced" }
 
     var serviceMode by configurationStore.string(Key.SERVICE_MODE) { Key.MODE_VPN }
     val rootMode: Boolean get() = serviceMode == Key.MODE_ROOT

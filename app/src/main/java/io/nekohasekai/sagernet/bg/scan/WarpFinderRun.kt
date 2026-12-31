@@ -860,10 +860,21 @@ internal class WarpFinderRun(
 
     private fun isMasque(): Boolean = carrier == "masque"
 
-    private fun concurrencyFor(discovery: Boolean): Int = when {
-        isMasque() -> if (slow) SLOW_MASQUE_CONCURRENCY else MASQUE_CONCURRENCY
-        discovery && !slow -> DISCOVERY_CONCURRENCY
-        else -> CONCURRENCY
+    private fun preset(): String = DataStore.warpFinderPreset
+
+    private fun concurrencyFor(discovery: Boolean): Int {
+        val base = when {
+            isMasque() -> if (slow) SLOW_MASQUE_CONCURRENCY else MASQUE_CONCURRENCY
+            discovery && !slow -> DISCOVERY_CONCURRENCY
+            else -> CONCURRENCY
+        }
+        return when (preset()) {
+            "turbo" -> (base * 3 / 2).coerceAtMost(64)
+            "fast" -> (base * 5 / 4).coerceAtMost(48)
+            "thorough" -> (base * 3 / 4).coerceAtLeast(4)
+            "ironclad" -> (base / 2).coerceAtLeast(4)
+            else -> base
+        }
     }
 
     // Discovery calls hold two waves, so its usual targets go out at once; other calls stay small, so data checks start early.
@@ -874,21 +885,47 @@ internal class WarpFinderRun(
         else -> CHUNK
     }
 
-    private fun attemptsFor(discovery: Boolean): Int = when {
-        slow -> SLOW_ATTEMPTS
-        discovery -> DISCOVERY_ATTEMPTS
-        else -> ATTEMPTS
+    private fun attemptsFor(discovery: Boolean): Int {
+        val base = when {
+            slow -> SLOW_ATTEMPTS
+            discovery -> DISCOVERY_ATTEMPTS
+            else -> ATTEMPTS
+        }
+        return when (preset()) {
+            "turbo" -> if (discovery) 1 else (base - 1).coerceAtLeast(1)
+            "thorough" -> (base + 1).coerceAtMost(4)
+            "ironclad" -> (base + 2).coerceAtMost(5)
+            else -> base
+        }
     }
 
-    private fun handshakeTimeoutMs(): Int = when {
-        !slow -> HANDSHAKE_TIMEOUT_MS
-        isMasque() -> SLOW_MASQUE_HANDSHAKE_TIMEOUT_MS
-        else -> SLOW_HANDSHAKE_TIMEOUT_MS
+    private fun handshakeTimeoutMs(): Int {
+        val base = when {
+            !slow -> HANDSHAKE_TIMEOUT_MS
+            isMasque() -> SLOW_MASQUE_HANDSHAKE_TIMEOUT_MS
+            else -> SLOW_HANDSHAKE_TIMEOUT_MS
+        }
+        return when (preset()) {
+            "turbo" -> (base * 7 / 10).coerceAtLeast(500)
+            "fast" -> (base * 85 / 100).coerceAtLeast(700)
+            "thorough" -> (base * 13 / 10).coerceAtMost(6000)
+            "ironclad" -> (base * 18 / 10).coerceAtMost(8000)
+            else -> base
+        }
     }
 
     // A slow check near the end gets what is left of the budget, but never less than a fast one.
-    private fun dataTimeoutMs(): Int =
-        if (!slow) DATA_TIMEOUT_MS else budgetLeftMs().coerceIn(DATA_TIMEOUT_MS.toLong(), SLOW_DATA_TIMEOUT_MS.toLong()).toInt()
+    private fun dataTimeoutMs(): Int {
+        val mult = when (preset()) {
+            "turbo" -> 7
+            "fast" -> 8
+            "thorough" -> 13
+            "ironclad" -> 16
+            else -> 10
+        }
+        val cap = if (!slow) DATA_TIMEOUT_MS * mult / 10 else SLOW_DATA_TIMEOUT_MS * mult / 10
+        return if (!slow) cap.coerceAtLeast(1800) else budgetLeftMs().coerceIn(DATA_TIMEOUT_MS.toLong(), cap.coerceAtLeast(DATA_TIMEOUT_MS).toLong()).toInt()
+    }
 
     private fun budgetLeftMs(): Long = BUDGET_MS - elapsedMs()
 

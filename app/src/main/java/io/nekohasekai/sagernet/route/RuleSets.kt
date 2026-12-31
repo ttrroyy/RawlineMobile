@@ -55,4 +55,12 @@ object RuleSets {
         }
         return sb.toString()
     }
+
+    /** Up to [maxAttempts] unique URLs to try for raw.githubusercontent.com, starting with [preferredMirror]. */
+    fun mirrorCandidates(url: String, preferredMirror: Int, maxAttempts: Int = 5): List<String> {
+        val parts = UrlText.parse(url) ?: return listOf(url)
+        if (parts.host != "raw.githubusercontent.com") return listOf(url)
+        val order = listOf(preferredMirror, MIRROR_FASTLY, MIRROR_CLOUDFLARE, MIRROR_GCORE, MIRROR_CDN, MIRROR_GITHUB, MIRROR_QUANTIL)
+        return order.map { mirrorLink(url, it) }.distinct().take(maxAttempts.coerceAtLeast(1))
+    }
 }

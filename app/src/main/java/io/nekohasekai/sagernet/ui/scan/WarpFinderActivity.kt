@@ -311,6 +311,34 @@ class WarpFinderActivity : ThemedActivity() {
                 model.start()
             }
         }
+        val scanPresets = listOf(
+            "turbo" to "Turbo",
+            "fast" to "Fast",
+            "balanced" to "Balanced",
+            "thorough" to "Thorough",
+            "ironclad" to "Ironclad",
+        )
+        fun showPresetLabel() {
+            val cur = DataStore.warpFinderPreset
+            binding.scanPreset.text = scanPresets.firstOrNull { it.first == cur }?.second ?: "Balanced"
+        }
+        showPresetLabel()
+        binding.scanPreset.setOnClickListener {
+            val cur = DataStore.warpFinderPreset
+            app.rawline.mobile.ui.MobileSelector.show(
+                this,
+                "Профиль сканирования",
+                scanPresets.map { it.second },
+                scanPresets.indexOfFirst { it.first == cur }.coerceAtLeast(2),
+            ) { idx ->
+                val picked = scanPresets[idx].first
+                if (DataStore.warpFinderPreset != picked) {
+                    DataStore.warpFinderPreset = picked
+                    showPresetLabel()
+                    model.start()
+                }
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

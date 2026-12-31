@@ -14,6 +14,15 @@
             app:title="@string/route_profile_current" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="@string/cag_warp">
+        <app.rawline.mobile.ui.settings.WarpEntryPreference
+            app:fragment="app.rawline.mobile.ui.settings.WarpSettingsFragment"
+            app:icon="@drawable/ic_file_cloud_queue"
+            app:key="settingsWarp"
+            app:persistent="false"
+            app:title="@string/warp_settings" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/cag_common">
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:entries="@array/domain_strategy_entries"
@@ -62,15 +71,6 @@
             app:persistent="false"
             app:title="@string/iplist_title"
             app:widgetLayout="@layout/qmobile_preference_arrow" />
-    </PreferenceCategory>
-
-    <PreferenceCategory app:title="@string/cag_warp">
-        <app.rawline.mobile.ui.settings.WarpEntryPreference
-            app:fragment="app.rawline.mobile.ui.settings.WarpSettingsFragment"
-            app:icon="@drawable/ic_file_cloud_queue"
-            app:key="settingsWarp"
-            app:persistent="false"
-            app:title="@string/warp_settings" />
     </PreferenceCategory>
     <PreferenceCategory app:title="@string/apps">
         <SwitchPreference app:icon="@drawable/ic_navigation_apps" app:key="proxyApps" app:title="@string/proxied_apps" app:summary="@string/proxied_apps_summary" />
