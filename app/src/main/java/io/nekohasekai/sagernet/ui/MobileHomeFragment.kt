@@ -220,15 +220,17 @@ class MobileHomeFragment : ToolbarFragment() {
         }
     }
     private fun moveProfile(id: Long, groupId: Long, beforeId: Long? = null) {
+        val movingIds = if (id in selectedProfileIds && selectedProfileIds.size > 1) selectedProfileIds.toList() else listOf(id)
+        if (movingIds.size > 1) clearProfileSelection()
         profileTransferPending=true
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val index=withContext(Dispatchers.IO) {
-                    ProfileManager.moveToGroup(listOf(id),groupId,beforeId)
+                    ProfileManager.moveToGroup(movingIds,groupId,beforeId)
                     GroupRepo.setCurrent(groupId)
-                    SagerDatabase.proxyDao.getIdsByGroup(groupId).indexOf(id)
+                    SagerDatabase.proxyDao.getIdsByGroup(groupId).indexOf(movingIds.first())
                 }
-                if(index>=0) { profilePages[groupId]=index/MobileProfilePaging.PAGE_SIZE;pendingMovedProfile=id }
+                if(index>=0) { profilePages[groupId]=index/MobileProfilePaging.PAGE_SIZE;pendingMovedProfile=movingIds.first() }
             }
             finally { profileTransferPending=false;reorderActive(false) }
         }
@@ -313,6 +315,7 @@ class MobileHomeFragment : ToolbarFragment() {
     }
     private fun selectGroup(id: Long) {
         if(reordering || id==renderedGroupId) return
+        if (selectedProfileIds.isNotEmpty()) clearProfileSelection()
         chosenGroup=id
         groupScrollPositions[renderedGroupId]=serverScrollView?.scrollY ?: 0
         viewLifecycleOwner.lifecycleScope.launch {
@@ -396,11 +399,41 @@ class MobileHomeFragment : ToolbarFragment() {
     private val profilePages = mutableMapOf<Long, Int>()
     private val refreshButtons = mutableMapOf<Long, ImageButton>()
     private var renderedSelectedProxy = Long.MIN_VALUE
+    private val selectedProfileIds = mutableSetOf<Long>()
+    private var renderedVisibleIds: List<Long> = emptyList()
+    private var selectionBackCallback: androidx.activity.OnBackPressedCallback? = null
     private var observer: InvalidationTracker.Observer? = null
     private var openSwipe: MobileSwipeTile? = null
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun tile(selected: Boolean = false): android.graphics.drawable.Drawable {
         return if(selected) MobilePalette.selectedShape(requireContext(),blue) else MobilePalette.rowShape(requireContext())
+    }
+    private fun graySelectedShape(): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = MobilePalette.rowDp * resources.displayMetrics.density
+            setColor(Color.argb(if (MobilePalette.light) 68 else 88, 142, 142, 150))
+            setStroke((1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.argb(190, 142, 142, 150))
+        }
+    private fun styleRowBackground(row: View, id: Long) {
+        row.background = if (id in selectedProfileIds) graySelectedShape() else tile(id == renderedSelectedProxy)
+        MobileFeedback.apply(row)
+    }
+    private fun clearProfileSelection() {
+        val old = selectedProfileIds.toList()
+        selectedProfileIds.clear()
+        selectionBackCallback?.isEnabled = false
+        old.forEach { id -> profileRows[id]?.let { styleRowBackground(it, id) } }
+    }
+    private fun toggleProfileSelection(id: Long) {
+        if (!selectedProfileIds.add(id)) selectedProfileIds.remove(id)
+        selectionBackCallback?.isEnabled = selectedProfileIds.isNotEmpty()
+        profileRows[id]?.let { styleRowBackground(it, id) }
+    }
+    private fun selectAllProfiles() {
+        selectedProfileIds.clear()
+        selectedProfileIds.addAll(renderedVisibleIds)
+        selectionBackCallback?.isEnabled = selectedProfileIds.isNotEmpty()
+        profileRows.forEach { (id, row) -> styleRowBackground(row, id) }
     }
     private fun text(value: String, size: Float = 16f, color: Int = foregroundColor) = TextView(requireContext()).apply {
         text = value; textSize = size; setTextColor(color)
@@ -714,6 +747,9 @@ class MobileHomeFragment : ToolbarFragment() {
                 return true
             }
         })
+        selectionBackCallback = object : androidx.activity.OnBackPressedCallback(selectedProfileIds.isNotEmpty()) {
+            override fun handleOnBackPressed() { clearProfileSelection() }
+        }.also { requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it) }
         readNativeStatus()
         state?.getLongArray("knownGroups")?.let { knownGroups.addAll(it.toList()) }
         state?.let { saved -> saved.getLongArray("pageGroups")?.zip(saved.getIntArray("profilePages")?.toList().orEmpty())?.let { profilePages.putAll(it) } }
@@ -1210,13 +1246,18 @@ class MobileHomeFragment : ToolbarFragment() {
                     serverPanel.addView(tabs,LinearLayout.LayoutParams(-1,0))
                     serverPanel.addView(geoBanner,LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(5),dp(4),dp(5),0) })
                 }
-                val serverColumn=LinearLayout(requireContext()).apply { orientation=LinearLayout.VERTICAL }
+                val serverColumn=LinearLayout(requireContext()).apply {
+                    orientation=LinearLayout.VERTICAL
+                    setOnClickListener { if (selectedProfileIds.isNotEmpty()) clearProfileSelection() }
+                }
                 val serverScroll=ScrollView(requireContext()).apply {
                     isVerticalScrollBarEnabled=false; isHorizontalScrollBarEnabled=false
                     clipToPadding=true
+                    isFillViewport=true
                     // Rows melt away at the edges of the list instead of being cut off.
                     isVerticalFadingEdgeEnabled=true;setFadingEdgeLength(dp(20))
                     addView(serverColumn,FrameLayout.LayoutParams(-1,-2))
+                    setOnClickListener { if (selectedProfileIds.isNotEmpty()) clearProfileSelection() }
                     setOnScrollChangeListener { scroll, _, y, _, _ ->
                         if (scroll === serverScrollView && !serverScrollRestorePending) groupScrollPositions[renderedGroupId]=y
                     }
@@ -1445,12 +1486,20 @@ class MobileHomeFragment : ToolbarFragment() {
                         }
                     })
                 }
+                renderedVisibleIds = visibleProfiles.map { it.id }
+                selectedProfileIds.retainAll(renderedVisibleIds.toSet())
+                selectionBackCallback?.isEnabled = selectedProfileIds.isNotEmpty()
                 fun addRow(profile: ProxyEntity,selected: Long) {
                     val row = LinearLayout(requireContext()).apply {
-                        gravity = Gravity.CENTER_VERTICAL; background = tile(profile.id == selected)
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = if (profile.id in selectedProfileIds) graySelectedShape() else tile(profile.id == selected)
                         minimumHeight = dp(48)
                         isFocusable = true
                         setOnClickListener {
+                            if (selectedProfileIds.isNotEmpty()) {
+                                toggleProfileSelection(profile.id)
+                                return@setOnClickListener
+                            }
                             val previous = DataStore.selectedProxy
                             if (previous == profile.id) return@setOnClickListener
                             DataStore.selectedProxy = profile.id
@@ -1667,8 +1716,7 @@ class MobileHomeFragment : ToolbarFragment() {
             val previous = renderedSelectedProxy
             renderedSelectedProxy=DataStore.selectedProxy
             for (id in listOf(previous, renderedSelectedProxy)) profileRows[id]?.let { row ->
-                row.background = tile(id == renderedSelectedProxy)
-                MobileFeedback.apply(row)
+                styleRowBackground(row, id)
             }
         }
         val state = DataStore.serviceState
@@ -1891,17 +1939,25 @@ class MobileHomeFragment : ToolbarFragment() {
 
     private fun openProfileMenu(profileId: Long, group: ProxyGroup) {
         viewLifecycleOwner.lifecycleScope.launch {
-            val profile = withContext(Dispatchers.IO) { ProfileManager.getProfile(profileId) } ?: return@launch
-            if (!isAdded) return@launch
+            val targetIds = if (profileId in selectedProfileIds && selectedProfileIds.size > 1) selectedProfileIds.toList() else listOf(profileId)
+            val profiles = withContext(Dispatchers.IO) { targetIds.mapNotNull { ProfileManager.getProfile(it) } }
+            if (!isAdded || profiles.isEmpty()) return@launch
+            val profile = profiles.firstOrNull { it.id == profileId } ?: profiles.first()
+            val multi = profiles.size > 1
+            val ids = profiles.map { it.id }
             val context = requireContext()
             val anchor = profileRows[profileId] ?: return@launch
             val menuRows = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(6), 0, dp(6))
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            val menuScroll = ScrollView(MobilePalette.scrollContext(context)).apply {
+                isVerticalScrollBarEnabled = false
+                addView(menuRows, FrameLayout.LayoutParams(-1, -2))
             }
             val window = android.widget.PopupWindow(
-                menuRows,
-                minOf(resources.displayMetrics.widthPixels - dp(32), dp(268)),
+                menuScroll,
+                minOf(resources.displayMetrics.widthPixels - dp(32), dp(276)),
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 true,
             ).apply {
@@ -1911,20 +1967,24 @@ class MobileHomeFragment : ToolbarFragment() {
                 animationStyle = R.style.PopupMenuAnimation
                 elevation = dp(8).toFloat()
             }
-            menuRows.addView(text(profile.displayName(), 13f, muted).apply {
+            val headerTitle = if (multi) ru("Выбрано: ${profiles.size}") else profile.displayName()
+            menuRows.addView(text(headerTitle, 13f, muted).apply {
                 setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(14), dp(6), dp(14), dp(6))
             })
-            menuRows.addView(View(context).apply { setBackgroundColor(MobilePalette.outline) },
-                LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(12), 0, dp(12), dp(2)) })
+            fun divider() {
+                menuRows.addView(View(context).apply { setBackgroundColor(MobilePalette.outline) },
+                    LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(12), dp(2), dp(12), dp(2)) })
+            }
+            divider()
             fun entry(label: String, icon: Int, danger: Boolean = false, action: () -> Unit) {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(42)
-                    setPadding(dp(14), dp(6), dp(14), dp(6))
+                    minimumHeight = dp(38)
+                    setPadding(dp(14), dp(5), dp(14), dp(5))
                     isClickable = true
                     isFocusable = true
                     contentDescription = label
@@ -1935,68 +1995,160 @@ class MobileHomeFragment : ToolbarFragment() {
                 row.addView(ImageView(context).apply {
                     setImageResource(icon)
                     imageTintList = android.content.res.ColorStateList.valueOf(tint)
-                }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
-                row.addView(text(label, 14.5f, if (danger) Color.rgb(220, 66, 61) else MobilePalette.text).apply {
+                }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(12) })
+                row.addView(text(label, 14f, if (danger) Color.rgb(220, 66, 61) else MobilePalette.text).apply {
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, 0, 0, 0)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 menuRows.addView(row, LinearLayout.LayoutParams(-1, -2))
             }
-            entry(getString(R.string.qmobile_ping), R.drawable.ic_mobile_test) {
-                testMenu(longArrayOf(profile.id), profile.displayName(), group.id)
+            val currentPins = pinnedProfiles()
+            val allPinned = ids.all { it in currentPins }
+            entry(getString(if (allPinned) R.string.qmobile_unpin else R.string.qmobile_pin),
+                if (allPinned) R.drawable.ic_mobile_pin_off else R.drawable.ic_mobile_pin) {
+                ids.forEach { id -> if (allPinned || id !in pinnedProfiles()) PinnedServers.toggle(id) }
+                renderedStructure = null; refresh()
             }
-            entry(ru("Определить выходной IP"), R.drawable.ic_mobile_globe) {
-                if (!TestSessionClient.startProfiles(TestSpec.KIND_IP, listOf(profile.id), group.id)) {
+            divider()
+            if (!multi) {
+                val runningThis = DataStore.serviceState.canStop && DataStore.currentProfile == profile.id
+                entry(ru(if (runningThis) "Остановить" else "Запустить"),
+                    if (runningThis) R.drawable.ic_notification_stop else R.drawable.ic_mobile_play) {
+                    if (runningThis) {
+                        SagerNet.stopService()
+                    } else {
+                        DataStore.selectedProxy = profile.id
+                        if (DataStore.serviceState.canStop) {
+                            requireContext().sendBroadcast(Intent(Action.SWITCH_PROFILE).setPackage(requireContext().packageName).putExtra(Action.EXTRA_PROFILE_ID, profile.id))
+                        } else {
+                            SagerNet.startService()
+                        }
+                        updateState()
+                    }
+                }
+                entry(getString(R.string.qmobile_share), R.drawable.ic_mobile_share) {
+                    shareProfile(profile)
+                }
+                if (!group.isSubscription || !group.subOptions.hideServerSettings) {
+                    entry(getString(R.string.qmobile_edit), R.drawable.ic_mobile_settings) {
+                        startActivity(profile.profileSettingsIntent(context, group.isSubscription))
+                    }
+                }
+            }
+            entry(getString(R.string.qmobile_delete), R.drawable.ic_mobile_delete, danger = true) {
+                clearProfileSelection()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) { ProfileManager.batchDeleteProfiles(ids, stopRunning = true) }
+                    if (!result.ok) Toast.makeText(context, R.string.qmobile_delete_failed, Toast.LENGTH_LONG).show()
+                    else {
+                        val qwdtt = profiles.filter { it.type == "qwdtt" && it.id !in result.kept }
+                        if (qwdtt.isNotEmpty()) app.rawline.mobile.ktx.runOnDefaultDispatcher {
+                            if (app.rawline.mobile.deploy.QwdttProfileApi.releaseDeleted(qwdtt) > 0) withContext(Dispatchers.Main) {
+                                Toast.makeText(app.rawline.mobile.ktx.app, ru("Устройство отвязано от сервера"), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+            }
+            divider()
+            entry(ru("Выбрать все"), R.drawable.ic_baseline_check_circle_24) {
+                selectAllProfiles()
+            }
+            if (selectedProfileIds.isNotEmpty()) {
+                entry(ru("Снять выделение"), R.drawable.ic_mobile_clear_test) {
+                    clearProfileSelection()
+                }
+            }
+            entry(ru("Дублировать"), R.drawable.ic_mobile_copy_outline) {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        ProfileManager.addProfileBatch(profiles.map { it.outbound }, group.id)
+                    }
+                    if (isAdded) { clearProfileSelection(); refresh() }
+                }
+            }
+            val otherGroups = pickerGroups.filter { it.id != group.id }
+            if (otherGroups.isNotEmpty()) {
+                entry(ru("Переместить в группу"), R.drawable.ic_baseline_rule_folder_24) {
+                    MobileAlertDialogBuilder(context)
+                        .setTitle(ru(if (multi) "Переместить (${profiles.size})" else "Переместить в группу"))
+                        .setItems(otherGroups.map { it.displayName() }.toTypedArray()) { _, which ->
+                            val targetGroup = otherGroups[which]
+                            clearProfileSelection()
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    ProfileManager.moveToGroup(ids, targetGroup.id, null)
+                                    GroupRepo.setCurrent(targetGroup.id)
+                                }
+                                if (isAdded) { chosenGroup = targetGroup.id; refresh() }
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+            divider()
+            entry(ru("Тест задержки"), R.drawable.ic_mobile_test) {
+                testMenu(ids.toLongArray(), if (multi) ru("Выбрано: ${ids.size}") else profile.displayName(), group.id)
+            }
+            entry(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
+                confirmSpeedTest(ids, group.id)
+            }
+            entry(ru(if (multi) "Определить выходной IP выбранных" else "Определить выходной IP"), R.drawable.ic_mobile_globe) {
+                if (!TestSessionClient.startProfiles(TestSpec.KIND_IP, ids, group.id)) {
                     Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
                 }
             }
-            val addr = profile.outbound.getAddress()
-            if (!profile.outbound.invalid && addr.isNotEmpty() && !app.rawline.mobile.outbound.link.Hosts.isIpAddress(addr)) {
-                entry(ru("Преобразовать домен в IP"), R.drawable.ic_baseline_domain_24) {
+            entry(getString(R.string.service_check), R.drawable.ic_baseline_check_circle_24) {
+                if (multi) ProfileTests.confirmService(context, ids.size) { startServiceCheck(ids, group.id) }
+                else profileServiceCheck(profile)
+            }
+            entry(getString(R.string.compound_test), R.drawable.ic_baseline_layers_24) {
+                CompoundTestDialog.start(context, ids, group.id) {
+                    Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+                }
+            }
+            val domainIds = profiles.filter {
+                val addr = it.outbound.getAddress()
+                !it.outbound.invalid && addr.isNotEmpty() && !app.rawline.mobile.outbound.link.Hosts.isIpAddress(addr)
+            }.map { it.id }
+            if (domainIds.isNotEmpty()) {
+                entry(ru(if (multi) "Преобразовать выбранные домены в IP" else "Преобразовать домен в IP"), R.drawable.ic_baseline_domain_24) {
                     viewLifecycleOwner.lifecycleScope.launch {
                         val report = withContext(Dispatchers.IO) {
-                            app.rawline.mobile.group.SubscriptionClient.resolveProfiles(group.id, listOf(profile.id))
+                            app.rawline.mobile.group.SubscriptionClient.resolveProfiles(group.id, domainIds)
                         }
                         if (isAdded && report.isNotBlank()) Toast.makeText(context, report, Toast.LENGTH_SHORT).show()
                     }
                 }
             }
-            entry(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
-                confirmSpeedTest(listOf(profile.id), group.id)
-            }
-            entry(getString(R.string.service_check), R.drawable.ic_baseline_check_circle_24) {
-                profileServiceCheck(profile)
-            }
-            entry(getString(R.string.qmobile_share), R.drawable.ic_mobile_share) {
-                shareProfile(profile)
-            }
-            val pinned = profile.id in pinnedProfiles()
-            entry(getString(if (pinned) R.string.qmobile_unpin else R.string.qmobile_pin), if (pinned) R.drawable.ic_mobile_pin_off else R.drawable.ic_mobile_pin) {
-                togglePinnedProfile(profile.id)
-            }
-            if (!group.isSubscription || !group.subOptions.hideServerSettings) {
-                entry(getString(R.string.qmobile_edit), R.drawable.ic_mobile_settings) {
-                    startActivity(profile.profileSettingsIntent(context, group.isSubscription))
-                }
-            }
-            entry(getString(R.string.qmobile_delete), R.drawable.ic_mobile_delete, danger = true) {
+            entry(getString(R.string.connection_test_clear_results), R.drawable.ic_mobile_clear_test) {
                 viewLifecycleOwner.lifecycleScope.launch {
-                    val result = withContext(Dispatchers.IO) { ProfileManager.batchDeleteProfiles(listOf(profile.id), stopRunning = true) }
-                    if (!result.ok) Toast.makeText(context, R.string.qmobile_delete_failed, Toast.LENGTH_LONG).show()
-                    else if (profile.type == "qwdtt" && profile.id !in result.kept) app.rawline.mobile.ktx.runOnDefaultDispatcher {
-                        if (app.rawline.mobile.deploy.QwdttProfileApi.releaseDeleted(listOf(profile)) > 0) withContext(Dispatchers.Main) {
-                            Toast.makeText(app.rawline.mobile.ktx.app, ru("Устройство отвязано от сервера"), Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    withContext(Dispatchers.IO) { ProfileManager.clearTestResults(ids) }
+                    if (isAdded) refresh()
                 }
             }
+            entry(getString(R.string.clear_traffic_statistics), R.drawable.ic_mobile_clear_stats) {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        val arr = ids.toLongArray()
+                        runCatching { host().connection.service?.resetTraffic(arr) }.onFailure { app.rawline.mobile.ktx.Logs.w(it) }
+                        ProfileManager.resetTraffic(arr)
+                    }
+                    if (isAdded) refresh()
+                }
+            }
+            val maxH = (resources.displayMetrics.heightPixels * 0.72f).toInt()
             menuRows.measure(
                 View.MeasureSpec.makeMeasureSpec(window.width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.heightPixels / 2, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             )
+            val popupH = minOf(menuRows.measuredHeight, maxH)
+            window.height = popupH
             val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
-            val showAbove = loc[1] + anchor.height + menuRows.measuredHeight > resources.displayMetrics.heightPixels - dp(24)
-            val yOff = if (showAbove) -(anchor.height + menuRows.measuredHeight + dp(4)) else dp(4)
+            val showAbove = loc[1] + anchor.height + popupH > resources.displayMetrics.heightPixels - dp(24)
+            val yOff = if (showAbove) -(anchor.height + popupH + dp(4)) else dp(4)
             window.showAsDropDown(anchor, dp(12), yOff, Gravity.START)
         }
     }
@@ -2052,17 +2204,35 @@ class MobileHomeFragment : ToolbarFragment() {
         swipe.showShareChoices(*choices.toTypedArray())
     }
     private fun shareProfile(profile:ProxyEntity) {
-        val swipe=openSwipe ?: return
-        fun option(label:String,icon:Int,callback:()->Unit)=shareChoice(swipe,label,icon,callback)
         fun copy(value:String) { Toast.makeText(requireContext(),if(SagerNet.trySetPrimaryClip(value)) R.string.action_export_msg else R.string.action_export_err,Toast.LENGTH_SHORT).show() }
         val link=profile.exportLink().ifBlank { profile.exportJsonLink() }
+        val wgOutbound = profile.outbound as? app.rawline.mobile.outbound.types.WireGuard
+        val canConf = wgOutbound?.exportWireGuardConf() != null
+        val swipe=openSwipe
+        if (swipe == null) {
+            val labels = mutableListOf("URL", getString(R.string.qmobile_qr), "JSON")
+            val actions = mutableListOf<() -> Unit>(
+                { copy(link) },
+                { app.rawline.mobile.widget.QRCodeDialog(link, profile.displayName()).show(parentFragmentManager, "profile-qr") },
+                { copy(org.json.JSONObject(profile.outbound.exportToJson().toCompact()).toString(2)) },
+            )
+            if (canConf && wgOutbound != null) {
+                labels += if (wgOutbound.enable_amnezia) ru("Экспорт AmneziaWG (.conf)") else getString(R.string.wireguard_export)
+                actions += { host().exportWireGuard(profile.id, wgOutbound.enable_amnezia) }
+            }
+            MobileAlertDialogBuilder(requireContext())
+                .setTitle(profile.displayName())
+                .setItems(labels.toTypedArray()) { _, which -> actions[which]() }
+                .show()
+            return
+        }
+        fun option(label:String,icon:Int,callback:()->Unit)=shareChoice(swipe,label,icon,callback)
         val options = mutableListOf(
             option("URL",R.drawable.ic_mobile_link) { copy(link) },
             option(getString(R.string.qmobile_qr),R.drawable.ic_mobile_qr) { app.rawline.mobile.widget.QRCodeDialog(link,profile.displayName()).show(parentFragmentManager,"profile-qr") },
             option("JSON",R.drawable.ic_mobile_json) { copy(org.json.JSONObject(profile.outbound.exportToJson().toCompact()).toString(2)) },
         )
-        val wgOutbound = profile.outbound as? app.rawline.mobile.outbound.types.WireGuard
-        if (wgOutbound?.exportWireGuardConf() != null) {
+        if (canConf && wgOutbound != null) {
             val label = if (wgOutbound.enable_amnezia) ru("Экспорт AmneziaWG (.conf)") else getString(R.string.wireguard_export)
             options += option(label, R.drawable.ic_mobile_json) { host().exportWireGuard(profile.id, wgOutbound.enable_amnezia) }
         }

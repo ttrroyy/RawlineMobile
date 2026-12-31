@@ -73,6 +73,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
     private class Row(val id: Long, val name: String, val mode: String, val address: String, val handshakeOnly: Boolean)
 
     private var rows = emptyList<Row>()
+    private val selectedWarpIds = mutableSetOf<Long>()
+    private var warpBackCallback: androidx.activity.OnBackPressedCallback? = null
     private var chosen = 0L
     /** The selected server when a WARP can go behind it; 0 otherwise. */
     private var serverId = 0L
@@ -189,7 +191,17 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        warpBackCallback = object : androidx.activity.OnBackPressedCallback(selectedWarpIds.isNotEmpty()) {
+            override fun handleOnBackPressed() { clearWarpSelection() }
+        }.also { requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it) }
         attachWarpSwipe()
+        listView?.setOnTouchListener { v, event ->
+            if (event.action == android.view.MotionEvent.ACTION_UP && selectedWarpIds.isNotEmpty()) {
+                val child = (v as? androidx.recyclerview.widget.RecyclerView)?.findChildViewUnder(event.x, event.y)
+                if (child == null) clearWarpSelection()
+            }
+            false
+        }
         loaded = false
         FirstFrame.hold(view) { loaded }
         reload()
@@ -334,6 +346,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         }
         if (!isAdded) return
         rows = list
+        selectedWarpIds.retainAll(list.filter { it.id > 0L }.map { it.id }.toSet())
+        warpBackCallback?.isEnabled = selectedWarpIds.isNotEmpty()
         chosen = used
         val first = !loaded
         loaded = true
@@ -386,16 +400,50 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         android.widget.Toast.makeText(requireContext(), msg, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    private fun showCompactPopup(anchor: View, header: String, items: List<Triple<String, Int, () -> Unit>>, dangerLast: Boolean = false) {
+    private fun graySelectedShape(): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            val d = resources.displayMetrics.density
+            cornerRadius = MobilePalette.rowDp * d
+            setColor(android.graphics.Color.argb(if (MobilePalette.light) 68 else 88, 142, 142, 150))
+            setStroke((1.5f * d).toInt().coerceAtLeast(1), android.graphics.Color.argb(190, 142, 142, 150))
+        }
+
+    private fun clearWarpSelection() {
+        selectedWarpIds.clear()
+        warpBackCallback?.isEnabled = false
+        listView?.adapter?.notifyDataSetChanged()
+    }
+
+    private fun toggleWarpSelection(id: Long) {
+        if (id <= 0L) return
+        if (!selectedWarpIds.add(id)) selectedWarpIds.remove(id)
+        warpBackCallback?.isEnabled = selectedWarpIds.isNotEmpty()
+        listView?.adapter?.notifyDataSetChanged()
+    }
+
+    private fun selectAllWarps() {
+        val ids = rows.filter { it.id > 0L }.map { it.id }
+        if (ids.isEmpty()) return
+        selectedWarpIds.clear()
+        selectedWarpIds.addAll(ids)
+        warpBackCallback?.isEnabled = true
+        listView?.adapter?.notifyDataSetChanged()
+    }
+
+    private fun showCompactPopup(anchor: View, header: String, items: List<Triple<String, Int, () -> Unit>?>, dangerIndex: Int = -1) {
         val context = requireContext()
         val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
         val menuRows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val scroller = ScrollView(MobilePalette.scrollContext(context)).apply {
+            isVerticalScrollBarEnabled = false
+            addView(menuRows, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         val window = android.widget.PopupWindow(
-            menuRows,
-            minOf(resources.displayMetrics.widthPixels - dp(32), dp(268)),
+            scroller,
+            minOf(resources.displayMetrics.widthPixels - dp(32), dp(276)),
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
             true,
         ).apply {
@@ -414,16 +462,21 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(14), dp(6), dp(14), dp(6))
         })
-        menuRows.addView(View(context).apply { setBackgroundColor(MobilePalette.outline) },
-            LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(12), 0, dp(12), dp(2)) })
-        items.forEachIndexed { idx, (label, icon, action) ->
-            val danger = dangerLast && idx == items.lastIndex
+        fun divider() {
+            menuRows.addView(View(context).apply { setBackgroundColor(MobilePalette.outline) },
+                LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)).apply { setMargins(dp(12), dp(2), dp(12), dp(2)) })
+        }
+        divider()
+        items.forEachIndexed { idx, entry ->
+            if (entry == null) { divider(); return@forEachIndexed }
+            val (label, icon, action) = entry
+            val danger = idx == dangerIndex
             val tint = if (danger) android.graphics.Color.rgb(220, 66, 61) else MobilePalette.accent(context)
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(42)
-                setPadding(dp(14), dp(6), dp(14), dp(6))
+                minimumHeight = dp(38)
+                setPadding(dp(14), dp(5), dp(14), dp(5))
                 isClickable = true
                 isFocusable = true
                 MobileFeedback.apply(this)
@@ -432,30 +485,50 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             row.addView(android.widget.ImageView(context).apply {
                 setImageResource(icon)
                 imageTintList = android.content.res.ColorStateList.valueOf(tint)
-            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(12) })
             row.addView(TextView(context).apply {
                 text = label
-                textSize = 14.5f
+                textSize = 14f
                 setTextColor(if (danger) tint else MobilePalette.text)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, -2, 1f))
             menuRows.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
+        val maxH = (resources.displayMetrics.heightPixels * 0.72f).toInt()
         menuRows.measure(
             View.MeasureSpec.makeMeasureSpec(window.width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.heightPixels / 2, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
+        val popupH = minOf(menuRows.measuredHeight, maxH)
+        window.height = popupH
         val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
-        val showAbove = loc[1] + anchor.height + menuRows.measuredHeight > resources.displayMetrics.heightPixels - dp(24)
-        val yOff = if (showAbove) -(anchor.height + menuRows.measuredHeight + dp(4)) else dp(4)
+        val showAbove = loc[1] + anchor.height + popupH > resources.displayMetrics.heightPixels - dp(24)
+        val yOff = if (showAbove) -(anchor.height + popupH + dp(4)) else dp(4)
         window.showAsDropDown(anchor, dp(12), yOff, Gravity.END)
+    }
+
+    private fun confirmWarpSpeed(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        if (ids.size <= 1) {
+            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, ids)
+            return
+        }
+        MobileAlertDialogBuilder(requireContext())
+            .setTitle(R.string.speed_test_confirm_title)
+            .setMessage(R.string.speed_test_confirm_message)
+            .setPositiveButton(R.string.profiles_test_start) { _, _ ->
+                runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, ids)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private inner class WarpVirtualGroupPreference(context: Context, val ids: List<Long>) : Preference(context) {
         override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
             super.onBindViewHolder(holder)
             holder.itemView.tag = null
+            holder.itemView.foreground = null
             val widgetFrame = holder.findViewById(android.R.id.widget_frame) as? android.view.ViewGroup ?: return
             widgetFrame.visibility = View.VISIBLE
             widgetFrame.removeAllViews()
@@ -477,21 +550,33 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     setOnClickListener { onClick(this) }
                 }
             bar.addView(iconBtn(R.drawable.ic_baseline_speed_24, ru("Тест скорости всех WARP")) {
-                runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, ids)
+                confirmWarpSpeed(ids)
             })
             bar.addView(iconBtn(R.drawable.ic_mobile_more, ru("Действия с группой WARP")) { btn ->
                 showCompactPopup(
                     btn,
                     ru("Все профили WARP (${ids.size})"),
                     listOf(
-                        Triple(ru("Пинг тест всех"), R.drawable.ic_mobile_test) {
+                        Triple(ru("Выбрать все"), R.drawable.ic_baseline_check_circle_24) { selectAllWarps() },
+                        null,
+                        Triple(ru("Тест задержки"), R.drawable.ic_mobile_test) {
                             runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, ids)
                         },
-                        Triple(ru("Тест выходного IP (все)"), R.drawable.ic_mobile_globe) {
+                        Triple(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
+                            confirmWarpSpeed(ids)
+                        },
+                        Triple(ru("Определить выходной IP выбранных"), R.drawable.ic_mobile_globe) {
                             runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, ids)
                         },
-                        Triple(ru("Тест скорости (все)"), R.drawable.ic_baseline_speed_24) {
-                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, ids)
+                        Triple(getString(R.string.service_check), R.drawable.ic_baseline_check_circle_24) {
+                            app.rawline.mobile.ui.profiles.ProfileTests.confirmService(requireContext(), ids.size) {
+                                runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SERVICE, ids)
+                            }
+                        },
+                        Triple(getString(R.string.compound_test), R.drawable.ic_baseline_layers_24) {
+                            app.rawline.mobile.ui.test.CompoundTestDialog.start(requireContext(), ids, 0L) {
+                                android.widget.Toast.makeText(context, R.string.profiles_test_busy, android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         },
                         Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) {
                             openEndpointFinder()
@@ -507,41 +592,159 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
             super.onBindViewHolder(holder)
             holder.itemView.tag = row
+            holder.itemView.foreground = if (row.id > 0L && row.id in selectedWarpIds) graySelectedShape() else null
+            setOnPreferenceClickListener {
+                if (selectedWarpIds.isNotEmpty() && row.id > 0L) {
+                    toggleWarpSelection(row.id)
+                } else {
+                    edit(row)
+                }
+                true
+            }
             holder.itemView.setOnLongClickListener {
-                val actions = buildList {
-                    add(Triple(ru("Пинг тест"), R.drawable.ic_mobile_test) {
-                        if (row.id > 0L) runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, listOf(row.id))
-                        else model.check(row.id, serverId, serverName)
-                    })
-                    if (row.id > 0L) {
-                        add(Triple(ru("Определить выходной IP"), R.drawable.ic_mobile_globe) {
-                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, listOf(row.id))
-                        })
-                        add(Triple(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
-                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SPEED, listOf(row.id))
-                        })
-                        val hostOnly = row.address.substringBeforeLast(':').removeSurrounding("[", "]").trim()
-                        if (hostOnly.isNotEmpty() && !app.rawline.mobile.outbound.link.Hosts.isIpAddress(hostOnly)) {
-                            add(Triple(ru("Преобразовать домен в IP"), R.drawable.ic_baseline_domain_24) {
-                                lifecycleScope.launch {
-                                    val report = withContext(Dispatchers.IO) {
-                                        val ent = ProfileManager.getProfile(row.id)
-                                        if (ent != null) app.rawline.mobile.group.SubscriptionClient.resolveProfiles(ent.groupId, listOf(row.id)) else ""
-                                    }
-                                    if (isAdded && report.isNotBlank()) {
-                                        android.widget.Toast.makeText(requireContext(), report, android.widget.Toast.LENGTH_SHORT).show()
-                                        load()
-                                    }
-                                }
-                            })
+                val targetIds = if (row.id > 0L && row.id in selectedWarpIds && selectedWarpIds.size > 1) selectedWarpIds.toList() else listOf(row.id)
+                val savedIds = targetIds.filter { it > 0L }
+                val multi = savedIds.size > 1
+                val actions = mutableListOf<Triple<String, Int, () -> Unit>?>()
+                var dangerIdx = -1
+                if (savedIds.isNotEmpty()) {
+                    val pins = app.rawline.mobile.ui.PinnedServers.ids()
+                    val allPinned = savedIds.all { it in pins }
+                    actions += Triple(getString(if (allPinned) R.string.qmobile_unpin else R.string.qmobile_pin),
+                        if (allPinned) R.drawable.ic_mobile_pin_off else R.drawable.ic_mobile_pin) {
+                        savedIds.forEach { id -> if (allPinned || id !in app.rawline.mobile.ui.PinnedServers.ids()) app.rawline.mobile.ui.PinnedServers.toggle(id) }
+                    }
+                    actions += null
+                }
+                if (!multi && row.id > 0L) {
+                    val runningThis = DataStore.serviceState.canStop && DataStore.currentProfile == row.id
+                    actions += Triple(ru(if (runningThis) "Остановить" else "Запустить"),
+                        if (runningThis) R.drawable.ic_notification_stop else R.drawable.ic_mobile_play) {
+                        if (runningThis) {
+                            SagerNet.stopService()
+                        } else {
+                            DataStore.selectedProxy = row.id
+                            if (DataStore.serviceState.canStop) {
+                                requireContext().sendBroadcast(Intent(app.rawline.mobile.Action.SWITCH_PROFILE).setPackage(requireContext().packageName).putExtra(app.rawline.mobile.Action.EXTRA_PROFILE_ID, row.id))
+                            } else {
+                                SagerNet.startService()
+                            }
                         }
                     }
-                    add(Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) { find(row) })
-                    add(Triple(ru("Поделиться"), R.drawable.ic_mobile_share) { copyRow(row) })
-                    add(Triple(ru("Изменить"), R.drawable.ic_mobile_settings) { edit(row) })
-                    add(Triple(ru("Удалить"), R.drawable.ic_mobile_delete) { remove(row) })
                 }
-                showCompactPopup(holder.itemView, row.name, actions, dangerLast = true)
+                if (!multi) {
+                    actions += Triple(ru("Поделиться"), R.drawable.ic_mobile_share) { copyRow(row) }
+                    actions += Triple(ru("Изменить"), R.drawable.ic_mobile_settings) { edit(row) }
+                }
+                dangerIdx = actions.size
+                actions += Triple(ru("Удалить"), R.drawable.ic_mobile_delete) {
+                    if (multi) {
+                        clearWarpSelection()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { ProfileManager.batchDeleteProfiles(savedIds, stopRunning = true) }
+                            if (isAdded) reload()
+                        }
+                    } else remove(row)
+                }
+                if (savedIds.isNotEmpty()) {
+                    actions += null
+                    actions += Triple(ru("Выбрать все"), R.drawable.ic_baseline_check_circle_24) { selectAllWarps() }
+                    if (selectedWarpIds.isNotEmpty()) {
+                        actions += Triple(ru("Снять выделение"), R.drawable.ic_mobile_clear_test) { clearWarpSelection() }
+                    }
+                    actions += Triple(ru("Дублировать"), R.drawable.ic_mobile_copy_outline) {
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) {
+                                savedIds.mapNotNull { ProfileManager.getProfile(it) }.forEach { ent ->
+                                    ProfileManager.createProfile(ent.groupId, ent.outbound)
+                                }
+                            }
+                            if (isAdded) { clearWarpSelection(); reload() }
+                        }
+                    }
+                    actions += Triple(ru("Переместить в группу"), R.drawable.ic_baseline_rule_folder_24) {
+                        lifecycleScope.launch {
+                            val groups = withContext(Dispatchers.IO) { app.rawline.mobile.database.GroupRepo.all() }
+                            if (!isAdded || groups.isEmpty()) return@launch
+                            MobileAlertDialogBuilder(requireContext())
+                                .setTitle(ru(if (multi) "Переместить (${savedIds.size})" else "Переместить в группу"))
+                                .setItems(groups.map { it.displayName() }.toTypedArray()) { _, which ->
+                                    val target = groups[which]
+                                    clearWarpSelection()
+                                    lifecycleScope.launch {
+                                        withContext(Dispatchers.IO) { ProfileManager.moveToGroup(savedIds, target.id, null) }
+                                        if (isAdded) android.widget.Toast.makeText(requireContext(), ru("Перемещено в «${target.displayName()}»"), android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show()
+                        }
+                    }
+                }
+                actions += null
+                actions += Triple(ru("Тест задержки"), R.drawable.ic_mobile_test) {
+                    if (savedIds.isNotEmpty()) runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, savedIds)
+                    else model.check(row.id, serverId, serverName)
+                }
+                if (savedIds.isNotEmpty()) {
+                    actions += Triple(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) { confirmWarpSpeed(savedIds) }
+                    actions += Triple(ru(if (multi) "Определить выходной IP выбранных" else "Определить выходной IP"), R.drawable.ic_mobile_globe) {
+                        runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, savedIds)
+                    }
+                    actions += Triple(getString(R.string.service_check), R.drawable.ic_baseline_check_circle_24) {
+                        app.rawline.mobile.ui.profiles.ProfileTests.confirmService(requireContext(), savedIds.size) {
+                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SERVICE, savedIds)
+                        }
+                    }
+                    actions += Triple(getString(R.string.compound_test), R.drawable.ic_baseline_layers_24) {
+                        app.rawline.mobile.ui.test.CompoundTestDialog.start(requireContext(), savedIds, 0L) {
+                            android.widget.Toast.makeText(context, R.string.profiles_test_busy, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                if (!multi) {
+                    actions += Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) { find(row) }
+                }
+                if (savedIds.isNotEmpty()) {
+                    val domainRows = rows.filter { it.id in savedIds }.filter {
+                        val h = it.address.substringBeforeLast(':').removeSurrounding("[", "]").trim()
+                        h.isNotEmpty() && !app.rawline.mobile.outbound.link.Hosts.isIpAddress(h)
+                    }.map { it.id }
+                    if (domainRows.isNotEmpty()) {
+                        actions += Triple(ru(if (multi) "Преобразовать выбранные домены в IP" else "Преобразовать домен в IP"), R.drawable.ic_baseline_domain_24) {
+                            lifecycleScope.launch {
+                                val report = withContext(Dispatchers.IO) {
+                                    domainRows.mapNotNull { id ->
+                                        val ent = ProfileManager.getProfile(id) ?: return@mapNotNull null
+                                        app.rawline.mobile.group.SubscriptionClient.resolveProfiles(ent.groupId, listOf(id))
+                                    }.filter { it.isNotBlank() }.joinToString("\n")
+                                }
+                                if (isAdded && report.isNotBlank()) {
+                                    android.widget.Toast.makeText(requireContext(), report, android.widget.Toast.LENGTH_SHORT).show()
+                                    load()
+                                }
+                            }
+                        }
+                    }
+                    actions += Triple(getString(R.string.connection_test_clear_results), R.drawable.ic_mobile_clear_test) {
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { ProfileManager.clearTestResults(savedIds) }
+                            savedIds.forEach { model.results.remove(it) }
+                            if (isAdded) showRows()
+                        }
+                    }
+                    actions += Triple(getString(R.string.clear_traffic_statistics), R.drawable.ic_mobile_clear_stats) {
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) {
+                                val arr = savedIds.toLongArray()
+                                runCatching { (activity as? app.rawline.mobile.ui.MainActivity)?.connection?.service?.resetTraffic(arr) }
+                                ProfileManager.resetTraffic(arr)
+                            }
+                            if (isAdded) android.widget.Toast.makeText(requireContext(), ru("Трафик сброшен"), android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                showCompactPopup(holder.itemView, if (multi) ru("Выбрано: ${savedIds.size}") else row.name, actions, dangerIndex = dangerIdx)
                 true
             }
             val widgetFrame = holder.findViewById(android.R.id.widget_frame) as? android.view.ViewGroup ?: return
