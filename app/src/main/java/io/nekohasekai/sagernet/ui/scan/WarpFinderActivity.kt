@@ -39,6 +39,7 @@ import app.rawline.mobile.scan.EndpointSource
 import app.rawline.mobile.scan.EndpointSources
 import app.rawline.mobile.scan.IpListEntry
 import app.rawline.mobile.ui.MobilePalette
+import app.rawline.mobile.ui.MobileSelector
 import app.rawline.mobile.ui.MobileViewStyle
 import app.rawline.mobile.ui.ThemedActivity
 import app.rawline.mobile.widget.applyInsetPadding
@@ -325,7 +326,7 @@ class WarpFinderActivity : ThemedActivity() {
         showPresetLabel()
         binding.scanPreset.setOnClickListener {
             val cur = DataStore.warpFinderPreset
-            app.rawline.mobile.ui.MobileSelector.show(
+            MobileSelector.show(
                 this,
                 "Профиль сканирования",
                 scanPresets.map { it.second },
