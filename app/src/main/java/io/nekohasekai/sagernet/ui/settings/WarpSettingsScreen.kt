@@ -504,10 +504,10 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         }
         var psiphonRegion = form?.handshakeRegion?.takeIf { it.isNotEmpty() } ?: "DE"
         val routeModes = listOf(
-            "direct" to ru("Напрямую → WARP"),
-            "direct_psiphon" to ru("Напрямую → Psiphon → WARP"),
-            "server" to ru("Сервер → WARP"),
-            "server_psiphon" to ru("Сервер → Psiphon → WARP"),
+            "direct" to "User → WARP",
+            "direct_psiphon" to "User → Psiphon → WARP",
+            "server" to "User → Server → WARP",
+            "server_psiphon" to "User → Server → Psiphon → WARP",
         )
         val psiphonRegions = listOf(
             "DE" to "🇩🇪 Германия (DE)",
@@ -640,21 +640,21 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             handshakeNote.text = ru(
                 when {
                     routeMode == "direct_psiphon" ->
-                        "Схема: Вы → Psiphon ($psiphonRegion) → WARP. Свой сервер не нужен: Psiphon откроет WARP в выбранной стране, трафик пойдёт напрямую."
+                        "User → Psiphon ($psiphonRegion) → WARP. Свой сервер не нужен: Psiphon откроет WARP в выбранной стране, трафик пойдёт напрямую."
                     routeMode == "server_psiphon" && direct ->
-                        "Схема: Вы → сервер → Psiphon ($psiphonRegion) → WARP (только смена региона). Работает даже если WARP и Psiphon заблокированы, сам трафик пойдёт напрямую."
+                        "User → Server → Psiphon ($psiphonRegion) → WARP (трафик напрямую). Работает даже если WARP и Psiphon заблокированы, сам трафик пойдёт напрямую."
                     routeMode == "server_psiphon" ->
-                        "Схема: Вы → сервер → Psiphon ($psiphonRegion) → WARP. Сначала ваш сервер, затем Psiphon нужной страны и WARP – весь трафик пойдёт через цепочку."
+                        "User → Server → Psiphon ($psiphonRegion) → WARP. Сначала ваш сервер, затем Psiphon нужной страны и WARP – весь трафик пойдёт через цепочку."
                     routeMode == "server" && direct ->
-                        "Схема: Вы → сервер → WARP (только смена региона). Регион станет как у сервера, трафик пойдёт напрямую. Нужен сервер с UDP."
+                        "User → Server → WARP (трафик напрямую). Регион станет как у сервера, трафик пойдёт напрямую. Нужен сервер с UDP."
                     routeMode == "server" && isMasqueMode ->
-                        "Схема: Вы → сервер → WARP. Регион станет как у сервера, весь трафик пойдёт через него."
+                        "User → Server → WARP. Регион станет как у сервера, весь трафик пойдёт через него."
                     routeMode == "server" ->
-                        "Схема: Вы → сервер → WARP. Регион станет как у сервера, трафик пойдёт через него. Смена региона без пропуска трафика доступна только в MASQUE."
+                        "User → Server → WARP. Регион станет как у сервера, трафик пойдёт через него. Смена региона без пропуска трафика доступна только в MASQUE."
                     allowPsiphon ->
-                        "Схема: Вы → WARP. Регион останется вашим. Для смены страны выберите режим с Psiphon или сервером."
+                        "User → WARP. Регион останется вашим. Для смены страны выберите режим с Psiphon или сервером."
                     else ->
-                        "Схема: Вы → WARP. Регион останется вашим. Режимы с Psiphon доступны только для MASQUE."
+                        "User → WARP. Регион останется вашим. Режимы с Psiphon доступны только для MASQUE."
                 }
             )
         }
@@ -836,7 +836,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             .setPositiveButton(ru("Проверить и добавить")) { _, _ ->
                 val filled = read()
                 if ((routeMode == "server" || routeMode == "server_psiphon") && filled.serverId <= 0L) {
-                    problem(ru("Выберите сервер в поле «Сервер» или переключите режим на «Напрямую»."))
+                    problem(ru("Выберите сервер в поле «Сервер» или переключите режим на «User → WARP»."))
                     return@setPositiveButton
                 }
                 val title = filled.name.ifEmpty { WarpProfiles.nextName(rows.map { it.name }) }

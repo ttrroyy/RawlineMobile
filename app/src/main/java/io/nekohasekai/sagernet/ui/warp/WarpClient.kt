@@ -297,10 +297,10 @@ object WarpClient {
             if (outbound is Masque) {
                 outbound.handshake_region = region
                 outbound.detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId > 0L)
-                // Through Psiphon (or directly to Cloudflare), NO-SNI gets handshake_failure whereas
-                // masque.cloudflareclient.com succeeds; direct server detours stay NO-SNI first to avoid TLS sniffing.
+                // Direct to Cloudflare or through Psiphon, NO-SNI gets handshake_failure whereas
+                // masque.cloudflareclient.com succeeds; plain server detours stay NO-SNI first to avoid TLS sniffing.
                 if (explicitSni.isNotEmpty()) outbound.tls.server_name = explicitSni
-                else if (region.isNotEmpty()) outbound.tls.server_name = "masque.cloudflareclient.com"
+                else if (region.isNotEmpty() || serverId <= 0L) outbound.tls.server_name = "masque.cloudflareclient.com"
                 if (explicitPort > 0) outbound.serverPort = explicitPort
                 if (explicitHttp == 2 && region.isEmpty() && !outbound.detour_handshake_only) {
                     outbound.http_version = 2
