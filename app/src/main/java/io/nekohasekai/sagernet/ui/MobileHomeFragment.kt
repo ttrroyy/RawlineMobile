@@ -401,6 +401,7 @@ class MobileHomeFragment : ToolbarFragment() {
     private var renderedSelectedProxy = Long.MIN_VALUE
     private val selectedProfileIds = mutableSetOf<Long>()
     private var renderedVisibleIds: List<Long> = emptyList()
+    private var warpLabels: Map<Long, String> = emptyMap()
     private var selectionBackCallback: androidx.activity.OnBackPressedCallback? = null
     private var observer: InvalidationTracker.Observer? = null
     private var openSwipe: MobileSwipeTile? = null
@@ -889,6 +890,10 @@ class MobileHomeFragment : ToolbarFragment() {
                 }
                 // Parse the first rows off the UI thread; the others are parsed as they are added.
                 if(previousStructure != keys) shown.take(FIRST_ROWS).forEach { it.displayName();it.displayProtocol() }
+                val labels = shown.mapNotNull { ent ->
+                    app.rawline.mobile.ui.warp.WarpProfiles.describeProfile(ent)?.let { ent.id to it }
+                }.toMap()
+                warpLabels = labels
                 Triple(groups,keys,window to shown)
             }
             val (window,shownProfiles)=pageOfFocused
@@ -952,6 +957,12 @@ class MobileHomeFragment : ToolbarFragment() {
                 // The new style has no tile bar: a corner menu reaches the same four menus, adding sits with the subscriptions.
                 val quickMenu=if(!extended) headerIcon(R.drawable.ic_mobile_more, getString(R.string.qmobile_quick_menu)) { anchor ->
                     val popup=androidx.appcompat.widget.PopupMenu(requireContext(),anchor)
+                    if (TestSessionClient.state.value.running) {
+                        popup.menu.add(ru("Остановить тестирование")).setOnMenuItemClickListener {
+                            TestSessionClient.stop()
+                            true
+                        }
+                    }
                     popup.menu.add(R.string.service_mode).setOnMenuItemClickListener { modeMenu(anchor); true }
                     popup.menu.add(R.string.route_profile_quick_switch).setOnMenuItemClickListener { routingMenu(anchor); true }
                     // The menu has a width limit: the long label was cut short.
@@ -1537,7 +1548,7 @@ class MobileHomeFragment : ToolbarFragment() {
                             })
                         }
                     }
-                    labels.addView(text(profile.displayProtocol(), 12f, muted).apply {
+                    labels.addView(text(warpLabels[profile.id] ?: profile.displayProtocol(), 12f, muted).apply {
                         includeFontPadding = false
                         setPadding(0, 0, 0, 0)
                         maxLines = 1
@@ -1843,6 +1854,14 @@ class MobileHomeFragment : ToolbarFragment() {
             val result=state.rows[id].takeUnless { state.testCurrent }
             val busy=id in TestSessionClient.queuedProfiles.value || (state.running && result != null && result.phase != app.rawline.mobile.ui.test.RowPhase.DONE)
             val serviceCheck = busy && state.kind == TestSpec.KIND_SERVICE
+            val speedBusy = busy && state.kind == TestSpec.KIND_SPEED
+            val liveSpeed = if (speedBusy && state.speed?.profileId == id) state.speed else null
+            val liveSpeedLabel = liveSpeed?.let { s ->
+                buildList {
+                    if (s.dlBps > 0) add("↓${app.rawline.mobile.ui.test.TestFormat.rate(s.dlBps)}")
+                    if (s.ulBps > 0) add("↑${app.rawline.mobile.ui.test.TestFormat.rate(s.ulBps)}")
+                }.joinToString(" ")
+            }.orEmpty()
             val ipText = if (state.kind == TestSpec.KIND_IP && result?.ok == true) {
                 listOf(app.rawline.mobile.ui.test.TestFormat.flag(result.country), result.ip)
                     .filter { it.isNotEmpty() }.joinToString(" ")
@@ -1862,18 +1881,29 @@ class MobileHomeFragment : ToolbarFragment() {
                 unavailable -> getString(R.string.qmobile_unavailable)
                 ipText.isNotEmpty() -> ipText
                 speedText.isNotEmpty() -> speedText
+                liveSpeedLabel.isNotEmpty() -> liveSpeedLabel
                 latency > 0 -> "$latency ms"
                 else -> ""
             }
-            val marker = if (serviceCheck) "service:$label" else if (busy) "busy" else label
+            val marker = when {
+                serviceCheck -> "service:$label"
+                speedBusy -> "speed:$liveSpeedLabel"
+                busy -> "busy"
+                else -> label
+            }
             val previous=holder.contentDescription?.toString()
             if(previous==marker) return@forEach
             holder.contentDescription=marker
-            val maxLabelDp = if (ipText.isNotEmpty() || speedText.isNotEmpty()) 156 else 90
+            val maxLabelDp = if (ipText.isNotEmpty() || speedText.isNotEmpty() || liveSpeedLabel.isNotEmpty()) 156 else 90
             val labelWidth = if (label.isEmpty()) 0 else
                 (android.text.TextPaint().apply { textSize=12f*resources.displayMetrics.scaledDensity }.measureText(label)+dp(10)).toInt().coerceAtMost(dp(maxLabelDp))
             holder.layoutParams=holder.layoutParams.apply {
-                width = if (serviceCheck) dp(24) + labelWidth else if (busy) dp(28) else labelWidth
+                width = when {
+                    serviceCheck -> dp(24) + labelWidth
+                    speedBusy -> dp(24) + maxOf(labelWidth, dp(22))
+                    busy -> dp(28)
+                    else -> labelWidth
+                }
             }
             holder.removeAllViews()
             if (serviceCheck) holder.addView(LinearLayout(requireContext()).apply {
@@ -1884,6 +1914,23 @@ class MobileHomeFragment : ToolbarFragment() {
                     setPadding(0, 0, 0, 0)
                     includeFontPadding = false
                 }, LinearLayout.LayoutParams(labelWidth, -1))
+            }, FrameLayout.LayoutParams(-1, -1))
+            else if (speedBusy) holder.addView(LinearLayout(requireContext()).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_test_speed_24)
+                    imageTintList = android.content.res.ColorStateList.valueOf(blue)
+                }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(4) })
+                if (liveSpeedLabel.isNotEmpty()) addView(text(liveSpeedLabel, 11.5f, blue).apply {
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                    setPadding(0, 0, 0, 0)
+                    includeFontPadding = false
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, -1, 1f))
+                else addView(ProgressBar(context).apply {
+                    indeterminateTintList = android.content.res.ColorStateList.valueOf(blue)
+                }, LinearLayout.LayoutParams(dp(16), dp(16)))
             }, FrameLayout.LayoutParams(-1, -1))
             else if(busy) holder.addView(ProgressBar(requireContext()).apply {
                 indeterminateTintList=android.content.res.ColorStateList.valueOf(blue)
@@ -2089,6 +2136,12 @@ class MobileHomeFragment : ToolbarFragment() {
                 }
             }
             divider()
+            if (TestSessionClient.state.value.running) {
+                entry(ru("Остановить тестирование"), R.drawable.ic_notification_stop, danger = true) {
+                    TestSessionClient.stop()
+                }
+                divider()
+            }
             entry(ru("Тест задержки"), R.drawable.ic_mobile_test) {
                 testMenu(ids.toLongArray(), if (multi) ru("Выбрано: ${ids.size}") else profile.displayName(), group.id)
             }
@@ -2255,6 +2308,9 @@ class MobileHomeFragment : ToolbarFragment() {
             row.addView(ImageView(requireContext()).apply { setImageResource(icon); imageTintList=android.content.res.ColorStateList.valueOf(blue) },LinearLayout.LayoutParams(dp(26),dp(26)).apply { marginStart=dp(14) })
             row.addView(text(label,17f).apply { gravity=Gravity.CENTER_VERTICAL; setTypeface(typeface,Typeface.BOLD) },LinearLayout.LayoutParams(-1,-2))
             body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
+        }
+        if (TestSessionClient.state.value.running) {
+            entry(ru("Остановить тестирование"), R.drawable.ic_notification_stop) { TestSessionClient.stop() }
         }
         if(group.isSubscription) entry(getString(R.string.qmobile_refresh),R.drawable.ic_mobile_refresh) { SubscriptionClient.refreshGroup(group.id,false) }
         if(group.subOptions.routingProvider.isNotBlank()) entry(getString(R.string.provider_routing_title),R.drawable.ic_mobile_route) {

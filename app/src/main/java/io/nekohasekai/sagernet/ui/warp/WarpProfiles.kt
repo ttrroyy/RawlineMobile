@@ -99,14 +99,56 @@ object WarpProfiles {
         return saved.id
     }
 
-    /** Deletes a WARP; when all traffic went through it, the switch goes off with it. */
+    /** Deletes a WARP and any orphaned chains that reference it; when all traffic went through it, the switch goes off too. */
     suspend fun delete(id: Long) {
         val used = chosenId() == id
-        if (id > 0) ProfileManager.getProfile(id)?.let { ProfileManager.deleteProfile(it.groupId, id) } else clearBuiltin(id)
+        if (id > 0) {
+            val orphans = SagerDatabase.proxyDao.getByTypes(listOf("chain")).filter { ent ->
+                val hops = (ent.outbound as? Chain)?.list.orEmpty()
+                id in hops
+            }
+            ProfileManager.getProfile(id)?.let { ProfileManager.deleteProfile(it.groupId, id) }
+            for (chain in orphans) {
+                runCatching { ProfileManager.deleteProfile(chain.groupId, chain.id) }
+            }
+        } else clearBuiltin(id)
         if (used) {
             DataStore.warpProfile = -1L
             DataStore.enableWarp = false
         }
+    }
+
+    /** Human-readable subtitle for a WARP profile or a chain containing a WARP hop. Off the main thread. */
+    fun describeProfile(entity: ProxyEntity): String? {
+        val out = entity.outbound
+        if (out is Masque && isWarp(out)) {
+            val r = out.handshake_region.trim().uppercase()
+            return when {
+                r.isNotEmpty() && out.detour_handshake_only -> "WARP · MASQUE · $r (трафик напрямую)"
+                r.isNotEmpty() -> "WARP · MASQUE · $r (через Psiphon)"
+                out.detour_handshake_only -> "WARP · MASQUE (трафик напрямую)"
+                else -> "WARP · MASQUE"
+            }
+        }
+        if (isWarp(out)) {
+            return "WARP · ${modeName(out)}"
+        }
+        if (entity.type == "chain") {
+            val hops = (out as? Chain)?.list.orEmpty().filter { it > 0L }
+            if (hops.isEmpty()) return null
+            val ents = SagerDatabase.proxyDao.getEntities(hops)
+            val warpEnt = ents.firstOrNull { isWarp(it.outbound) } ?: return null
+            val m = warpEnt.outbound as? Masque
+            val r = m?.handshake_region?.trim()?.uppercase().orEmpty()
+            val direct = m?.detour_handshake_only == true
+            return when {
+                r.isNotEmpty() && direct -> "Цепочка · Сервер → Psiphon ($r) → WARP (напрямую)"
+                r.isNotEmpty() -> "Цепочка · Сервер → Psiphon ($r) → WARP"
+                direct -> "Цепочка · Сервер → WARP (напрямую)"
+                else -> "Цепочка · Сервер → WARP"
+            }
+        }
+        return null
     }
 
     /** Off the main thread. */
@@ -156,8 +198,14 @@ object WarpProfiles {
             ?: GroupRepo.all().firstOrNull { !it.isSubscription && !it.archive && it.name == GROUP }
             ?: GroupRepo.add(ProxyGroup(name = GROUP))
         val saved = ProfileManager.createProfile(group.id, outbound)
+        val masque = outbound as? Masque
+        val regionTag = masque?.handshake_region?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val suffix = buildString {
+            append(outbound.name)
+            if (regionTag != null) append(" $regionTag")
+        }
         val chain = if (server == null) null else ProfileManager.createProfile(group.id, Chain().apply {
-            name = server.displayName() + " + " + outbound.name
+            name = "${server.displayName()} → $suffix"
             list = arrayListOf(server.id, saved.id)
         })
         keep(listOfNotNull(saved.id, chain?.id))

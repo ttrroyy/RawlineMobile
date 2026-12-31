@@ -202,6 +202,16 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             }
             false
         }
+        lifecycleScope.launch {
+            app.rawline.mobile.ui.test.TestSessionClient.state.collect {
+                if (isAdded) listView?.adapter?.notifyDataSetChanged()
+            }
+        }
+        lifecycleScope.launch {
+            app.rawline.mobile.ui.test.TestSessionClient.queuedProfiles.collect {
+                if (isAdded) listView?.adapter?.notifyDataSetChanged()
+            }
+        }
         loaded = false
         FirstFrame.hold(view) { loaded }
         reload()
@@ -335,8 +345,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             val list = (saved + builtin).map { (id, outbound) ->
                 val masque = outbound as? Masque
                 val modeLabel = when {
-                    masque != null && masque.handshake_region.isNotEmpty() -> ru("MASQUE · ${masque.handshake_region} (напрямую)")
-                    masque?.detour_handshake_only == true -> ru("MASQUE, смена региона")
+                    masque != null && masque.handshake_region.isNotEmpty() && masque.detour_handshake_only ->
+                        ru("MASQUE · ${masque.handshake_region} (регион через Psiphon, трафик напрямую)")
+                    masque != null && masque.handshake_region.isNotEmpty() ->
+                        ru("MASQUE · ${masque.handshake_region} (весь трафик через Psiphon)")
+                    masque?.detour_handshake_only == true ->
+                        ru("MASQUE (регион через сервер, трафик напрямую)")
                     else -> WarpProfiles.modeName(outbound)
                 }
                 Row(id, outbound.displayName(), modeLabel, outbound.displayAddress(),
@@ -373,9 +387,9 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             category.addPreference(WarpVirtualGroupPreference(requireContext(), savedIds).apply {
                 key = "warpVirtualGroup"
                 isPersistent = false
-                title = ru("Все профили WARP (${savedIds.size})")
-                summary = ru("Виртуальная группа для общих проверок")
-                setIcon(R.drawable.ic_warp_cloud_small)
+                title = ru("WARP (${savedIds.size})")
+                summary = ru("Все профили WARP")
+                icon = null
             })
         }
         for (row in rows) category.addPreference(WarpRowPreference(requireContext(), row).apply {
@@ -537,51 +551,57 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            fun iconBtn(res: Int, desc: String, onClick: (View) -> Unit) =
+            fun subActionBtn(res: Int, desc: String, onClick: (View) -> Unit) =
                 android.widget.ImageButton(context).apply {
                     setImageResource(res)
                     contentDescription = desc
-                    background = null
+                    background = MobilePalette.subscriptionActionShape(context)
                     imageTintList = android.content.res.ColorStateList.valueOf(MobilePalette.text)
-                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    setPadding(dp(9), dp(13), dp(9), dp(13))
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(4) }
-                    MobileFeedback.apply(this, radius = 17f)
+                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(48))
                     setOnClickListener { onClick(this) }
                 }
-            bar.addView(iconBtn(R.drawable.ic_baseline_speed_24, ru("Тест скорости всех WARP")) {
+            bar.addView(subActionBtn(R.drawable.ic_baseline_speed_24, ru("Тест скорости всех WARP")) {
                 confirmWarpSpeed(ids)
             })
-            bar.addView(iconBtn(R.drawable.ic_mobile_more, ru("Действия с группой WARP")) { btn ->
+            bar.addView(subActionBtn(R.drawable.ic_mobile_more, ru("Действия с группой WARP")) { btn ->
+                val groupActions = mutableListOf<Triple<String, Int, () -> Unit>?>()
+                if (app.rawline.mobile.ui.test.TestSessionClient.state.value.running) {
+                    groupActions += Triple(ru("Остановить тестирование"), R.drawable.ic_notification_stop) {
+                        app.rawline.mobile.ui.test.TestSessionClient.stop()
+                    }
+                    groupActions += null
+                }
+                groupActions += Triple(ru("Выбрать все"), R.drawable.ic_baseline_check_circle_24) { selectAllWarps() }
+                groupActions += null
+                groupActions += Triple(ru("Тест задержки"), R.drawable.ic_mobile_test) {
+                    runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, ids)
+                }
+                groupActions += Triple(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
+                    confirmWarpSpeed(ids)
+                }
+                groupActions += Triple(ru("Определить выходной IP выбранных"), R.drawable.ic_mobile_globe) {
+                    runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, ids)
+                }
+                groupActions += Triple(getString(R.string.service_check), R.drawable.ic_baseline_check_circle_24) {
+                    app.rawline.mobile.ui.profiles.ProfileTests.confirmService(requireContext(), ids.size) {
+                        runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SERVICE, ids)
+                    }
+                }
+                groupActions += Triple(getString(R.string.compound_test), R.drawable.ic_baseline_layers_24) {
+                    app.rawline.mobile.ui.test.CompoundTestDialog.start(requireContext(), ids, 0L) {
+                        android.widget.Toast.makeText(context, R.string.profiles_test_busy, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                groupActions += Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) {
+                    openEndpointFinder()
+                }
                 showCompactPopup(
                     btn,
-                    ru("Все профили WARP (${ids.size})"),
-                    listOf(
-                        Triple(ru("Выбрать все"), R.drawable.ic_baseline_check_circle_24) { selectAllWarps() },
-                        null,
-                        Triple(ru("Тест задержки"), R.drawable.ic_mobile_test) {
-                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, ids)
-                        },
-                        Triple(ru("Тест скорости"), R.drawable.ic_baseline_speed_24) {
-                            confirmWarpSpeed(ids)
-                        },
-                        Triple(ru("Определить выходной IP выбранных"), R.drawable.ic_mobile_globe) {
-                            runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_IP, ids)
-                        },
-                        Triple(getString(R.string.service_check), R.drawable.ic_baseline_check_circle_24) {
-                            app.rawline.mobile.ui.profiles.ProfileTests.confirmService(requireContext(), ids.size) {
-                                runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_SERVICE, ids)
-                            }
-                        },
-                        Triple(getString(R.string.compound_test), R.drawable.ic_baseline_layers_24) {
-                            app.rawline.mobile.ui.test.CompoundTestDialog.start(requireContext(), ids, 0L) {
-                                android.widget.Toast.makeText(context, R.string.profiles_test_busy, android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        Triple(ru("Найти рабочий адрес"), R.drawable.ic_baseline_manage_search_24) {
-                            openEndpointFinder()
-                        },
-                    ),
+                    ru("WARP (${ids.size})"),
+                    groupActions,
+                    dangerIndex = if (app.rawline.mobile.ui.test.TestSessionClient.state.value.running) 0 else -1,
                 )
             })
             widgetFrame.addView(bar)
@@ -682,6 +702,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     }
                 }
                 actions += null
+                if (app.rawline.mobile.ui.test.TestSessionClient.state.value.running) {
+                    actions += Triple(ru("Остановить тестирование"), R.drawable.ic_notification_stop) {
+                        app.rawline.mobile.ui.test.TestSessionClient.stop()
+                    }
+                    actions += null
+                }
                 actions += Triple(ru("Тест задержки"), R.drawable.ic_mobile_test) {
                     if (savedIds.isNotEmpty()) runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, savedIds)
                     else model.check(row.id, serverId, serverName)
@@ -755,22 +781,86 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            fun iconBtn(res: Int, desc: String, tint: Int, onClick: () -> Unit) =
-                android.widget.ImageButton(context).apply {
-                    setImageResource(res)
-                    contentDescription = desc
-                    background = null
-                    imageTintList = android.content.res.ColorStateList.valueOf(tint)
-                    setPadding(dp(5), dp(5), dp(5), dp(5))
-                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                    layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(2) }
-                    MobileFeedback.apply(this, radius = 15f)
-                    setOnClickListener { onClick() }
+            val testState = app.rawline.mobile.ui.test.TestSessionClient.state.value
+            val tRow = if (row.id > 0L) testState.rows[row.id] else null
+            val tBusy = row.id > 0L && (row.id in app.rawline.mobile.ui.test.TestSessionClient.queuedProfiles.value ||
+                (testState.running && tRow != null && tRow.phase != app.rawline.mobile.ui.test.RowPhase.DONE))
+            val localBusy = model.results[row.id] == ru("Проверяю…")
+            val accent = MobilePalette.accent(context)
+            when {
+                tBusy && testState.kind == app.rawline.mobile.bg.test.TestSpec.KIND_SPEED -> {
+                    bar.addView(android.widget.ImageView(context).apply {
+                        setImageResource(R.drawable.ic_test_speed_24)
+                        imageTintList = android.content.res.ColorStateList.valueOf(accent)
+                    }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(4) })
+                    val live = if (testState.speed?.profileId == row.id) testState.speed else null
+                    val liveText = live?.let { s ->
+                        buildList {
+                            if (s.dlBps > 0) add("↓${app.rawline.mobile.ui.test.TestFormat.rate(s.dlBps)}")
+                            if (s.ulBps > 0) add("↑${app.rawline.mobile.ui.test.TestFormat.rate(s.ulBps)}")
+                        }.joinToString(" ")
+                    }.orEmpty()
+                    if (liveText.isNotEmpty()) {
+                        bar.addView(TextView(context).apply {
+                            text = liveText
+                            textSize = 11.5f
+                            setTextColor(accent)
+                            maxLines = 1
+                        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+                    } else {
+                        bar.addView(android.widget.ProgressBar(context).apply {
+                            indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
+                        }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(4) })
+                    }
                 }
-            val muted = MobilePalette.muted
-            bar.addView(iconBtn(R.drawable.ic_mobile_test, ru("Пинг тест"), muted) { model.check(row.id, serverId, serverName) })
-            bar.addView(iconBtn(R.drawable.ic_mobile_share, ru("Поделиться"), muted) { copyRow(row) })
-            bar.addView(iconBtn(R.drawable.ic_mobile_delete, ru("Удалить"), android.graphics.Color.rgb(220, 66, 61)) { remove(row) })
+                tBusy || localBusy -> {
+                    bar.addView(android.widget.ProgressBar(context).apply {
+                        indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
+                    }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(6) })
+                }
+                tRow?.ok == true && testState.kind == app.rawline.mobile.bg.test.TestSpec.KIND_SPEED -> {
+                    val spd = listOfNotNull(
+                        tRow.dlSpeed.takeIf { it.isNotEmpty() }?.let { "↓$it" },
+                        tRow.ulSpeed.takeIf { it.isNotEmpty() }?.let { "↑$it" },
+                    ).joinToString(" ")
+                    if (spd.isNotEmpty()) bar.addView(TextView(context).apply {
+                        text = spd
+                        textSize = 12f
+                        setTextColor(ProxyEntity.latencyColor(50))
+                        maxLines = 1
+                    }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+                }
+                tRow?.ok == true && testState.kind == app.rawline.mobile.bg.test.TestSpec.KIND_IP -> {
+                    val ip = listOf(app.rawline.mobile.ui.test.TestFormat.flag(tRow.country), tRow.ip)
+                        .filter { it.isNotEmpty() }.joinToString(" ")
+                    if (ip.isNotEmpty()) bar.addView(TextView(context).apply {
+                        text = ip
+                        textSize = 12f
+                        setTextColor(ProxyEntity.latencyColor(50))
+                        maxLines = 1
+                    }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+                }
+                tRow?.ok == true && tRow.latency > 0 -> {
+                    bar.addView(TextView(context).apply {
+                        text = "${tRow.latency} ms"
+                        textSize = 12f
+                        setTextColor(ProxyEntity.latencyColor(tRow.latency))
+                        maxLines = 1
+                    }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+                }
+                tRow?.failed == true -> {
+                    bar.addView(TextView(context).apply {
+                        text = getString(R.string.qmobile_unavailable)
+                        textSize = 12f
+                        setTextColor(MobilePalette.muted)
+                        maxLines = 1
+                    }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
+                }
+            }
+            bar.addView(android.widget.ImageView(context).apply {
+                setImageResource(R.drawable.ic_mobile_chevron)
+                imageTintList = android.content.res.ColorStateList.valueOf(MobilePalette.muted)
+            }, LinearLayout.LayoutParams(dp(20), dp(20)))
             widgetFrame.addView(bar)
         }
     }
@@ -796,7 +886,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
     private fun attachWarpSwipe() {
         val rv = listView ?: return
         androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
-            0, androidx.recyclerview.widget.ItemTouchHelper.LEFT,
+            0, androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT,
         ) {
             override fun getSwipeDirs(
                 recyclerView: androidx.recyclerview.widget.RecyclerView,
@@ -804,7 +894,9 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             ): Int {
                 val t = viewHolder.itemView.tag as? Row ?: return 0
                 val shownTitle = viewHolder.itemView.findViewById<TextView>(android.R.id.title)?.text?.toString()
-                return if (shownTitle == t.name && rows.any { it.id == t.id }) androidx.recyclerview.widget.ItemTouchHelper.LEFT else 0
+                return if (shownTitle == t.name && rows.any { it.id == t.id }) {
+                    androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT
+                } else 0
             }
 
             override fun onMove(
@@ -817,7 +909,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 val target = viewHolder.itemView.tag as? Row ?: return
                 val pos = viewHolder.bindingAdapterPosition
                 if (pos >= 0) rv.adapter?.notifyItemChanged(pos)
-                remove(target)
+                if (direction == androidx.recyclerview.widget.ItemTouchHelper.RIGHT) {
+                    if (target.id > 0L) runGroupTest(app.rawline.mobile.bg.test.TestSpec.KIND_URL, listOf(target.id))
+                    else model.check(target.id, serverId, serverName)
+                } else {
+                    remove(target)
+                }
             }
         }).attachToRecyclerView(rv)
     }
@@ -1025,7 +1122,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         kinds.check((kinds.findViewWithTag<View>(form?.mode ?: WarpClient.MODE_AUTO) ?: kinds.getChildAt(0)).id)
 
         val chain = CheckBox(context).apply {
-            text = ru("Добавить готовую цепочку «сервер → WARP»")
+            text = ru("Также создать готовую цепочку «Сервер → WARP»")
             minHeight = dp(48)
             isChecked = form?.chain ?: true
         }
@@ -1084,9 +1181,9 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     routeMode == "direct_psiphon" ->
                         "User → Psiphon ($psiphonRegion) → WARP. Свой сервер не нужен: Psiphon откроет WARP в выбранной стране, трафик пойдёт напрямую."
                     routeMode == "server_psiphon" && direct ->
-                        "User → Server → Psiphon ($psiphonRegion) → WARP (трафик напрямую). Работает даже если WARP и Psiphon заблокированы, сам трафик пойдёт напрямую."
+                        "Рукопожатие идёт через Server → Psiphon ($psiphonRegion) → Cloudflare (чтобы получить регион $psiphonRegion), а затем трафик данных идёт напрямую на скорости вашего интернета."
                     routeMode == "server_psiphon" ->
-                        "User → Server → Psiphon ($psiphonRegion) → WARP. Сначала ваш сервер, затем Psiphon нужной страны и WARP – весь трафик пойдёт через цепочку."
+                        "Весь трафик идёт через цепочку: ваш сервер → Psiphon ($psiphonRegion) → Cloudflare WARP. Медленнее, но скрывает домашний IP даже от Cloudflare."
                     routeMode == "server" && direct ->
                         "User → Server → WARP (трафик напрямую). Регион станет как у сервера, трафик пойдёт напрямую. Нужен сервер с UDP."
                     routeMode == "server" && isMasqueMode ->

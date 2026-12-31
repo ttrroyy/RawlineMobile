@@ -97,7 +97,7 @@ object MobileSettingsStyle {
             if (view.background != null && styledBackgrounds[view] === view.background && oldKey == preference?.key) return
             if(preference != null) MobileSelector.bind(preference,view)
             val category=preference is PreferenceCategory
-            val plain=preference?.key == RelayImportDefaultsFragment.RESET_KEY
+            val plain=preference?.key == RelayImportDefaultsFragment.RESET_KEY || preference?.key == "warpVirtualGroup"
             val note=!category && preference?.isSelectable==false && preference.widgetLayoutResource==0 && preference.icon==null
             val iconFrame=view.findViewById<View>(androidx.preference.R.id.icon_frame)
             iconFrame?.visibility=if(!category && preference?.icon!=null) View.VISIBLE else View.GONE
