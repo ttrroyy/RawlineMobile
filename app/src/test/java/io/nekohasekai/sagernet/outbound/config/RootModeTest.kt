@@ -41,6 +41,16 @@ class RootModeTest {
         assertEquals("system", tun.string("stack"))
     }
 
+    /** Calls and QUIC reach WARP as packets: a larger one would be dropped. */
+    @Test fun theTunTakesTheSizeOfAWarpOverMasque() {
+        val warp = app.rawline.mobile.outbound.types.Masque().apply {
+            server = "162.159.198.2"; serverPort = 443; private_key = "AAAA"; peer_public_key = "BBBB"; address = mutableListOf("172.16.0.2/32")
+        }
+        val result = ConfigGenerator(ProfileProvider { warp }, GeneratorSettings(vpnMode = true, tunMtu = 1500)).build(1)
+        assertNull(result.error)
+        assertEquals(1280, result.core().inbounds().single { it.string("type") == "tun" }.int("mtu"))
+    }
+
     /** Root also carries other apps' DNS and tethered devices, which the app and owner guards would refuse. */
     @Test fun rootHasNoAppGuardsAndNoFakeIp() {
         val core = build(base).core()
