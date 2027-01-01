@@ -27,6 +27,7 @@ import app.rawline.mobile.outbound.types.OpenConnect
 import app.rawline.mobile.outbound.types.OpenVpn
 import app.rawline.mobile.outbound.types.Shadowsocks
 import app.rawline.mobile.outbound.types.WireGuard
+import app.rawline.mobile.outbound.types.XrayServers
 import app.rawline.mobile.outbound.types.XrayVless
 import app.rawline.mobile.ui.json.engine.JsonTree
 import app.rawline.mobile.validation.Issue
@@ -824,13 +825,21 @@ object ProfileImport {
                 }
                 return result
             }
+            // XHTTP and mKCP, which some forks added to sing-box, run on Xray here.
+            fun read(out: JsonObject, profileType: String, issues: MutableList<Issue>): Pair<Outbound, Boolean> {
+                val link = XrayServers.singBoxXrayLink(out)
+                var outbound = OutboundFactory.newByType(profileType)
+                val parsed = !outbound.invalid && guarded(issues) {
+                    if (link.isEmpty()) outbound.parseFromJson(out) else OutboundFactory.parseLink(link)?.let { outbound = it } != null
+                }
+                return outbound to parsed
+            }
             val found = HashMap<String, FrontHop?>()
             fun find(tag: String): FrontHop? = found.getOrPut(tag) {
                 val out = byTag[tag] ?: return@getOrPut null
                 if (out.string("type") == "direct") return@getOrPut FrontHop(null, singBoxDetour(out))
-                val hop = OutboundFactory.newByType(OutboundFactory.typeForSingBox(out.string("type")) ?: return@getOrPut null)
                 val issues = ArrayList<Issue>()
-                val parsed = !hop.invalid && guarded(issues) { hop.parseFromJson(prepared(out)) }
+                val (hop, parsed) = read(prepared(out), OutboundFactory.typeForSingBox(out.string("type")) ?: return@getOrPut null, issues)
                 if (parsed && usable(hop, issues)) FrontHop(hop, singBoxDetour(out)) else null
             }
             fun handle(value: Any, endpoint: Boolean, index: Int) {
@@ -852,9 +861,8 @@ object ProfileImport {
                     report(source, false, listOf(parserWarning(message)))
                     return
                 }
-                val outbound = OutboundFactory.newByType(profileType)
                 val issues = ArrayList<Issue>()
-                val parsed = !outbound.invalid && guarded(issues) { outbound.parseFromJson(prepared(out)) }
+                val (outbound, parsed) = read(prepared(out), profileType, issues)
                 acceptThrough(outbound, parsed, issues, singBoxDetour(out), ::find, source)
             }
             for ((i, outbound) in outbounds.withIndex()) handle(outbound, false, i + 1)
@@ -1038,9 +1046,11 @@ object ProfileImport {
                     val next = proxy.string("dialer-proxy")
                     if (proxy.type == "direct") return@getOrPut FrontHop(null, next)
                     val profileType = OutboundFactory.typeForClash(proxy.type) ?: return@getOrPut null
-                    val hop = OutboundFactory.newByType(if (clashUsesXrayVless(proxy)) "xrayvless" else profileType)
                     val issues = ArrayList<Issue>()
-                    val parsed = guarded(issues) { hop.parseFromClash(node) }
+                    var hop = OutboundFactory.newByType(if (clashUsesXrayVless(proxy)) "xrayvless" else profileType)
+                    val parsed = guarded(issues) {
+                        if (XrayServers.clashNeedsXray(proxy)) XrayServers.fromClash(node)?.let { hop = it } != null else hop.parseFromClash(node)
+                    }
                     if (parsed && CoreSupport.clashProblem(proxy, hop) == null && usable(hop, issues)) FrontHop(hop, next) else null
                 }
                 for ((i, node) in proxies.withIndex()) {
@@ -1078,8 +1088,9 @@ object ProfileImport {
                     infra = proxy.type in CLASH_INFRA_TYPES
                     unsupported = proxy.string("type")
                 } else {
-                    val created = OutboundFactory.newByType(if (clashUsesXrayVless(proxy)) "xrayvless" else profileType)
-                    parsed = created.parseFromClash(node)
+                    val onXray = if (XrayServers.clashNeedsXray(proxy)) XrayServers.fromClash(node) else null
+                    val created = onXray ?: OutboundFactory.newByType(if (clashUsesXrayVless(proxy)) "xrayvless" else profileType)
+                    parsed = onXray != null || created.parseFromClash(node)
                     // #63 (Android only): what the entry asked for that its parse dropped without a trace.
                     if (parsed) CoreSupport.clashProblem(proxy, created)?.let { issues.add(parserError(it)) }
                     dialer = proxy.string("dialer-proxy")

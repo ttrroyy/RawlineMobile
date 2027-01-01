@@ -43,6 +43,15 @@ class XrayExplicitRoutingTest {
         assertTrue(all.indexOfFirst { it.string("ruleTag") == "ru" } > all.indexOfLast { it.array("inboundTag").strings() == listOf("rules-in") })
     }
 
+    @Test fun theSecondSniffIsOnlyForRulesByNameAndKeepsTheAddress() {
+        fun config(rule: String) = JsonInput.parseObject("""{"routing":{"rules":[{"type":"field",$rule,"outboundTag":"a"}]}}""")
+        val byName = XrayBalancers.sniffing(config(""""domain":["example.org"]"""), true)
+        assertTrue(byName.bool("enabled") && byName.bool("routeOnly"))
+        assertFalse(XrayBalancers.sniffing(config(""""network":"tcp,udp""""), true).bool("enabled"))
+        val renamed = XrayBalancers.sniffing(config(""""network":"tcp,udp""""), false)
+        assertTrue(renamed.bool("enabled") && !renamed.bool("routeOnly"))
+    }
+
     @Test fun withoutADirectRuleNothingChanges() {
         val config = JsonInput.parseObject("""{"outbounds":[{"tag":"proxy","protocol":"vless"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[{"type":"field","inboundTag":["x"],"outboundTag":"direct"}]}}""")
         assertFalse(XrayExplicitRouting.needed(config))

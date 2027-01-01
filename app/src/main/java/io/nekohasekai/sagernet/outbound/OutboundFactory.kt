@@ -311,6 +311,7 @@ object OutboundFactory {
         if (app.rawline.mobile.route.UrlText.isAddLink(line)) return parseJsonLink(line, true)
         if (line.startsWith("vpn://", ignoreCase = true)) return null
         val profileType = typeForScheme(line) ?: return null
+        if (app.rawline.mobile.outbound.types.XrayServers.linkNeedsXray(line)) return app.rawline.mobile.outbound.types.XrayServers.fromLink(line)
         val outbound = if (line.startsWith("vless://") && useXrayVless(line, preference)) newByType("xrayvless")
         else if (line.startsWith("dnst://") && DnsTunnels.linkTransport(line) == "masterdns") newByType("masterdns")
         else if (profileType == "masque" && MasqueClient.isGenericLink(line)) newByType("masque-client")

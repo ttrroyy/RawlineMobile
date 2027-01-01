@@ -53,6 +53,7 @@ class OlcRtc:Outbound("olcrtc"),NativeCarrier {
             "video-w" to 1..4096,"video-h" to 1..4096,"video-fps" to 1..120,"video-qr-size" to 0..65535,"video-tile-module" to 1..270,"video-tile-rs" to 0..200)
         for((key,value) in options) {
             if(key=="video-codec") { if(value !in listOf("qrcode","tile")) return false }
+            else if(key=="server-key") { if(!value.toString().matches(Regex("[0-9a-fA-F]{64}"))) return false }
             else if(key=="video-qr-recovery") { if(value !in listOf("low","medium","high","highest")) return false }
             else { val number=value.toString().toIntOrNull() ?: return false;val range=limits[key] ?: return false;if(number !in range) return false }
         }
@@ -87,6 +88,10 @@ class OlcRtc:Outbound("olcrtc"),NativeCarrier {
             }
             obj["options"]=options;spec=spec.substring(0,bracket).trim()
         }
+        // The key a server proves itself with may also stand behind the room's key.
+        if(percent>=0) SERVER_KEY.find(tail.substring(0,keyEnd).trim())?.let { found ->
+            obj["options"]=obj.obj("options").copy().also { it["server-key"]=found.groupValues[1] }
+        }
         obj["transport"]=TRANSPORT_ALIASES[spec.lowercase()] ?: spec.lowercase();return parseFromJson(obj)
     }
     override fun exportToJson()=data.copy().also { it["type"]=type;it["name"]=name;it["device_id"]=deviceId }
@@ -104,6 +109,7 @@ class OlcRtc:Outbound("olcrtc"),NativeCarrier {
     override fun build(ctx:BuildContext)=BuildResult(JsonObject(),"olcRTC requires a prepared native transport bridge")
     companion object {
         private val BITRIX_ROOM=Regex("""^(https://)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.bitrix24\.(ru|by|kz|com|de|eu|es|fr|it|pl|uk|in|com\.br|com\.tr)/(video/)?[A-Za-z0-9]{4,32}/?([?#].*)?$""",RegexOption.IGNORE_CASE)
+        private val SERVER_KEY=Regex("%server-key=([0-9a-fA-F]{64})(?:%|$)",RegexOption.IGNORE_CASE)
         private const val DEFAULT_DNS="8.8.8.8:53"
         private fun isUrl(room:String)=room.startsWith("https://",ignoreCase=true)
         private fun isHex(c:Char)=c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
-OLC=d79316302c56a0515504f28225afb4221bb8a44d
+OLC=cf51dfab67eaeb9a43b960be043fc1b7f9d87a48
 SOURCE=$(mktemp -d)
 trap 'rm -rf -- "$SOURCE"' EXIT
 git init -q "$SOURCE"

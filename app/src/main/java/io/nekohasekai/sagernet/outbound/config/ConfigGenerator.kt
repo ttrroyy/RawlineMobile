@@ -40,7 +40,8 @@ class ConfigGenerator @JvmOverloads constructor(
 ) {
     private val chosenWarp = WarpHop.chosen(settings, profiles)
     private val settings = chosenWarp?.let { settings.copy(warpMode = WarpHop.modeOf(it)) } ?: settings
-    private val buildContext = buildContext.copy(visionUdp443 = this.settings.enableWarp && this.settings.warpMode == "masque")
+    private val buildContext = buildContext.copy(visionUdp443 = this.settings.enableWarp && this.settings.warpMode == "masque",
+        sniffRouteOnly = this.settings.sniffRouteOnly)
 
     private fun warpHop(): Outbound = chosenWarp ?: WarpHop.outbound(settings)
 
@@ -1932,9 +1933,15 @@ class ConfigGenerator @JvmOverloads constructor(
             }
             if (!allowsTcp) continue
             if (rule.contains("domain") || rule.contains("domain_suffix") || rule.contains("domain_keyword") ||
-                rule.contains("domain_regex") || rule.contains("geosite") || rule.contains("rule_set") ||
-                rule.contains("client")
+                rule.contains("domain_regex") || rule.contains("geosite") || rule.contains("client")
             ) return true
+            // A geoip set holds addresses alone.
+            val sets = when (val set = rule["rule_set"]) {
+                null -> emptyList()
+                is JsonArray -> set.map { it.toString() }
+                else -> listOf(set.toString())
+            }
+            if (sets.any { !it.startsWith("geoip-", ignoreCase = true) && !it.startsWith("geoip:", ignoreCase = true) }) return true
             if (rule.contains("protocol")) {
                 val proto = rule["protocol"]
                 val nonDns = when (proto) {

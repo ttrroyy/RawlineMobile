@@ -401,11 +401,7 @@ internal class ChainBuilder(
             val bridgeInbound = xraySocksInbound(
                 Tags.XRAY_FULL_CONFIG_IN, BridgeConfig(true, custom.bridgePort, custom.bridgeAuth, custom.bridgeHost),
             )
-            bridgeInbound["sniffing"] = jsonObjectOf(
-                "enabled" to true,
-                "destOverride" to JsonArray.of("http", "tls", "quic"),
-                "routeOnly" to false,
-            )
+            bridgeInbound["sniffing"] = XrayBalancers.sniffing(userXrayConfig, ctx.sniffRouteOnly)
             val inbounds = JsonArray()
             inbounds.add(bridgeInbound)
             // The config's own inbounds are never started: a provider's SOCKS on 127.0.0.1:10808 without a password is
@@ -574,11 +570,7 @@ internal class ChainBuilder(
         val bridgeInbound = xraySocksInbound(
             Tags.XRAY_FULL_CONFIG_IN, BridgeConfig(true, custom.bridgePort, custom.bridgeAuth, custom.bridgeHost),
         )
-        bridgeInbound["sniffing"] = jsonObjectOf(
-            "enabled" to true,
-            "destOverride" to JsonArray.of("http", "tls", "quic"),
-            "routeOnly" to false,
-        )
+        bridgeInbound["sniffing"] = XrayBalancers.sniffing(userXrayConfig, ctx.sniffRouteOnly)
         val inbounds = JsonArray().also { it.add(bridgeInbound) }
         if (allowExplicit && !state.forTest && XrayExplicitRouting.needed(userXrayConfig)) {
             val explicitPort = state.ports.reserve(1, custom.bridgeHost)[0]
@@ -708,7 +700,7 @@ internal class ChainBuilder(
                     return
                 }
                 state.chainedFullConfigNext = nextTag
-                state.xrayOutbounds.add(XrayBalancers.hop(Tags.XRAY_FULL_CONFIG_IN).also { it["tag"] = tag })
+                state.xrayOutbounds.add(XrayBalancers.hop(Tags.XRAY_FULL_CONFIG_IN, ctx.sniffRouteOnly).also { it["tag"] = tag })
                 continue
             }
             val result = hops[idx].outbound.buildXray(if (opts.carriesQuic) ctx.copy(visionUdp443 = true) else ctx)

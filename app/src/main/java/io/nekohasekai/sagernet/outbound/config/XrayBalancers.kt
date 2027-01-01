@@ -208,10 +208,22 @@ object XrayBalancers {
     }
 
     /** The outbound a full config takes the place of in the chain. */
-    fun hop(bridgeTag: String): JsonObject = jsonObjectOf(
+    fun hop(bridgeTag: String, routeOnly: Boolean): JsonObject = jsonObjectOf(
         "protocol" to "loopback",
         "settings" to jsonObjectOf("inboundTag" to bridgeTag, "sniffing" to jsonObjectOf(
-            "enabled" to true, "destOverride" to JsonArray.of("http", "tls", "quic"), "routeOnly" to false,
+            "enabled" to true, "destOverride" to JsonArray.of("http", "tls", "quic"), "routeOnly" to routeOnly,
         )),
     )
+
+    /**
+     * What Xray reads out of a connection that Rawline hands to a full config. Rawline has read it once already: the
+     * second look is taken only for the config's own rules by name, and the address goes on unchanged unless the setting
+     * asks for the name.
+     */
+    fun sniffing(config: JsonObject, routeOnly: Boolean): JsonObject {
+        val names = config.obj("routing").array("rules").filterIsInstance<JsonObject>().any { rule ->
+            listOf("domain", "domains", "protocol", "attrs").any(rule::contains)
+        }
+        return jsonObjectOf("enabled" to (names || !routeOnly), "destOverride" to JsonArray.of("http", "tls", "quic"), "routeOnly" to routeOnly)
+    }
 }

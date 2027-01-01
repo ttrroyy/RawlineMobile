@@ -69,7 +69,7 @@ internal object CoreSupport {
 
     private fun transportTypeProblem(type: String): String? = when {
         type in SING_BOX_TRANSPORTS -> null
-        type == "xhttp" || type == "splithttp" -> "XHTTP runs only in the Xray core, for VLESS"
+        type == "xhttp" || type == "splithttp" -> "XHTTP runs only in the Xray core"
         else -> "sing-box has no \"$type\" transport"
     }
 

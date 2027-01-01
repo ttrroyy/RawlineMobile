@@ -129,11 +129,24 @@ internal object NativeSessionPolicy {
      * "[ГРУППА #1] Ошибка кредов: VK: VPS не получил токен звонка". Without it the user only saw "exit code 0".
      */
     fun exitReason(line:String):String? {
+        if(line.startsWith("OLCRTC_FAILED: ")) return olcRtcFailures[line.substringAfter(": ").trim()]
         val marker = listOf("Ошибка кредов:", "Фатальная ошибка:").firstOrNull { line.contains(it) } ?: return null
         val text = line.substringAfter(marker).trim().removePrefix("FATAL_AUTH:").trim()
         if (text.isEmpty()) return null
         return if (marker.startsWith("Ошибка кредов")) "не удалось получить TURN-доступ: $text" else text
     }
+    /** The fixed words the olcRTC helper (carriers/olcrtc) ends with, as the user reads them. */
+    private val olcRtcFailures=mapOf(
+        "key" to "Ключ olcRTC не подходит к серверу. Возьмите у владельца сервера новую ссылку",
+        "protocol" to "Версии olcRTC у клиента и сервера несовместимы. Обновите сервер olcRTC",
+        "server-key" to "В комнате отвечает другой сервер olcRTC: его ключ не совпал с ключом из ссылки",
+        "guests" to "Контур.Толк не пускает гостей в эту комнату. Разрешите вход без регистрации или возьмите другую комнату",
+        "room" to "Контур.Толк не знает такой комнаты. Проверьте ссылку",
+        "no-server" to "В комнате olcRTC нет сервера. Проверьте, что он запущен и вошёл в эту же комнату",
+        "silent" to "Сервер olcRTC в комнате есть, но не отвечает. Перезапустите или обновите его",
+        "certificate" to "Сертификат сервиса olcRTC не прошёл проверку. Проверьте дату на устройстве и не подменяет ли сеть сертификаты",
+        "unreachable" to "Контур.Толк не отвечает из этой сети",
+    )
     /** Fixed texts for the server's public refusal codes (WDTT Plus SERVER_REJECTED_V1, DENIED:<code>). */
     fun rejectionMessage(code:String):String = when(code) {
         "wrong_password" -> "Сервер отклонил пароль подключения. Проверьте пароль в профиле"
@@ -168,6 +181,7 @@ internal object NativeSessionPolicy {
         line.trim() == "FATAL_FREETURN: ${FreeTurnRetry.EXPIRED}" -> FreeTurnRetry.EXPIRED
         line.contains("FATAL_FREETURN:") -> "Ошибка FreeTurn: " + line.substringAfter("FATAL_FREETURN:").trim()
         line.contains(AIVPN_REFUSED) && line.contains("not retrying") -> aivpnRefusal(line.substringAfter(AIVPN_REFUSED))
+        line.startsWith("FATAL_OLCRTC: ") -> olcRtcFailures[line.substringAfter(": ").trim()]
         line.contains("SSTP_AUTH_FAILED") -> "Сервер SSTP отклонил авторизацию: проверьте имя пользователя и пароль"
         line.contains("SSTP_TLS_FAILED") -> "Ошибка TLS SSTP: проверьте сертификат сервера и SNI"
         line.contains("FATAL_SSTP:") -> "Ошибка SSTP: " + line.substringAfter("FATAL_SSTP:").trim()
