@@ -549,9 +549,11 @@ class UiTourTest {
             val (group, hop) = fixtures()
             open(app.rawline.mobile.ui.profile.ChainSettingsActivity::class.java)
             press(context.getString(R.string.add_profile))
-            press(group.name, required = false)
             // The list draws the leading flag emoji as a picture, so the name is found without it.
-            press(hop.displayName().substringAfterLast(' '), exact = false)
+            val server = hop.displayName().substringAfterLast(' ')
+            // The picker opens on the current group; a tap on its name there would only open the list of groups.
+            if (centerOf(server) == null) press(group.name, required = false)
+            press(server, exact = false)
             Thread.sleep(1500)
             val stored = DataStore.profileCacheStore.getString("chainProxyIds").orEmpty()
             check(stored.split(',').contains(hop.id.toString())) { "the added hop is not in the chain: \"$stored\"" }
