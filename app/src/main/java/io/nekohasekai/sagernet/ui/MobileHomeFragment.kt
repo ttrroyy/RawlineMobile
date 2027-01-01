@@ -568,7 +568,7 @@ class MobileHomeFragment : ToolbarFragment() {
                 MobileFeedback.apply(this)
             }
             val swipe=MobileSwipeTile(requireContext(),row,null,
-                iconAction(R.drawable.ic_mobile_copy_outline,getString(R.string.action_copy),Color.rgb(60,132,190)) { opened?.let { shareGroup(group,it) } },
+                iconAction(R.drawable.ic_mobile_share,getString(R.string.qmobile_share),Color.rgb(60,132,190)) { opened?.let { shareGroup(group,it) } },
                 iconAction(R.drawable.ic_mobile_delete,getString(R.string.qmobile_delete),Color.rgb(220,66,61)) {
                     val tile=opened
                     viewLifecycleOwner.lifecycleScope.launch {
