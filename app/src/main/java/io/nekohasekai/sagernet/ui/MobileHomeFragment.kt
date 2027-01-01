@@ -53,6 +53,7 @@ import kotlinx.coroutines.withContext
 private const val SWITCH_CELL = "switchCell"
 /** Servers drawn before a subscription is shown (more than a screen of them), and how many follow in each frame. */
 private const val FIRST_ROWS = 16
+private const val SERVICES_TAG = "services"
 private const val ROWS_PER_FRAME = 4
 
 /** Mobile dashboard backed by the existing Room repositories and subscription queue. */
@@ -918,7 +919,7 @@ class MobileHomeFragment : ToolbarFragment() {
             // A moved tile bar rebuilds the screen even when the server list is the same.
             val unchanged=withContext(Dispatchers.Default) { previousStructure == structure } && renderedGroupId==focusedGroup && chromeKey?.endsWith(":$tilesKey")!=false
             if (unchanged) {
-                shownProfiles.forEach { nextLatencyViews[it.id]?.tag = it.latency }
+                shownProfiles.forEach { nextLatencyViews[it.id]?.tag = it.latency; nextProfileRows[it.id]?.let { row -> showServices(row, it.serviceChecks) } }
                 updateLatencies()
                 updateState()
                 completed=true
@@ -1397,7 +1398,7 @@ class MobileHomeFragment : ToolbarFragment() {
                         }
                     }
                     desired.add(retained); firstGroup=false
-                    visibleProfiles.forEach { nextLatencyViews[it.id]?.tag=it.latency }
+                    visibleProfiles.forEach { nextLatencyViews[it.id]?.tag=it.latency; nextProfileRows[it.id]?.let { row -> showServices(row, it.serviceChecks) } }
                     continue
                 }
                 // A collapsed group or another page must release its old row references as well as its views.
@@ -1570,6 +1571,9 @@ class MobileHomeFragment : ToolbarFragment() {
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
+                    // The checked services, each icon with its tick or cross.
+                    labels.addView(text("", 12f).apply { tag = SERVICES_TAG; includeFontPadding = false; setPadding(0, dp(4), 0, 0) })
+                    showServices(labels, profile.serviceChecks)
                     row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
                     val pinnedServer=profile.id in pinnedProfileIds
                     if(pinnedServer) row.addView(ImageView(requireContext()).apply { setImageResource(R.drawable.ic_mobile_pin_small); imageTintList=android.content.res.ColorStateList.valueOf(muted); contentDescription=getString(R.string.qmobile_pinned) },LinearLayout.LayoutParams(dp(16),dp(16)))
@@ -1863,6 +1867,15 @@ class MobileHomeFragment : ToolbarFragment() {
         }.getOrNull() ?: ("" to "")
         runningServerCache=(id to chosen) to names
         return names
+    }
+    private fun showServices(row: View, document: String) {
+        val strip = row.findViewWithTag<TextView>(SERVICES_TAG) ?: return
+        if (strip.getTag(R.id.profile_services) == document) return
+        strip.setTag(R.id.profile_services, document)
+        val checks = app.rawline.mobile.ui.test.ServiceResults.shown(document)
+        strip.text = app.rawline.mobile.ui.test.ServiceResults.iconStrip(strip.context, checks)
+        strip.contentDescription = app.rawline.mobile.ui.test.ServiceResults.spoken(strip.context, checks)
+        strip.visibility = if (checks.isEmpty()) View.GONE else View.VISIBLE
     }
     private fun updateLatencies() {
         val state=TestSessionClient.state.value

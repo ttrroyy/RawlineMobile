@@ -878,20 +878,12 @@ class UiTourTest {
         "throne-add" to { throne(R.id.action_add) },
         "throne-rows" to {
             throne()
-            // A tested server and a failed one, every column shown.
-            val (group, first) = fixtures()
-            val rows = SagerDatabase.proxyDao.getByGroup(group.id)
-            val checks = listOf("chatgpt" to "available", "claude" to "available", "gemini" to "restricted", "netflix" to "partial",
-                "youtube_premium" to "available", "spotify" to "blocked", "tiktok" to "failed")
-                .joinToString(",", """{"at":1798800000,"checks":[""", "]}") { (id, status) -> """{"id":"$id","name":"$id","cat":"ai","status":"$status"}""" }
-            kotlinx.coroutines.runBlocking {
-                SagerDatabase.proxyDao.updateProxy(listOf(
-                    rows.first { it.id == first.id }.apply { latency = 74; testCountry = "FI"; ipOut = "203.0.113.20"; dlSpeed = "134.1Mbps"; ulSpeed = "41.6Mbps"; serviceChecks = checks; rx = 73_400_320; tx = 5_242_880 },
-                    rows[1].apply { latency = -1; testError = "connection refused" },
-                ))
-                GroupRepo.postReload(group.id)
-            }
-            Thread.sleep(1500)
+            tested()
+        },
+        "home-services" to {
+            home("groups")
+            tested()
+            open(MainActivity::class.java)
         },
         "throne-row-menu" to {
             throne()
@@ -916,6 +908,23 @@ class UiTourTest {
             Thread.sleep(800)
         },
     )
+
+    /** A tested server and a failed one. */
+    private fun tested() {
+        val (group, first) = fixtures()
+        val rows = SagerDatabase.proxyDao.getByGroup(group.id)
+        val checks = listOf("chatgpt" to "available", "claude" to "available", "gemini" to "restricted", "netflix" to "partial",
+            "youtube_premium" to "available", "spotify" to "blocked", "tiktok" to "failed")
+            .joinToString(",", """{"at":1798800000,"checks":[""", "]}") { (id, status) -> """{"id":"$id","name":"$id","cat":"ai","status":"$status"}""" }
+        kotlinx.coroutines.runBlocking {
+            SagerDatabase.proxyDao.updateProxy(listOf(
+                rows.first { it.id == first.id }.apply { latency = 74; testCountry = "FI"; ipOut = "203.0.113.20"; dlSpeed = "134.1Mbps"; ulSpeed = "41.6Mbps"; serviceChecks = checks; rx = 73_400_320; tx = 5_242_880 },
+                rows[1].apply { latency = -1; testError = "connection refused" },
+            ))
+            GroupRepo.postReload(group.id)
+        }
+        Thread.sleep(1500)
+    }
 
     private fun throne(menu: Int? = null) {
         check(MobileStyle.throne) { "a screen of the Throne theme only" }
