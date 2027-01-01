@@ -12,16 +12,16 @@ class Csqtt:Qwdtt() {
     var srtpMode = "auto"
     var fingerprint = "firefox"
     var clientIds = "8202606,6287487"
-    /** The client the server speaks: "2.5.0", CSQTTR "2.5.3", "2.6.0" of SanityProtocol, or "2.1.9", the original device-bound protocol. */
+    /** The engine the server works with: CSQTT "2.5.0" and "2.1.9", the original device-bound one, csqttr "3.0.0" and "2.5.3", Sanity "2.6.0". */
     var version = "2.5.0"
-    /** CSQTT 2.6 over TCP/TLS: how the start of the TURN stream is split. */
+    /** Sanity over TCP/TLS: how the start of the TURN stream is split. */
     var dpiSplit = "off"
     init { type="csqtt";serverPort=46000;workers=10;turnTcp=false;obfs="unified";preferTeams=defaultTeams("csqtt");preferMax=defaultMax("csqtt") }
     override fun displayType()=(when(version) {
         "2.1.9" -> "CSQTT 2.1.9 ("
-        "2.5.3" -> "CSQTTR 2.5.3 ("
-        "3.0.0" -> "CSQTTR 3.0 ("
-        "2.6.0" -> "CSQTT 2.6 ("
+        "2.5.3" -> "csqttr 2.5.3 ("
+        "3.0.0" -> "csqttr 3.0 ("
+        "2.6.0" -> "Sanity ("
         else -> "CSQTT 2.5.0 ("
     })+turnTransport.uppercase()+")"
     override fun parseFromJson(source:JsonObject):Boolean {
@@ -124,7 +124,7 @@ class Csqtt:Qwdtt() {
             // Like TunnelService in 2.5.0: every launch owns a new server session.
             it["generation"]=generation.updateAndGet { previous -> maxOf(previous+1,System.currentTimeMillis()/1000) }
             it["salt"]=java.util.UUID.randomUUID().toString().replace("-", "")
-            it["protocol_variant"]=when(version) { "2.1.9" -> "compat"; "2.5.3", "3.0.0" -> "csqttr"; "2.6.0" -> "csqtt26"; else -> "legacy" }
+            it["protocol_variant"]=when(version) { "2.1.9" -> "compat"; "2.5.3" -> "csqttr"; "3.0.0" -> "csqttr3"; "2.6.0" -> "csqtt26"; else -> "legacy" }
             it["backend"]="csqtt";it["peer"]=Hosts.displayAddress(server,serverPort)
             it["listen"]=Hosts.displayAddress("127.0.0.1",udpPort);it["socks"]=Hosts.displayAddress("127.0.0.1",port)
             it["socks_user"]=credentials.username;it["socks_pass"]=credentials.password
@@ -138,7 +138,8 @@ class Csqtt:Qwdtt() {
         }
     }
     companion object {
-        val VERSIONS = listOf("2.5.0","2.5.3","3.0.0","2.6.0","2.1.9")
+        val VERSIONS = listOf("2.5.0","2.1.9","3.0.0","2.5.3","2.6.0")
+        val ENGINES = listOf("CSQTT 2.5.0","CSQTT 2.1.9","csqttr 3.0","csqttr 2.5.3","Sanity")
         val DPI_SPLITS = listOf("off","light","medium","heavy")
         const val TEAMS_HASH = "rawlinevkteamsguest"
         private val generation=java.util.concurrent.atomic.AtomicLong()

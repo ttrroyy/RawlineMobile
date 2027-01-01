@@ -9,9 +9,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 native = root / 'native'
 # Built from source in the Android build action.
-BUILT = {'libqwdtt.so', 'libfreeturn.so', 'libolcrtc.so', 'libcsqtt26.so'}
+BUILT = {'libqwdtt.so', 'libfreeturn.so', 'libolcrtc.so', 'libcsqtt26.so', 'libcsqttr3.so'}
 BUILT_LICENSES = {'qWDTT-SOURCES.txt', 'FreeTurn-LICENSE', 'FreeTurn-SOURCES.txt', 'OLCRTC-LICENSE', 'olcRTC-SOURCES.txt',
-                  'CSQTT26-LICENSE', 'CSQTT26-SOURCES.txt'}
+                  'CSQTT26-LICENSE', 'CSQTT26-SOURCES.txt', 'CSQTTR3-LICENSE', 'CSQTTR3-SOURCES.txt'}
 jobs = []
 for source in sorted((root / 'deployment/carriers').glob('*/*.so')):
     if source.name not in BUILT:

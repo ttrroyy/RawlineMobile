@@ -86,7 +86,7 @@ jobs:
           PACKAGE=$("$ADB" shell pm list packages | sed -n 's/^package:\(app.rawline.mobile[^[:space:]]*\).*/\1/p' | tr -d '\r' | head -1)
           APK_PATH=$("$ADB" shell pm path "$PACKAGE" | tr -d '\r' | sed -n 's/^package://p' | head -1)
           DIR="$(dirname "$APK_PATH")/lib/x86_64"
-          for NAME in qwdtt mrtt mdtt csqtt_transport csqtt_compat csqttr csqtt26 wdttplus freeturn openflux openfluxkey olcrtc dnstun slipstream masterdns cottendns soar s3bypass aivpn sstp; do
+          for NAME in qwdtt mrtt mdtt csqtt_transport csqtt_compat csqttr csqttr3 csqtt26 wdttplus freeturn openflux openfluxkey olcrtc dnstun slipstream masterdns cottendns soar s3bypass aivpn sstp; do
             # No configuration: the client complains or waits. The system linker's refusal is the failure looked for.
             "$ADB" shell "test -f $DIR/lib$NAME.so && echo PRESENT; $DIR/lib$NAME.so </dev/null 2>&1 & P=\$!; sleep 2; kill \$P 2>/dev/null; true" | tr -d '\r' | head -c 600 > client.txt || true
             printf '== %s\n' "$NAME" | cat - client.txt; echo

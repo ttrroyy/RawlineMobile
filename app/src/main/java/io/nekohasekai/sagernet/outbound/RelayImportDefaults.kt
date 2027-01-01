@@ -3,6 +3,7 @@ package app.rawline.mobile.outbound
 import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.outbound.json.JsonInput
 import app.rawline.mobile.outbound.json.JsonObject
+import app.rawline.mobile.outbound.types.Csqtt
 
 /**
  * The settings a relay profile takes when its link or subscription names none: one set per protocol, chosen in
@@ -63,11 +64,10 @@ object RelayImportDefaults {
             Field("captcha_mode", "Обработка капчи", captcha, "auto"),
             Field("fingerprint", "Отпечаток TLS", listOf(Option("firefox", "Firefox"), Option("chrome", "Chrome"), Option("safari", "Safari"),
                 Option("edge", "Edge"), Option("opera", "Opera")), "firefox"),
-            Field("csqtt_version", "Версия", listOf(Option("2.5.0", "CSQTT 2.5.0"), Option("2.5.3", "CSQTTR 2.5.3"), Option("3.0.0", "CSQTTR 3.0"),
-                Option("2.6.0", "CSQTT 2.6 (SanityProtocol)"), Option("2.1.9", "CSQTT 2.1.9")), "2.5.0", hint = "Если ссылка не называет версию"),
+            Field("csqtt_version", "Движок", Csqtt.VERSIONS.zip(Csqtt.ENGINES, ::Option), "2.5.0", hint = "Если ссылка не называет движок"),
             Field("workers", "Потоки", numbers(5, 10, 20, 30, 40, 50, 100), 10),
             Field("dpi_split", "Дробление TCP/TLS", listOf(Option("off", "Выключено"), Option("light", "Лёгкое"), Option("medium", "Среднее"),
-                Option("heavy", "Сильное")), "off", hint = "Для CSQTT 2.6 с транспортом TCP/TLS"),
+                Option("heavy", "Сильное")), "off", hint = "Для движка Sanity с транспортом TCP/TLS"),
         )),
         // The mode, the bond and the obfuscation must match the server: its link names them, so they are not offered here.
         Protocol("freeturn", "FreeTurn", listOf(

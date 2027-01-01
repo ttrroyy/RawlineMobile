@@ -23,6 +23,8 @@ func mobileCSQTTTransportName(path string) (string, error) {
 		return "libcsqtt_transport.so", nil
 	case "csqttr":
 		return "libcsqttr.so", nil
+	case "csqttr3":
+		return "libcsqttr3.so", nil
 	case "csqtt26":
 		return "libcsqtt26.so", nil
 	case "compat":

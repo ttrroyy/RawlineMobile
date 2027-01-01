@@ -336,7 +336,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "hash_source" to ru("Источник хешей"), "workers" to ru("Воркеры"), "turn_tcp" to ru("Транспорт TURN"), "mode" to ru("Режим"),
             "turn_transport" to ru("Транспорт TURN"), "srtp_mode" to ru("Режим SRTP"), "fingerprint" to ru("TLS-профиль VK"),
             "client_ids" to "Client ID VK", "custom_turn_ips" to ru("Серверы TURN"), "vk_access_token" to "VK access token",
-            "direct_port" to ru("Порт Direct"), "diag_key" to ru("Ключ диагностики"), "raw_port" to ru("Порт RAW"), "engine" to ru("Движок"), "csqtt_version" to ru("Версия CSQTT"), "dpi_split" to ru("Дробление TCP/TLS"), "wg_port" to ru("Порт WG"), "local_port" to ru("Локальный порт"), "obfs" to ru("Маскировка"), "go_dns" to "DNS VK",
+            "direct_port" to ru("Порт Direct"), "diag_key" to ru("Ключ диагностики"), "raw_port" to ru("Порт RAW"), "engine" to ru("Движок"), "csqtt_version" to ru("Движок"), "dpi_split" to ru("Дробление TCP/TLS"), "wg_port" to ru("Порт WG"), "local_port" to ru("Локальный порт"), "obfs" to ru("Маскировка"), "go_dns" to "DNS VK",
             "device_id" to ru("Идентификатор устройства"), "vk_anon_path" to ru("Авторизация VK"), "captcha_mode" to ru("Режим капчи"),
             "tcp_only" to "TCP/TLS", "turn_sni" to ru("Внешний SNI"), "rt_masque" to ru("Резерв MASQUE"),
             "secret" to ru("Секрет"), "context" to ru("Контекст"), "codec" to ru("Кодек"),
@@ -391,7 +391,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "congestion_control" to listOf("BBR","DCUBIC"),"encryption" to listOf(ru("Нет"),"XOR","ChaCha20","AES-128-GCM","AES-192-GCM","AES-256-GCM"),"configPreset" to listOf("Default","Speed","Survival","TCP Survival","Master/Storm"),"hash_source" to listOf(ru("Вручную"),ru("Созданные в клиенте")),"mode" to listOf("RAW","WG"),"turn_tcp" to listOf("UDP","TCP"),
             "vk_anon_path" to listOf(ru("Звонок VK"),ru("Капча")),"captcha_mode" to listOf(ru("Автоматически, с переходом в браузер"),ru("Окно браузера"),ru("Автоматически")),
             "provider" to listOf("Jitsi",ru("Телемост"),"WBStream","VK Calls","VK Teams","MTS Link","DION","SaluteJazz","MAX","Kontur Talk","Bitrix24"),"obfs" to listOf(ru("Аудио"),ru("Видео")),
-            "engine" to listOf("TARVIS (WDTT Plus)","qWDTT"),"csqtt_version" to listOf("CSQTT 2.5.0","CSQTTR 2.5.3","CSQTTR 3.0","CSQTT 2.6 (SanityProtocol)","CSQTT 2.1.9"),
+            "engine" to listOf("TARVIS (WDTT Plus)","qWDTT"),"csqtt_version" to app.rawline.mobile.outbound.types.Csqtt.ENGINES,
             "tunnel_mode" to listOf(ru("UDP: встроенный WireGuard"),ru("TCP: первое звено цепочки")),"relay_transport" to listOf("TCP/TLS","UDP"),
             "dns_mode" to listOf(ru("Автоматически"),"UDP/53","DNS-over-HTTPS"))
         if(editingOutbound.type=="qwdtt") captions["obfs"]=listOf(ru("Аудио"),ru("Видео"),ru("Аудио + видео"))
@@ -565,7 +565,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                     value=selected.toString()
                 }
             }
-            // Only the CSQTT 2.6 client splits the start of a TCP/TLS stream.
+            // Only the Sanity client splits the start of a TCP/TLS stream.
             val csqttVer=DataStore.profileCacheStore.getString(cache("csqtt_version")).orEmpty()
             editors["dpi_split"]?.isVisible=csqttVer=="2.6.0" && DataStore.profileCacheStore.getString(cache("turn_transport"))=="tcp_tls"
             if(editingOutbound.type=="csqtt") {

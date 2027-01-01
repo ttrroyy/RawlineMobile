@@ -167,7 +167,9 @@ class AccountLabTest {
         assertTrue(restored.parseFromLink(profile.exportToLink()))
         assertEquals(profile.version, restored.version)
         assertEquals(profile.password, restored.password)
-        assertTrue(restored.displayType().startsWith("CSQTTR"))
+        assertTrue(restored.displayType().startsWith("csqttr 2.5.3"))
+        assertEquals("csqttr3", Csqtt().apply { version = "3.0.0"; server = "192.0.2.1"; password = "p"; deviceId = "d"; hashes = listOf("0123456789abcdef-hash1") }
+            .privateConfig(1080, 1081, CarrierBridgeCredentials("u", "p")).string("protocol_variant"))
     }
 
     @Test fun turnHelperAnnouncesOnlyALoopbackAddress() {

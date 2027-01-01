@@ -209,6 +209,7 @@ class CarrierProcess private constructor(private val process: Process, private v
                     if (kind == CarrierKind.CSQTT) {
                         val binary = when(app.rawline.mobile.outbound.json.JsonInput.parseObject(privateJson).string("protocol_variant")) {
                             "csqttr" -> "libcsqttr.so"
+                            "csqttr3" -> "libcsqttr3.so"
                             "csqtt26" -> "libcsqtt26.so"
                             "compat" -> "libcsqtt_compat.so"
                             else -> "libcsqtt_transport.so"
