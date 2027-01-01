@@ -864,7 +864,81 @@ class UiTourTest {
             Thread.sleep(1200)
             check(centerOf(app.rawline.mobile.utils.ru("Привязать аккаунт VK")) != null) { "The arrow did not open the binding buttons" }
         },
+        // Throne's own screens (the variants throne:1 and throne:2).
+        "throne-home" to { throne() },
+        "throne-drawer" to {
+            throne()
+            instrumentation.runOnMainSync {
+                resumed().findViewById<androidx.drawerlayout.widget.DrawerLayout>(R.id.drawer_layout)
+                    .openDrawer(androidx.core.view.GravityCompat.START)
+            }
+            Thread.sleep(1200)
+        },
+        "throne-menu" to { throne(R.id.action_misc) },
+        "throne-add" to { throne(R.id.action_add) },
+        "throne-rows" to {
+            throne()
+            // A tested server and a failed one, every column shown.
+            val (group, first) = fixtures()
+            val rows = SagerDatabase.proxyDao.getByGroup(group.id)
+            val checks = listOf("chatgpt" to "available", "claude" to "available", "gemini" to "restricted", "netflix" to "partial",
+                "youtube_premium" to "available", "spotify" to "blocked", "tiktok" to "failed")
+                .joinToString(",", """{"at":1798800000,"checks":[""", "]}") { (id, status) -> """{"id":"$id","name":"$id","cat":"ai","status":"$status"}""" }
+            kotlinx.coroutines.runBlocking {
+                SagerDatabase.proxyDao.updateProxy(listOf(
+                    rows.first { it.id == first.id }.apply { latency = 74; testCountry = "FI"; ipOut = "203.0.113.20"; dlSpeed = "134.1Mbps"; ulSpeed = "41.6Mbps"; serviceChecks = checks; rx = 73_400_320; tx = 5_242_880 },
+                    rows[1].apply { latency = -1; testError = "connection refused" },
+                ))
+                GroupRepo.postReload(group.id)
+            }
+            Thread.sleep(1500)
+        },
+        "throne-row-menu" to {
+            throne()
+            instrumentation.runOnMainSync {
+                val list = profileRows()
+                check(list.getChildAt(0).findViewById<android.view.View>(R.id.more).performClick()) { "The row has no menu" }
+            }
+            Thread.sleep(1200)
+        },
+        "throne-selection" to {
+            throne()
+            instrumentation.runOnMainSync { check(profileRows().getChildAt(0).performLongClick()) { "A long press selects nothing" } }
+            Thread.sleep(1200)
+        },
+        "throne-panel" to {
+            throne()
+            instrumentation.runOnMainSync {
+                val content = resumed().findViewById<android.view.View>(R.id.connection_panel_content)
+                resumed().findViewById<android.view.View>(R.id.connection_scrim).visibility = android.view.View.VISIBLE
+                content.visibility = android.view.View.VISIBLE
+            }
+            Thread.sleep(800)
+        },
     )
+
+    private fun throne(menu: Int? = null) {
+        check(MobileStyle.throne) { "a screen of the Throne theme only" }
+        home("groups")
+        val activity = resumed()
+        check(activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).title?.toString() == context.getString(R.string.app_name)) {
+            "The title is not the app's name"
+        }
+        if (menu == null) return
+        instrumentation.runOnMainSync {
+            check(activity.findViewById<android.view.View>(menu).performClick()) { "The toolbar button does nothing" }
+        }
+        Thread.sleep(1200)
+    }
+
+    private fun profileRows(): androidx.recyclerview.widget.RecyclerView {
+        fun find(view: android.view.View): androidx.recyclerview.widget.RecyclerView? {
+            if (view is androidx.recyclerview.widget.RecyclerView && view.adapter is app.rawline.mobile.ui.profiles.ProfileListAdapter) return view
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
+            return null
+        }
+        return requireNotNull(find(resumed().window.decorView)) { "No list of servers" }
+    }
 
     /** Made-up connections; the long-press menu of the app or of its first connection open. */
     private fun connections(whole: Boolean) {
@@ -957,7 +1031,8 @@ class UiTourTest {
 
     @Test fun photographOneScreen() {
         val arguments = InstrumentationRegistry.getArguments()
-        val index = arguments.getString("screen")?.toInt() ?: return
+        val screen = arguments.getString("screen") ?: return
+        val index = screen.toIntOrNull() ?: screens.indexOfFirst { it.first == screen }.also { check(it >= 0) { "No screen $screen" } }
         val (name, go) = screens.getOrNull(index) ?: return
         val style = arguments.getString("style") ?: "classic"
         val night = arguments.getString("night")?.toInt() ?: 1
