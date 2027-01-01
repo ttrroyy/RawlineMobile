@@ -8,18 +8,21 @@ import android.view.View
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The desktop's speed test mark (NewHome.cpp): a gauge whose needle sweeps while the server is measured. */
-internal class SpeedGaugeIndicator(context: Context) : View(context) {
-    private val unit = resources.displayMetrics.density
-    private val ink = MobilePalette.text
+/**
+ * The desktop's speed test mark (NewHome.cpp): a gauge whose needle sweeps, in the rows while a server is measured and
+ * beside "Speed test" in the menus. Smaller than its 24 dp, it is drawn to scale.
+ */
+internal class SpeedGaugeIndicator(context: Context, private val ink: Int = MobilePalette.text) : View(context) {
+    private val density = resources.displayMetrics.density
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2 * unit
         strokeCap = Paint.Cap.ROUND
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
 
     override fun onDraw(canvas: Canvas) {
+        val unit = minOf(density, width / 24f, height / 24f)
+        line.strokeWidth = 2 * unit
         val x = width / 2f
         val y = height / 2f + 3 * unit
         val r = 10 * unit

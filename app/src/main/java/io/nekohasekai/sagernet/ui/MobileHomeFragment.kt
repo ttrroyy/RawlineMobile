@@ -2138,10 +2138,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     setOnClickListener { window.dismiss(); action() }
                 }
                 val tint = if (danger) Color.rgb(220, 66, 61) else blue
-                row.addView(ImageView(context).apply {
-                    setImageResource(icon)
-                    imageTintList = android.content.res.ColorStateList.valueOf(tint)
-                }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) })
+                row.addView(menuIcon(icon, tint), LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) })
                 row.addView(text(label, 13.5f, if (danger) Color.rgb(220, 66, 61) else MobilePalette.text).apply {
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -2341,6 +2338,14 @@ class MobileHomeFragment : ToolbarFragment() {
         }
         swipe.showShareChoices(*options.toTypedArray())
     }
+    /** A menu row's icon; the speed test has the moving gauge of its server rows. */
+    private fun menuIcon(icon: Int, tint: Int): View =
+        if (icon == R.drawable.ic_baseline_speed_24) SpeedGaugeIndicator(requireContext(), tint)
+        else ImageView(requireContext()).apply {
+            setImageResource(icon)
+            imageTintList = android.content.res.ColorStateList.valueOf(tint)
+        }
+
     private fun groupMenu(group: ProxyGroup, anchor: View) {
         val dialog=MobileSheetDialog(requireContext())
         val body=LinearLayout(requireContext()).apply {
@@ -2355,7 +2360,7 @@ class MobileHomeFragment : ToolbarFragment() {
         body.addView(text(group.displayName(),18f).apply { setTypeface(typeface,Typeface.BOLD) })
         fun entry(label:String,icon:Int,action:()->Unit) {
             val row=LinearLayout(requireContext()).apply { gravity=Gravity.CENTER_VERTICAL; minimumHeight=dp(56);background=tile(); isFocusable=true; contentDescription=label; setOnClickListener { dialog.dismiss();action() }; MobileFeedback.apply(this) }
-            row.addView(ImageView(requireContext()).apply { setImageResource(icon); imageTintList=android.content.res.ColorStateList.valueOf(blue) },LinearLayout.LayoutParams(dp(26),dp(26)).apply { marginStart=dp(14) })
+            row.addView(menuIcon(icon,blue),LinearLayout.LayoutParams(dp(26),dp(26)).apply { marginStart=dp(14) })
             row.addView(text(label,17f).apply { gravity=Gravity.CENTER_VERTICAL; setTypeface(typeface,Typeface.BOLD) },LinearLayout.LayoutParams(-1,-2))
             body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
         }

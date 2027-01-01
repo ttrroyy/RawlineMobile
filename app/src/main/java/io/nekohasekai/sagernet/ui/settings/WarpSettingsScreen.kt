@@ -512,10 +512,14 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 MobileFeedback.apply(this)
                 setOnClickListener { window.dismiss(); action() }
             }
-            row.addView(android.widget.ImageView(context).apply {
-                setImageResource(icon)
-                imageTintList = android.content.res.ColorStateList.valueOf(tint)
-            }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) })
+            row.addView(
+                if (icon == R.drawable.ic_baseline_speed_24) app.rawline.mobile.ui.SpeedGaugeIndicator(context, tint)
+                else android.widget.ImageView(context).apply {
+                    setImageResource(icon)
+                    imageTintList = android.content.res.ColorStateList.valueOf(tint)
+                },
+                LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) },
+            )
             row.addView(TextView(context).apply {
                 text = label
                 textSize = 13.5f
