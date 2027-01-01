@@ -56,7 +56,7 @@ class UiTourTest {
         instrumentation.runOnMainSync {
             val settings = activity.supportFragmentManager.findFragmentById(R.id.fragment_holder) as SettingsFragment
             val root = settings.childFragmentManager.findFragmentById(R.id.settings) as SettingsPreferenceFragment
-            val row = requireNotNull(root.findPreference<androidx.preference.Preference>("qmobileAppearance"))
+            val row = requireNotNull(root.findPreference<androidx.preference.Preference>(if (MobileStyle.throne) "settingsAppearance" else "qmobileAppearance"))
             check(settings.onPreferenceStartFragment(root, row)) { "The Appearance row does not open a screen" }
             settings.childFragmentManager.executePendingTransactions()
             val current = settings.childFragmentManager.findFragmentById(R.id.settings)
@@ -965,12 +965,14 @@ class UiTourTest {
     }
 
     private fun profileRows(): androidx.recyclerview.widget.RecyclerView {
-        fun find(view: android.view.View): androidx.recyclerview.widget.RecyclerView? {
-            if (view is androidx.recyclerview.widget.RecyclerView && view.adapter is app.rawline.mobile.ui.profiles.ProfileListAdapter) return view
-            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
-            return null
+        // The pager keeps the neighbouring groups' lists too: the one on the screen is wanted.
+        val lists = mutableListOf<androidx.recyclerview.widget.RecyclerView>()
+        fun find(view: android.view.View) {
+            if (view is androidx.recyclerview.widget.RecyclerView && view.adapter is app.rawline.mobile.ui.profiles.ProfileListAdapter) lists += view
+            else if (view is android.view.ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))
         }
-        return requireNotNull(find(resumed().window.decorView)) { "No list of servers" }
+        find(resumed().window.decorView)
+        return requireNotNull(lists.firstOrNull { it.getGlobalVisibleRect(android.graphics.Rect()) } ?: lists.firstOrNull()) { "No list of servers" }
     }
 
     /** Made-up connections; the long-press menu of the app or of its first connection open. */
