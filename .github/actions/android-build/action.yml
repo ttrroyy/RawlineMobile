@@ -32,6 +32,23 @@ runs:
         java-version: '17'
     - name: RawlineCore AAR and schema
       uses: ./.github/actions/rawline-core
+    - name: Fetch routeprofiles snapshot
+      uses: ./.github/actions/routeprofiles
+    - name: Fetch sing-box dashboard
+      uses: ./.github/actions/sing-box-dashboard
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-provider: basic
+    - name: Compile the code before the long build of the transports
+      if: contains(inputs.tasks, 'OssDebug')
+      shell: bash
+      env:
+        RAWLINE_CHANNEL: ${{ inputs.channel }}
+        RAWLINE_BUILD: ${{ inputs.build-number }}
+      run: |
+        unset SIGNING_KEYSTORE_B64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD
+        ./gradlew app:compileOssDebugUnitTestKotlin
     - name: Install Go for native transports
       uses: actions/setup-go@v7
       with:
@@ -39,7 +56,7 @@ runs:
         cache: false
     - name: Cache Rawline qWDTT clients with VK Teams
       id: qwdtt-cache
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: deployment/qwdtt145
         key: qwdtt145-${{ hashFiles('nb4a.properties', 'scripts/build_qwdtt145.sh', 'scripts/prepare_qwdtt145.py', 'scripts/prepare_csqtt_compat_bridge.py', 'core-patches/carrier-socks/qwdtt/*.go', 'scripts/prepare_android_qwdtt.py', 'carriers/qwdtt/*.go') }}
@@ -47,6 +64,12 @@ runs:
       if: steps.qwdtt-cache.outputs.cache-hit != 'true'
       shell: bash
       run: bash scripts/build_qwdtt145.sh
+    - name: Keep them, whatever fails later
+      if: steps.qwdtt-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: deployment/qwdtt145
+        key: ${{ steps.qwdtt-cache.outputs.cache-primary-key }}
     - name: Stage Rawline qWDTT clients with VK Teams
       shell: bash
       run: |
@@ -57,7 +80,7 @@ runs:
         done
     - name: Cache Psiphon helper
       id: psiphon-cache
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: deployment/psiphon
         key: psiphon-ndk28-${{ hashFiles('scripts/build_psiphon.sh') }}
@@ -68,6 +91,12 @@ runs:
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
         export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
         bash scripts/build_psiphon.sh
+    - name: Keep them, whatever fails later
+      if: steps.psiphon-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: deployment/psiphon
+        key: ${{ steps.psiphon-cache.outputs.cache-primary-key }}
     - name: Stage Psiphon helper
       shell: bash
       run: |
@@ -80,7 +109,7 @@ runs:
         done
     - name: Cache FreeTurn clients
       id: freeturn-cache
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: deployment/freeturn
         key: freeturn-ndk28-${{ hashFiles('scripts/build_freeturn.sh', 'carriers/freeturn/**/*.go', 'carriers/freeturn/patch/session/hook.py') }}
@@ -91,6 +120,12 @@ runs:
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
         export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
         for ABI in arm64-v8a armeabi-v7a x86_64; do bash scripts/build_freeturn.sh "$ABI"; done
+    - name: Keep them, whatever fails later
+      if: steps.freeturn-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: deployment/freeturn
+        key: ${{ steps.freeturn-cache.outputs.cache-primary-key }}
     - name: Stage FreeTurn clients
       shell: bash
       run: |
@@ -103,7 +138,7 @@ runs:
         done
     - name: Cache olcRTC clients
       id: olcrtc-cache
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: deployment/olcrtc
         key: olcrtc-ndk28-${{ hashFiles('scripts/build_olcrtc.sh', 'carriers/olcrtc/*.go', 'carriers/olcrtc/patch/*') }}
@@ -114,6 +149,12 @@ runs:
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
         export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
         bash scripts/build_olcrtc.sh
+    - name: Keep them, whatever fails later
+      if: steps.olcrtc-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: deployment/olcrtc
+        key: ${{ steps.olcrtc-cache.outputs.cache-primary-key }}
     - name: Stage olcRTC clients
       shell: bash
       run: |
@@ -126,7 +167,7 @@ runs:
         done
     - name: Cache Sanity clients
       id: csqtt26-cache
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: deployment/csqtt26
         key: csqtt26-ndk28-${{ hashFiles('nb4a.properties', 'scripts/build_csqtt_engine.sh', 'scripts/prepare_private_csqtt.py') }}
@@ -138,6 +179,12 @@ runs:
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
         export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
         for ABI in arm64-v8a armeabi-v7a x86_64; do bash scripts/build_csqtt_engine.sh csqtt26 "$ABI"; done
+    - name: Keep them, whatever fails later
+      if: steps.csqtt26-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: deployment/csqtt26
+        key: ${{ steps.csqtt26-cache.outputs.cache-primary-key }}
     - name: Stage Sanity clients
       shell: bash
       run: |
@@ -150,7 +197,7 @@ runs:
         done
     - name: Cache csqttr 3.1 clients
       id: csqttr3-cache
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: deployment/csqttr3
         key: csqttr3-ndk28-${{ hashFiles('nb4a.properties', 'scripts/build_csqtt_engine.sh', 'scripts/prepare_private_csqtt.py') }}
@@ -162,6 +209,12 @@ runs:
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
         export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
         for ABI in arm64-v8a armeabi-v7a x86_64; do bash scripts/build_csqtt_engine.sh csqttr3 "$ABI"; done
+    - name: Keep them, whatever fails later
+      if: steps.csqttr3-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: deployment/csqttr3
+        key: ${{ steps.csqttr3-cache.outputs.cache-primary-key }}
     - name: Stage csqttr 3.1 clients
       shell: bash
       run: |
@@ -172,14 +225,6 @@ runs:
           cp "$source/CSQTTR3-LICENSE" "app/src/main/assets/carrier-licenses/$ABI/"
           cp "$source/SOURCES.txt" "app/src/main/assets/carrier-licenses/$ABI/CSQTTR3-SOURCES.txt"
         done
-    - name: Fetch routeprofiles snapshot
-      uses: ./.github/actions/routeprofiles
-    - name: Fetch sing-box dashboard
-      uses: ./.github/actions/sing-box-dashboard
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v6
-      with:
-        cache-provider: basic
     - name: Gradle build
       shell: bash
       env:

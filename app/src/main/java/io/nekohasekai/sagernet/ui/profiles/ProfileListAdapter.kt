@@ -866,6 +866,10 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         if (profile.groupId == groupId) fragment.onMain { reload() }
     }
 
+    override suspend fun onRemoved(groupId: Long, profileId: Long) {
+        if (groupId == this.groupId) fragment.onMain { reload() }
+    }
+
     override suspend fun groupAdd(group: ProxyGroup) = Unit
 
     override suspend fun groupRemoved(groupId: Long) = Unit
