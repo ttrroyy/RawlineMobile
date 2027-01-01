@@ -504,7 +504,7 @@
     <string name="masque_http_version">HTTP version</string>
     <string name="masque_disable_version_fallback">Disable version fallback</string>
     <string name="masque_detour_handshake_only">Change the region through the server, send the traffic directly</string>
-    <string name="masque_detour_handshake_only_sum">For a “server → WARP” chain: sites see the server\'s region while the traffic goes directly at your own speed. Needs HTTP/3 and a server that passes UDP</string>
+    <string name="masque_detour_handshake_only_sum">For a “server → WARP” chain: sites see the server\'s region while the traffic goes directly at your own speed. Needs HTTP/3</string>
     <string name="masque_client_http2_connect_mode">HTTP/2 CONNECT mode</string>
     <string name="masque_client_connect_extended">Extended</string>
     <string name="masque_client_connect_plain">Plain</string>
@@ -2916,13 +2916,13 @@
     <string name="route_tester_steps">Matched rules</string>
     <string name="route_tester_rule">Rule %1$d</string>
     <string name="route_tester_rule_named">“%1$s”</string>
-    <string name="route_tester_xray_bridge">Xray bridge (Throne)</string>
-    <string name="route_tester_sniff">Sniff (Throne)</string>
-    <string name="route_tester_resolve">Domain resolve (Throne)</string>
-    <string name="route_tester_dns_hijack">DNS hijack (Throne)</string>
-    <string name="route_tester_dns_in_guard">DNS inbound guard (Throne)</string>
+    <string name="route_tester_xray_bridge">Xray bridge (Rawline)</string>
+    <string name="route_tester_sniff">Sniff (Rawline)</string>
+    <string name="route_tester_resolve">Domain resolve (Rawline)</string>
+    <string name="route_tester_dns_hijack">DNS hijack (Rawline)</string>
+    <string name="route_tester_dns_in_guard">DNS inbound guard (Rawline)</string>
     <string name="route_tester_adblock" translatable="false">AdBlock</string>
-    <string name="route_tester_block_final">Block the rest (Throne)</string>
+    <string name="route_tester_block_final">Block the rest (Rawline)</string>
     <string name="route_tester_action_route_to">Route to %1$s</string>
     <string name="route_tester_action_bypass_to">Bypass to %1$s</string>
     <string name="route_tester_action_route_options">Route options</string>

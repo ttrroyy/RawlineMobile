@@ -1259,7 +1259,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     usesServer && usesPsiphon ->
                         "Рукопожатие и трафик: вы → сервер → Psiphon ($psiphonRegion) → Cloudflare WARP\nМедленнее, но скрывает ваш IP даже от Cloudflare$savedNote"
                     usesServer && direct ->
-                        "Рукопожатие: вы → сервер → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион как у сервера, напрямую). Нужен сервер с UDP."
+                        "Рукопожатие: вы → сервер → Cloudflare WARP\nТрафик: вы → Cloudflare WARP (регион как у сервера, напрямую)."
                     usesServer && isMasqueMode ->
                         "Рукопожатие и трафик: вы → сервер → Cloudflare WARP\nРегион как у сервера, весь трафик идёт через него.$savedNote"
                     usesServer ->

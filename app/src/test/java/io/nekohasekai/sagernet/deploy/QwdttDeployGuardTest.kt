@@ -11,6 +11,27 @@ class QwdttDeployGuardTest {
         assertNull(DeployProtocol.qwdttForeign("sudo: a password is required"))
         assertTrue(DeployProtocol.qwdttForeignProbe("/tmp/root'x").startsWith("p='/tmp/root'\"'\"'x'\n"))
     }
+    @Test fun wdttPlusLeavesQwdttAlone() = kotlinx.coroutines.runBlocking {
+        fun ops(answer: String, seen: MutableList<String> = mutableListOf()) = WdttPlusDeployOps { command, _ ->
+            seen += command
+            when {
+                "WDTT_QWDTT_KEPT" in command -> "WDTT_QWDTT_KEPT=/var/backups/rawline-qwdtt-access"
+                "WDTT_QWDTT=server" in command -> "WDTT_QWDTT=$answer"
+                else -> listOf("STANDALONE_MANAGED", "ANDROID_DEPLOY_MANAGED", "LEGACY_ANDROID_DEPLOY_CANDIDATE", "ANDROID_DATA_PRESERVED",
+                    "INCOMPLETE_ANDROID_DEPLOY_CANDIDATE", "INSTALL_TRACE").joinToString("\n") { "WDTT_$it=0" }
+            }
+        }
+        val refusal = runCatching { ops("server").withoutQwdtt(DeploymentOwnership.LegacyAndroidDeploy, true) }.exceptionOrNull()
+        assertEquals(DeployProtocol.WDTT_PLUS_QWDTT_REFUSAL, refusal?.message)
+        assertEquals(DeploymentOwnership.NoInstall, ops("left").withoutQwdtt(DeploymentOwnership.IncompleteAndroidDeploy, true))
+        assertEquals(DeploymentOwnership.IncompleteAndroidDeploy, ops("left").withoutQwdtt(DeploymentOwnership.IncompleteAndroidDeploy, false))
+        assertEquals(DeploymentOwnership.LegacyAndroidDeploy, ops("none").withoutQwdtt(DeploymentOwnership.LegacyAndroidDeploy, true))
+        assertNotNull(runCatching { ops("?").withoutQwdtt(DeploymentOwnership.LegacyAndroidDeploy, true) }.exceptionOrNull())
+        val asked = mutableListOf<String>()
+        assertEquals(DeploymentOwnership.AndroidDeploy, ops("server", asked).withoutQwdtt(DeploymentOwnership.AndroidDeploy, true))
+        assertTrue(asked.isEmpty())
+        assertTrue(DeployProtocol.wdttPlusQwdttProbe().contains("\n  printf 'WDTT_QWDTT=left\\n'\n"))
+    }
     @Test fun guardedInstallKeepsTheOldServerUntilTheNewOneConfirms() {
         val script = DeployProtocol.qwdttGuardedInstall("env A=1 bash /tmp/deploy.sh install")
         assertTrue(script.contains("env A=1 bash /tmp/deploy.sh install 2>&1 | tee \"\$log\""))

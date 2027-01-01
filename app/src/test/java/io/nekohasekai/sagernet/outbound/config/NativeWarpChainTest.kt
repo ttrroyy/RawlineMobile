@@ -44,6 +44,11 @@ class NativeWarpChainTest {
         val masque=build(ssh,"masque")
         assertNull(masque.error)
         assertEquals(2,JsonInput.parseObject(masque.coreConfig).array("endpoints").filterIsInstance<JsonObject>().single().int("http_version"))
+        for(region in listOf("","DE")) {
+            val moved=app.rawline.mobile.outbound.types.Masque().apply { http_version=3;detour_handshake_only=true;handshake_region=region }
+            assertEquals("",WarpHop.adaptToTransport(moved,true))
+            assertEquals(3,moved.http_version)
+        }
         assertNull(build(Socks().apply { server="192.0.2.1";serverPort=1080 },"wireguard").error)
         val shadow=app.rawline.mobile.outbound.types.Shadowsocks()
         val tls=Hop(3,app.rawline.mobile.outbound.types.ShadowTls())

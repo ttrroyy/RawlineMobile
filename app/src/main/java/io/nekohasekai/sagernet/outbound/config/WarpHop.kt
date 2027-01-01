@@ -58,6 +58,8 @@ object WarpHop {
         if (warp is WireGuard) return TCP_ONLY_ERROR
         // Psiphon needs only TCP from the server, and plain HTTP/2 would go past it and lose the region.
         if (warp is Masque && warp.handshake_region.isNotEmpty()) return ""
+        // Through the server goes only the handshake, which the core puts inside TCP where UDP does not pass.
+        if (warp is Masque && warp.detour_handshake_only) return ""
         if (warp is Masque) { warp.http_version = 2; warp.disable_version_fallback = true }
         return ""
     }

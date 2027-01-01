@@ -36,6 +36,33 @@ object DeployProtocol {
     const val QWDTT_FOREIGN_REFUSAL = "На сервере установлен WDTT Plus или хранятся его ключи: установщик qWDTT использует те же файлы и удалил бы их. " +
         "Выберите другой VPS или сначала удалите WDTT Plus из Rawline, сохранив резервную копию"
 
+    /** Desktop wdttPlusQwdttProbe: a running qWDTT, or the access list its removal leaves, which WDTT Plus's probe takes for its own. */
+    fun wdttPlusQwdttProbe(prefix: String = ""): String = "p="+quote(prefix.trimEnd('/'))+"\n"+"""o="${'$'}p/var/lib/wdtt-server-installer"; unit="${'$'}p/etc/systemd/system/wdtt.service"; bin="${'$'}p/usr/local/bin/wdtt-server"
+conf="${'$'}p/etc/wdtt"; db="${'$'}conf/passwords.json"
+if [ -f "${'$'}unit" ] && [ ! -L "${'$'}unit" ] &&
+   grep -Eq '^ExecStart=/usr/local/bin/wdtt-server .*-admin-token-file /etc/wdtt/admin.token' "${'$'}unit"; then
+  printf 'WDTT_QWDTT=server\n'
+elif [ ! -e "${'$'}o/ownership" ] && [ ! -L "${'$'}o/ownership" ] && [ ! -e "${'$'}o/transaction" ] && [ ! -L "${'$'}o/transaction" ] &&
+   [ ! -e "${'$'}unit" ] && [ ! -L "${'$'}unit" ] && [ ! -e "${'$'}bin" ] && [ ! -L "${'$'}bin" ] &&
+   [ -d "${'$'}conf" ] && [ ! -L "${'$'}conf" ] && [ -f "${'$'}db" ] && [ ! -L "${'$'}db" ] && ! grep -q '"main_password"' "${'$'}db" &&
+   [ -z "${'$'}(find "${'$'}conf" -mindepth 1 ! -path "${'$'}db" -print -quit 2>/dev/null || echo unreadable)" ]; then
+  printf 'WDTT_QWDTT=left\n'
+else
+  printf 'WDTT_QWDTT=none\n'
+fi"""
+    fun wdttPlusQwdtt(output: String): String? = Regex("""(?m)^WDTT_QWDTT=(server|left|none)\s*$""").find(output)?.groupValues?.get(1)
+    /** Desktop wdttPlusMoveQwdttAccess: that list goes aside under /var/backups, nothing is deleted. */
+    fun wdttPlusMoveQwdttAccess(prefix: String = ""): String = "p="+quote(prefix.trimEnd('/'))+"\n"+"""set -e
+keep="${'$'}p/var/backups/rawline-qwdtt-access"; to="${'$'}keep"; n=1
+while [ -e "${'$'}to" ] || [ -L "${'$'}to" ]; do n=${'$'}((n+1)); to="${'$'}keep.${'$'}n"; done
+mkdir -p "${'$'}p/var/backups"; mkdir -m 700 "${'$'}to"
+mv "${'$'}p/etc/wdtt/passwords.json" "${'$'}to/passwords.json"
+rmdir "${'$'}p/etc/wdtt"
+printf 'WDTT_QWDTT_KEPT=%s\n' "${'$'}to""""
+    fun wdttPlusQwdttKept(output: String): String? = Regex("""(?m)^WDTT_QWDTT_KEPT=(\S+)\s*$""").find(output)?.groupValues?.get(1)
+    const val WDTT_PLUS_QWDTT_REFUSAL = "На сервере установлен qWDTT: WDTT Plus использует те же файлы и заменил бы его. " +
+        "Выберите другой VPS или сначала удалите qWDTT из Rawline"
+
     /**
      * Desktop qwdttGuardedInstall: qWDTT's deploy.sh stops and deletes the running server before the new one is ready, so
      * the old unit, binary and /etc/wdtt are copied first and put back (and started) unless WDTT_DEPLOY_OK appears.

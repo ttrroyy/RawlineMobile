@@ -30,8 +30,23 @@ internal class WdttPlusDeployOps(private val run: suspend (String, Long) -> Stri
     suspend fun ownership(): DeploymentOwnership =
         deploymentOwnershipFromProbe(exec(standaloneInstallerOwnershipProbeScript(), 15_000L))
 
+    /** Rawline: qWDTT keeps its server in the same files. A running one is refused; with [install] the list a removed one left goes aside. */
+    suspend fun withoutQwdtt(found: DeploymentOwnership, install: Boolean): DeploymentOwnership {
+        if (found != DeploymentOwnership.LegacyAndroidDeploy && found != DeploymentOwnership.IncompleteAndroidDeploy) return found
+        when (DeployProtocol.wdttPlusQwdtt(exec(DeployProtocol.wdttPlusQwdttProbe(), 15_000L))) {
+            "none" -> return found
+            "server" -> throw IllegalStateException(DeployProtocol.WDTT_PLUS_QWDTT_REFUSAL)
+            "left" -> if (!install) return found
+            else -> throw IllegalStateException("не удалось безопасно проверить владельца установки. Изменяющая операция остановлена.")
+        }
+        checkNotNull(DeployProtocol.wdttPlusQwdttKept(execChecked(DeployProtocol.wdttPlusMoveQwdttAccess(), 15_000L))) {
+            "Не удалось перенести список доступов удалённого qWDTT из /etc/wdtt. Установка не начата"
+        }
+        return ownership()
+    }
+
     suspend fun assertAndroidDeployMayManageServer(operation: String) {
-        when (ownership()) {
+        when (withoutQwdtt(ownership(), install = false)) {
             DeploymentOwnership.AndroidDeploy,
             DeploymentOwnership.PreservedAndroidData -> Unit
             DeploymentOwnership.StandaloneInstaller -> throw IllegalStateException(
