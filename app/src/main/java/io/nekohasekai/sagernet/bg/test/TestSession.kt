@@ -384,7 +384,15 @@ internal class TestSession(
         onUrlStored?.let { hook -> stored.forEach { profile -> runCatching { hook(profile) }.onFailure { Logs.w(it) } } }
         for (result in scoped) {
             val latency = if (result.measured) latencyCode(result.latency, result.error, result.connectOnly) else 0
-            if (result.connectOnly) {
+            val again = !urlReported.add(result.profileId)
+            if (latency == ProxyEntity.LATENCY_STALLED) {
+                // Counted as passed a moment ago, unless only the last verdict was handed over.
+                if (again) {
+                    ok.decrementAndGet()
+                    failed.incrementAndGet()
+                    notification.changed()
+                } else counted(success = false, failure = true)
+            } else if (result.connectOnly) {
                 failed.decrementAndGet()
                 ok.incrementAndGet()
                 notification.changed()
@@ -395,6 +403,8 @@ internal class TestSession(
             notifyClient { it.onUrlResult(result.profileId, latency, if (result.connectOnly) "" else result.error) }
         }
     }
+
+    private val urlReported: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** The running connection's URL test is shown, never stored; its error is logged (mainwindow_view.cpp:446-448). */
     fun reportCurrentUrl(result: ProbeResult) {

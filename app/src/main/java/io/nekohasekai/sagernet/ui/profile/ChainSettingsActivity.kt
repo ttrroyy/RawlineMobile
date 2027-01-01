@@ -267,7 +267,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
 
     private fun stepLatencyText(result: ChainStepResult): String =
         if (result.latency == ProxyEntity.LATENCY_CONNECT_ONLY) getString(R.string.test_connect_ok)
-        else getString(R.string.test_panel_ms, result.latency)
+        else TestFormat.latency(this, result.latency)
 
     private fun aloneNote(result: ChainStepResult?): String = when {
         result == null -> ""

@@ -6,6 +6,8 @@ import app.rawline.mobile.outbound.types.AutoSelector
 import app.rawline.mobile.outbound.types.Chain
 import app.rawline.mobile.outbound.types.Custom
 import app.rawline.mobile.outbound.types.Socks
+import app.rawline.mobile.outbound.types.WireGuard
+import app.rawline.mobile.outbound.types.WireGuardPeer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -95,6 +97,44 @@ class SelectorChainTest {
         assertTrue((firstMembers.toSet() intersect secondMembers.toSet()).isEmpty())
         for (tag in firstMembers) assertEquals("", outbounds.getValue(tag).string("detour"))
         for (tag in secondMembers) assertEquals("auto-selector-0", outbounds.getValue(tag).string("detour"))
+        assertEquals(listOf(101L, 102L), result.autoSelectors.map { it.selectorId })
+        // The status and the ranking follow the entry selector, the only one whose members dial out directly.
+        assertEquals(101L, requireNotNull(result.autoSelector).selectorId)
+        assertEquals(listOf(false, true), result.autoSelectors.map { it.upstream })
+    }
+
+    @Test fun oneWireGuardServerRunsInOneSelectorOnly() {
+        val shared = WireGuard().apply {
+            server = "198.51.100.9"
+            serverPort = 51820
+            private_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+            address = mutableListOf("10.0.0.2/32")
+            peer = WireGuardPeer().also {
+                it.public_key = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+                it.address = "198.51.100.9"
+                it.port = 51820
+            }
+        }
+        val m1 = socks(11)
+        val m2 = socks(12)
+        val profiles = mapOf(
+            11L to m1, 12L to m2, 13L to shared,
+            101L to AutoSelector().apply { gids = mutableListOf(1) }, 102L to AutoSelector().apply { gids = mutableListOf(2) },
+            200L to Chain().apply { list.addAll(listOf(101L, 102L)) },
+        )
+        val routing = RoutingInput(
+            RoutingInput.DEFAULT.profile, RoutingInput.DEFAULT.catalog,
+            SelectorStore { gid ->
+                when (gid) {
+                    1L -> SelectorGroup(1, "G1", -1, -1, null, null, listOf(SelectorMember(11, m1, 0, 0, ""), SelectorMember(13, shared, 0, 0, "")))
+                    2L -> SelectorGroup(2, "G2", -1, -1, null, null, listOf(SelectorMember(12, m2, 0, 0, ""), SelectorMember(13, shared, 0, 0, "")))
+                    else -> null
+                }
+            },
+        )
+        val result = ConfigGenerator(ProfileProvider(profiles::get), GeneratorSettings(), routing = routing).build(200L)
+        assertEquals(result.error, true, result.ok)
+        assertEquals(listOf(setOf(11L, 13L), setOf(12L)), result.autoSelectors.map { it.memberIds.toSet() })
     }
 
     @Test fun chainSupportsMultipleXrayFullConfigsAndSelectors() {

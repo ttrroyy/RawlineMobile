@@ -36,6 +36,8 @@ class GeneratedConfig(
     @JvmField val error: String?,
     @JvmField val involvedProfileIds: Set<Long> = emptySet(),
     @JvmField val autoSelector: AutoSelectorBuild? = null,
+    /** Every auto-selector of a chain from its entry to its exit; [autoSelector] is the first of them. */
+    @JvmField val autoSelectors: List<AutoSelectorBuild> = listOfNotNull(autoSelector),
     @JvmField val carrierPlans: List<app.rawline.mobile.bg.carrier.CarrierPlan> = emptyList(),
     @JvmField val routeRuleOrigins: List<RouteRuleOrigin> = emptyList(),
     @JvmField val outboundNames: Map<String, String> = emptyMap(),

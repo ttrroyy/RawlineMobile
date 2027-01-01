@@ -184,7 +184,7 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     var isXrayNeeded = false
     var tunIPv4Cidr: String? = null
     val xrayFullConfigs = ArrayList<String>()
-    var autoSelector: AutoSelectorBuild? = null
+    val autoSelectors = ArrayList<AutoSelectorBuild>()
 
     val failed: Boolean get() = error.isNotEmpty()
 

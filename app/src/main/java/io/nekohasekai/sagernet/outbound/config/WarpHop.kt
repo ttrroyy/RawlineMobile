@@ -82,7 +82,7 @@ object WarpHop {
     internal fun carriesQuic(hop: Outbound): Boolean = hop.type in QUIC || runsOverUdp(hop.exportToJson())
 
     /** Whether a hop puts UDP inside its own TCP connection, so a stream-only hop below it is enough. */
-    private fun wrapsUdpInStream(hop: Outbound): Boolean {
+    internal fun wrapsUdpInStream(hop: Outbound): Boolean {
         val obj = hop.exportToJson()
         if (runsOverUdp(obj)) return false
         if (hop.isXray() || (hop.type !in DATAGRAM && hop.type != "shadowsocks")) return true

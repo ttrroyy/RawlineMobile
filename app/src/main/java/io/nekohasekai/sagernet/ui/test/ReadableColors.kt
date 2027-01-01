@@ -77,6 +77,7 @@ internal class LatencyColors private constructor(
     @ColorInt
     fun of(latency: Int): Int = when {
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> info
+        latency == ProxyEntity.LATENCY_STALLED -> warning
         latency < 0 -> muted
         latency == 0 -> 0
         latency <= 100 -> success

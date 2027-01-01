@@ -65,6 +65,8 @@ object AutoSelectorRuntime {
         val selectorName: String,
         /** Member profile id -> display name. */
         val names: Map<Long, String>,
+        /** The selectors further down a chain: watched only for a pool that died, the status shows the first one. */
+        val later: List<Later> = emptyList(),
     ) {
         var monitor: Job? = null
 
@@ -73,6 +75,10 @@ object AutoSelectorRuntime {
         var sample: AutoSelectorCore.Sample? = null
         var exhaustedSinceMs = 0L
         var lastHealthPersistMs = System.currentTimeMillis()
+    }
+
+    private class Later(val build: AutoSelectorBuild, val core: AutoSelectorCore) {
+        var exhaustedSinceMs = 0L
     }
 
     /** [sweep] is the token of the sweep that shows it. */
@@ -164,7 +170,11 @@ object AutoSelectorRuntime {
             val started = AutoSelectorProfiles.writes.withLock {
                 val selector = AutoSelectorProfiles.load(build.selectorId)
                 val selectorName = selector?.displayName().orEmpty().ifEmpty { proxy.profile.displayName() }
-                val attaching = Run(service, proxy, build, AutoSelectorCore(box, build.groupTag), selectorName, names)
+                val later = proxy.config.autoSelectors.drop(1)
+                val attaching = Run(
+                    service, proxy, build, AutoSelectorCore(box, build.groupTag), selectorName, names,
+                    later.map { Later(it, AutoSelectorCore(box, it.groupTag)) },
+                )
                 val attached = synchronized(lock) {
                     if (startedProxy !== proxy) return@synchronized false
                     run?.monitor?.cancel()
@@ -172,13 +182,16 @@ object AutoSelectorRuntime {
                     true
                 }
                 if (!attached) return@launch
-                if (selector != null) {
-                    val now = System.currentTimeMillis() / 1000
-                    selector.lastBuilt = build.memberIds.toMutableList()
-                    selector.lastBuiltAt = now
-                    selector.recordHistory(build.memberIds, names, now)
-                    AutoSelectorProfiles.save(build.selectorId, selector)
-                    Logs.i("[Auto selector] Running the best ${build.memberIds.size} of ${selector.pool.size} ranked profiles.")
+                val now = System.currentTimeMillis() / 1000
+                for (built in (listOf(build) + later).distinctBy { it.selectorId }) {
+                    val ran = (if (built === build) selector else AutoSelectorProfiles.load(built.selectorId)) ?: continue
+                    val memberNames = if (built === build) names
+                    else ProfileManager.getProfiles(built.memberIds).associate { it.id to it.outbound?.displayName().orEmpty() }
+                    ran.lastBuilt = built.memberIds.toMutableList()
+                    ran.lastBuiltAt = now
+                    ran.recordHistory(built.memberIds, memberNames, now)
+                    AutoSelectorProfiles.save(built.selectorId, ran)
+                    Logs.i("[Auto selector] Running the best ${built.memberIds.size} of ${ran.pool.size} ranked profiles.")
                 }
                 attaching
             }
@@ -267,7 +280,11 @@ object AutoSelectorRuntime {
 
     /** The editor's "Use automatic" (edit_autoselector.cpp:35-49): a running core holds its own copy of the pin. */
     fun releasePin(selectorId: Long) {
-        if (current()?.build?.selectorId == selectorId) select(-1)
+        val run = current() ?: return
+        if (run.build.selectorId == selectorId) select(-1)
+        for (later in run.later) if (later.build.selectorId == selectorId) {
+            scope.launch(Dispatchers.IO) { runCatching { later.core.select("") }.onFailure { Logs.w(it) } }
+        }
     }
 
     /** AutoSelectorMonitor::RequestRecheck: the core re-probes every member now. */
@@ -324,7 +341,7 @@ object AutoSelectorRuntime {
                     if (prunedPool || prunedBuilt) AutoSelectorProfiles.save(id, selector)
                     selector to prunedBuilt
                 } ?: continue
-                if (running == null || running.build.selectorId != id) continue
+                if (running == null || (running.build.selectorId != id && running.later.none { it.build.selectorId == id })) continue
                 // A replaced member keeps its id, so only the disturbed set spots it.
                 if (prunedBuilt || selector.lastBuilt.any { it in disturbedSet }) restart = true
                 // Servers the update added: a balancer has to take them into its rotation, not only replace lost ones.
@@ -344,14 +361,14 @@ object AutoSelectorRuntime {
     }
 
     /** on_auto_selector_exhausted (mainwindow_autoselector.cpp:67-82) behind the monitor's network check. */
-    private fun onExhausted(run: Run) {
+    private fun onExhausted(run: Run, build: AutoSelectorBuild = run.build) {
         if (SagerNet.underlyingNetwork == null) {
             Logs.w("[Auto selector] Every profile is failing, but this device has no network connection — keeping the current pool.")
             return
         }
-        if (run.build.upstream) {
+        if (build.upstream) {
             scope.launch(Dispatchers.IO) {
-                val demoted = AutoSelectorProfiles.writes.withLock { AutoSelectorProfiles.demoteLastBuilt(run.build.selectorId) }
+                val demoted = AutoSelectorProfiles.writes.withLock { AutoSelectorProfiles.demoteLastBuilt(build.selectorId) }
                 if (!demoted) return@launch
                 Logs.w(
                     "[Auto selector] Every running profile stopped working through the hops in front of it — rebuilding " +
@@ -518,7 +535,7 @@ object AutoSelectorRuntime {
                     Logs.w(e)
                     null
                 }
-                if (sample != null) onSample(run, sample)
+                if (sample != null) onSample(run, sample, run.later.map { runCatching { it.core.sample() }.getOrNull() })
                 withTimeoutOrNull(if (screenOn?.value == false) POLL_SCREEN_OFF_MS else POLL_MS) { run.kick.receive() }
             }
         }
@@ -529,10 +546,16 @@ object AutoSelectorRuntime {
     }
 
     /** AutoSelectorMonitor::poll after the read: the exhausted-pool rule and the PersistHealth schedule. */
-    private fun onSample(run: Run, sample: AutoSelectorCore.Sample) {
+    private fun onSample(run: Run, sample: AutoSelectorCore.Sample, laterSamples: List<AutoSelectorCore.Sample?>) {
+        // "untested" counts as usable: it has not failed, only not been reached. "suspect" and "stalled" pass the probes
+        // a re-rank would repeat.
+        fun usableIn(of: AutoSelectorCore.Sample) = of.members.count {
+            it.isUsable || it.state == AutoSelectorStatus.STATE_UNTESTED ||
+                it.state == AutoSelectorStatus.STATE_SUSPECT || it.state == AutoSelectorStatus.STATE_STALLED
+        }
         val now = System.currentTimeMillis()
         val idle = run.service.data.idlePaused(run.core.box)
-        var exhausted = false
+        var exhausted: AutoSelectorBuild? = null
         var persist = false
         synchronized(lock) {
             if (this.run !== run) return
@@ -544,12 +567,7 @@ object AutoSelectorRuntime {
                 }
                 runOnMainDispatcher { ExitIp.refresh() }
             }
-            // "untested" counts as usable: it has not failed, only not been reached. "suspect" and "stalled" pass the probes
-            // a re-rank would repeat.
-            val usable = sample.members.count {
-                it.isUsable || it.state == AutoSelectorStatus.STATE_UNTESTED ||
-                    it.state == AutoSelectorStatus.STATE_SUSPECT || it.state == AutoSelectorStatus.STATE_STALLED
-            }
+            val usable = usableIn(sample)
             // A suspended core (dropped Wi-Fi) must never count as an exhausted pool, nor one paused for device idle.
             val everythingDead = usable == 0 && sample.membersProbed > 0 && !sample.suspended && !idle &&
                 sample.phase != "starting"
@@ -558,23 +576,39 @@ object AutoSelectorRuntime {
             } else if (run.exhaustedSinceMs == 0L) {
                 run.exhaustedSinceMs = now
             }
-            if (run.exhaustedSinceMs != 0L && now - run.exhaustedSinceMs >= EXHAUSTED_GRACE_MS) {
-                if (lastRebuildRequestMs == 0L || now - lastRebuildRequestMs >= rebuildBackoffS * 1000L) {
-                    lastRebuildRequestMs = now
-                    rebuildBackoffS = if (rebuildBackoffS == 0) REBUILD_BACKOFF_MIN_S
-                    else minOf(rebuildBackoffS * 2, REBUILD_BACKOFF_MAX_S)
-                    run.exhaustedSinceMs = 0
-                    exhausted = true
+            fun claimRebuild(sinceMs: Long): Boolean {
+                if (sinceMs == 0L || now - sinceMs < EXHAUSTED_GRACE_MS) return false
+                if (lastRebuildRequestMs != 0L && now - lastRebuildRequestMs < rebuildBackoffS * 1000L) return false
+                lastRebuildRequestMs = now
+                rebuildBackoffS = if (rebuildBackoffS == 0) REBUILD_BACKOFF_MIN_S
+                else minOf(rebuildBackoffS * 2, REBUILD_BACKOFF_MAX_S)
+                return true
+            }
+            if (claimRebuild(run.exhaustedSinceMs)) {
+                run.exhaustedSinceMs = 0
+                exhausted = run.build
+            }
+            var laterDead = false
+            for ((later, state) in run.later.zip(laterSamples)) {
+                // Behind a dead first selector nothing can answer, which says nothing about these members.
+                val dead = state != null && !everythingDead && !idle && usableIn(state) == 0 && state.membersProbed > 0 &&
+                    !state.suspended && state.phase != "starting"
+                if (!dead) later.exhaustedSinceMs = 0
+                else if (later.exhaustedSinceMs == 0L) later.exhaustedSinceMs = now
+                laterDead = laterDead || dead
+                if (claimRebuild(later.exhaustedSinceMs)) {
+                    later.exhaustedSinceMs = 0
+                    exhausted = later.build
                 }
             }
-            if (usable > 0) rebuildBackoffS = 0
+            if (usable > 0 && !laterDead) rebuildBackoffS = 0
             persist = now - run.lastHealthPersistMs >= HEALTH_PERSIST_MS
         }
         // Nothing shows it while the screen is off, and a frozen UI process would only pile the callbacks up; the
         // screen coming on polls and publishes at once.
         if (run.service.data.notification?.screenOn?.value != false) publish()
         if (persist) persistHealth(run)
-        if (exhausted) onExhausted(run)
+        exhausted?.let { onExhausted(run, it) }
     }
 
     /** AutoSelectorMonitor::PersistHealth of the last sample. */

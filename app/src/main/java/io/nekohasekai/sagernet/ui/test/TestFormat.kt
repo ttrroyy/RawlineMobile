@@ -41,7 +41,12 @@ internal object TestFormat {
 
     fun bytes(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
 
-    fun latency(context: Context, ms: Int): String = context.getString(R.string.test_panel_ms, ms)
+    fun latency(context: Context, ms: Int): String = when (ms) {
+        ProxyEntity.LATENCY_STALLED -> context.getString(R.string.test_stalls)
+        ProxyEntity.LATENCY_CONNECT_ONLY -> context.getString(R.string.test_connect_ok)
+        -1 -> context.getString(R.string.unavailable)
+        else -> context.getString(R.string.test_panel_ms, ms)
+    }
 
     /** "0:38", "12:05", "1:02:03". */
     fun clock(ms: Long): String {

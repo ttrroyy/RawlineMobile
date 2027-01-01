@@ -54,6 +54,14 @@ func StartScopedURLTest(current *Instance, platform PlatformInterface, request *
 				handler.OnResult(result.Tag, 0, errorString(result.Error))
 			}
 		}
+		if request.CheckStall {
+			probe.CheckStalls(ctx, env.box, results)
+			for _, result := range results {
+				if result.Stalled {
+					handler.OnResult(result.Tag, StalledLatency, "")
+				}
+			}
+		}
 		for _, tag := range request.vpnEndpointTags {
 			if failed[tag] && ctx.Err() == nil {
 				connected, state, failure := vpnEndpointVerdict(env.box, tag)

@@ -6,7 +6,9 @@ import app.rawline.mobile.outbound.BuildResult
 import app.rawline.mobile.outbound.Outbound
 import app.rawline.mobile.outbound.QtStrings
 import app.rawline.mobile.outbound.SecurityInfo
+import app.rawline.mobile.outbound.common.Ech
 import app.rawline.mobile.outbound.common.Tls
+import app.rawline.mobile.outbound.import.ClashProxy
 import app.rawline.mobile.outbound.json.JsonArray
 import app.rawline.mobile.outbound.json.JsonNull
 import app.rawline.mobile.outbound.json.JsonObject
@@ -172,6 +174,38 @@ class Naive : Outbound("naive") {
         return url.build()
     }
 
+    /** naive::ParseFromClash. */
+    override fun parseFromClash(node: JsonObject): Boolean {
+        val proxy = ClashProxy(node)
+        if (proxy.type != "naive") return false
+        baseParseFromClash(proxy)
+        username = proxy.string("username")
+        password = proxy.string("password")
+        val protocol = proxy.string("protocol").trim().lowercase()
+        // mihomo's http is naive without TLS, which the core refuses.
+        if (protocol !in listOf("", "https", "quic")) {
+            ParseDiag.error("protocol", vtr(R.string.validation_naive_protocol), protocol)
+            return false
+        }
+        quic = protocol == "quic"
+        insecure_concurrency = maxOf(0, proxy.int("insecure-concurrency"))
+        extra_headers = parseHeaderLines(proxy.string("extra-headers"))
+        uot = proxy.bool("udp-over-tcp")
+        tls.enabled = true
+        tls.server_name = proxy.string("sni").ifEmpty { proxy.string("servername") }.ifEmpty { proxy.string("server") }
+        val ca = proxy.string("ca-str").ifEmpty { proxy.string("ca") }.trim()
+        if (ca.isNotEmpty()) tls.certificate = ArrayList(ca.split('\n'))
+        val ech = proxy.obj("ech-opts")
+        if (ech.bool("enable")) {
+            val config = ech.string("config").replace("\r", "").replace("\n", "").trim()
+            // Without a config the core fetches it as the HTTPS record of this name.
+            if (config.isNotEmpty()) tls.ech.config = Ech.normalizeConfig(listOf(config))
+            else tls.ech.serverName = ech.string("query-server-name").trim()
+            tls.ech.enabled = true
+        }
+        return true
+    }
+
     /** naive.cpp:162-178: `tls` is the filtered TLS block, fragment kept. */
     override fun exportToJson(): JsonObject {
         val obj = JsonObject()
@@ -258,8 +292,10 @@ class Naive : Outbound("naive") {
         // naive.cpp parseExtraHeaders reads the FullyEncoded item, turns every '+' into a space (form encoding, as Husi
         // writes it) and percent-decodes; on the PrettyDecoded item the same '+' rule holds because a %2B escape is kept
         // there while a literal '+' is not, so decoding that form is equivalent
-        private fun parseExtraHeaders(q: LinkQuery): MutableList<String> {
-            val text = LinkCodec.decodeFully(q.value("extra-headers").replace('+', ' '))
+        private fun parseExtraHeaders(q: LinkQuery): MutableList<String> =
+            parseHeaderLines(LinkCodec.decodeFully(q.value("extra-headers").replace('+', ' ')))
+
+        private fun parseHeaderLines(text: String): MutableList<String> {
             val pairs = ArrayList<String>()
             for (rawLine in QtStrings.splitSkipEmpty(text, "\n")) {
                 val line = if (rawLine.endsWith('\r')) rawLine.dropLast(1) else rawLine

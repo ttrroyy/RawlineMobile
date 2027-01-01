@@ -96,7 +96,7 @@ abstract class BoxInstance(
     }
 
     protected open suspend fun loadConfig() {
-        box = Mobile.newInstance(CoreRuntime.platform, core.toStartOptions(config.autoSelector))
+        box = Mobile.newInstance(CoreRuntime.platform, core.toStartOptions(config.autoSelectors))
     }
 
     open suspend fun init() {
@@ -314,7 +314,7 @@ class LocalDnsFailedException(val servers: String, cause: Throwable) : Exception
 /** A start that failed on a remote rule-set without a cached copy that could not be downloaded. */
 class RuleSetDownloadFailedException(cause: Throwable) : Exception(cause.message, cause)
 
-internal fun CoreConfig.toStartOptions(autoSelector: AutoSelectorBuild? = null): StartOptions = StartOptions().apply {
+internal fun CoreConfig.toStartOptions(autoSelectors: List<AutoSelectorBuild> = emptyList()): StartOptions = StartOptions().apply {
     this@toStartOptions.xrayConfig?.let(app.rawline.mobile.bg.carrier.VpnListenerPolicy::checkXray)
     this@toStartOptions.xrayFullConfigs.forEach(app.rawline.mobile.bg.carrier.VpnListenerPolicy::checkXray)
     coreConfig = this@toStartOptions.coreConfig
@@ -324,9 +324,9 @@ internal fun CoreConfig.toStartOptions(autoSelector: AutoSelectorBuild? = null):
     this@toStartOptions.xrayFullConfigs.forEach(::addXrayFullConfig)
     // mainwindow_profile_lifecycle.cpp:231-239: the idle window must outlast the probe interval, or the sidecar
     // restarts every round; full configs stay resident (0).
-    if (autoSelector != null && (needXray || this@toStartOptions.xrayFullConfigs.isNotEmpty())) {
+    if (autoSelectors.isNotEmpty() && (needXray || this@toStartOptions.xrayFullConfigs.isNotEmpty())) {
         xrayLazyStart = true
-        xrayIdleSeconds = maxOf(120, autoSelector.intervalSec * 2)
+        xrayIdleSeconds = maxOf(120, autoSelectors.maxOf { it.intervalSec } * 2)
         xrayFullIdleSeconds = 0
     }
 }

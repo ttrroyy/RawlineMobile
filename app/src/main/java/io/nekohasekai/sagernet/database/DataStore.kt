@@ -344,6 +344,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     // testing
     var testUrl by SettingsRegistry.TEST_URL
     var urlTestTimeoutMs by SettingsRegistry.URL_TEST_TIMEOUT_MS
+    var urlTestCheckStall by SettingsRegistry.URL_TEST_CHECK_STALL
     var relayTestTimeoutMs by SettingsRegistry.RELAY_TEST_TIMEOUT_MS
     var testConcurrent by SettingsRegistry.TEST_CONCURRENT
     var directTestUrl by SettingsRegistry.DIRECT_TEST_URL

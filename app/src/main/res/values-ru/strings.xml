@@ -1260,6 +1260,9 @@
     <string name="subs_too_many_redirects">Слишком много редиректов</string>
     <string name="subs_unknown_action">Неизвестное действие группы: %1$s</string>
     <string name="subs_working_kept">Работает, поэтому сохранён вместо удаления:\n%1$s</string>
+    <string name="test_stalls">Зависает</string>
+    <string name="url_test_check_stall">Находить зависающие серверы</string>
+    <string name="url_test_check_stall_sum">После успешной проверки загружать ещё 32 КБ: некоторые сети замораживают соединение примерно после 16 КБ</string>
     <string name="test_connect_ok">Подключение ОК</string>
     <string name="test_engine_fg_busy">Работаем в фоне…</string>
     <string name="test_engine_fg_subscriptions">Обновление подписок…</string>
@@ -2365,6 +2368,7 @@
     <string name="validation_masque_address_required">Нужен хотя бы один локальный адрес, например 10.0.0.2/32.</string>
     <string name="validation_naive_extra_headers_format">Записывайте каждый заголовок как Name=\"value\", например X-Username=\"user\" X-Password=\"pass\".</string>
     <string name="validation_naive_header_name">Заголовок «%1$s»: %2$s</string>
+    <string name="validation_naive_protocol">Поддерживаются только протоколы https и quic, поэтому к этому серверу не подключиться.</string>
     <string name="validation_naive_header_line">Строка заголовка без имени и двоеточия проигнорирована; записывайте каждую строку как Name: value.</string>
     <string name="validation_trusttunnel_client_random">Используйте от 1 до 32 байт в hex, при желании с /маской той же длины, например a0b0/f0f0.</string>
     <string name="validation_trusttunnel_credentials">TrustTunnel нужны и имя пользователя, и пароль.</string>

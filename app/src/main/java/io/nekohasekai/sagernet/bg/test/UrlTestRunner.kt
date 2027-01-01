@@ -98,7 +98,7 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
         val accepting = AtomicBoolean(true)
         val timeout = probeTimeoutMs(probe, batch)
         try {
-            awaitScopedUrlProbe(urlProbeBudgetMs(probe.profileIds.size, session.options.concurrency, timeout)) { done ->
+            awaitScopedUrlProbe(urlProbeBudgetMs(probe.profileIds.size, session.options.concurrency, timeout) + STALL_CHECK_MS) { done ->
                 startScoped(probe, batch, { if (accepting.get()) emit(it) }, done)
             }
         } catch (_: ProbeDeadlineExceeded) {
@@ -120,6 +120,8 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             // As on the desktop: the configured timeout, and the core gives the unmeasured first request 5 s more for the tunnel.
             timeoutMs = probeTimeoutMs(probe, batch)
             maxConcurrency = session.options.concurrency
+            // A tunnel through a call is no place for extra load.
+            checkStall = probe.carrierPlans.isEmpty() && DataStore.urlTestCheckStall
         }
         // The probe box closes with the test, so the verdict is asked for up front (TestRunner.cpp:171-176).
         probe.tagsOf(batch.filter { it.isVpnProfile() }.mapTo(HashSet()) { it.id }).forEach(request::addVPNEndpointTag)

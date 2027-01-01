@@ -208,7 +208,8 @@ class ConfigGenerator @JvmOverloads constructor(
             tunIPv4Cidr = state.tunIPv4Cidr,
             error = null,
             involvedProfileIds = reads.ids,
-            autoSelector = state.autoSelector,
+            autoSelector = state.autoSelectors.firstOrNull(),
+            autoSelectors = state.autoSelectors.toList(),
             rootTproxy = if (settings.tproxyRoot) rootTproxyCapture(state) else null,
             carrierPlans = state.carrierPlans.values.toList(),
             optionalCarrierKeys = state.selectorCarriers.mapNotNull { state.carrierPlans[it]?.key }.toSet() -
@@ -1056,6 +1057,8 @@ class ConfigGenerator @JvmOverloads constructor(
         /** Bytes land on WARP or the exit hops rather than on a member. */
         val landsOnProxy: Boolean = false,
         val poolPrefix: String = Tags.POOL_CHAIN_PREFIX,
+        /** The hops of the chain's other segments, this selector's added once it is planned; null outside a chain. */
+        val takenHops: MutableList<Long>? = null,
     ) {
         /** Set when a member's outermost hop looks hostnames up via DNS rules. */
         var headsResolveViaDns = false
@@ -1131,6 +1134,8 @@ class ConfigGenerator @JvmOverloads constructor(
             return
         }
 
+        // The hops of every selector built so far: one WireGuard or MASQUE identity cannot run in two of them.
+        val takenHops = segments.filter { it.kind == 0 }.flatMapTo(ArrayList()) { it.ids }
         var prevTag = ""
         var prevResolvesViaDns = false
         var selectorIdx = 0
@@ -1151,7 +1156,7 @@ class ConfigGenerator @JvmOverloads constructor(
                         else -> hopTag(Tags.CHAIN_SELECTOR, selectorIdx)
                     }
                     val poolPrefix = if (totalSelectors == 1) Tags.POOL_CHAIN_PREFIX else "${Tags.POOL_CHAIN_PREFIX}$selectorIdx"
-                    val request = SelectorGroupRequest(groupTag, prevTag, prevResolvesViaDns, landsOnProxy = !isLast, poolPrefix = poolPrefix)
+                    val request = SelectorGroupRequest(groupTag, prevTag, prevResolvesViaDns, landsOnProxy = !isLast, poolPrefix = poolPrefix, takenHops = takenHops)
                     buildAutoSelectorGroup(state, chains, reads, sel, selId, plan, request)
                     if (state.failed) return
                     prevTag = groupTag
@@ -1240,6 +1245,11 @@ class ConfigGenerator @JvmOverloads constructor(
                 if (!viaUpstream && plannedMembers.none { it.runningTag == runningTag }) plannedMembers.add(PlannedMember(member, hopIds, MemberBridges(false, false, false), HopOrigin(selector, emptyList()), runningTag))
                 continue
             }
+            if (request.takenHops != null && hopIds.any { hop ->
+                    val outbound = reads.get(hop)
+                    outbound?.type in listOf("wireguard", "masque") &&
+                        request.takenHops.any { it == hop || WarpHop.sameIdentity(outbound, reads.get(it)) }
+                }) continue
             if (viaUpstream && (!chains.fitsBeforeUpstream(hopIds) ||
                     hopIds.any { reads.get(it) is app.rawline.mobile.bg.carrier.NativeCarrier })) continue
             if (reads.get(hopIds.first())?.let(chains::resolvesHostnamesViaDnsRules) == true) request.headsResolveViaDns = true
@@ -1257,6 +1267,7 @@ class ConfigGenerator @JvmOverloads constructor(
             val origin = HopOrigin(selector, listOf(ChainGroup(memberGroup.name, memberGroup.landingProxyId, memberGroup.frontProxyId)))
             plannedMembers.add(PlannedMember(member, hopIds, bridges, origin))
         }
+        plannedMembers.flatMapTo(request.takenHops ?: ArrayList()) { it.hopIds }
         // Preliminary validation may have prepared bridges for candidates that will never be emitted.
         state.carrierPlans.keys.retainAll(existingCarrierIds + plannedMembers.flatMap { it.hopIds })
         // One batch for every member: reserving per member can deal the same port twice.
@@ -1359,14 +1370,16 @@ class ConfigGenerator @JvmOverloads constructor(
             group["balance_interval"] = "${selector.balanceIntervalSec}s"
         }
         state.outbounds.add(group)
-        state.autoSelector = AutoSelectorBuild(
-            groupTag = groupTag,
-            selectorId = selectorId,
-            members = members,
-            rejected = rejected,
-            intervalSec = selector.intervalSec,
-            warp = request.landsOnProxy,
-            upstream = viaUpstream,
+        state.autoSelectors.add(
+            AutoSelectorBuild(
+                groupTag = groupTag,
+                selectorId = selectorId,
+                members = members,
+                rejected = rejected,
+                intervalSec = selector.intervalSec,
+                warp = request.landsOnProxy,
+                upstream = viaUpstream,
+            ),
         )
     }
 

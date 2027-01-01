@@ -30,6 +30,7 @@ import app.rawline.mobile.outbound.types.WireGuard
 import app.rawline.mobile.outbound.types.XrayVless
 import app.rawline.mobile.ui.json.engine.JsonTree
 import app.rawline.mobile.validation.Issue
+import app.rawline.mobile.outbound.link.Hosts
 import app.rawline.mobile.validation.ParseDiag
 import app.rawline.mobile.validation.Severity
 import app.rawline.mobile.validation.Validation
@@ -1244,7 +1245,20 @@ object ProfileImport {
             var outbound: Outbound? = null
             val parsed = ParseDiag.scoped(issues) { outbound = OutboundFactory.parseLink(line, preference); outbound != null }
             if (parsed && profileType == "wireguard") setNameIfEmpty(outbound!!, overrideName)
+            if (parsed) nameTlsFromHost(outbound!!)
             accept(outbound, parsed, issues) { linkSource(line, outbound) }
+        }
+
+        /**
+         * No TLS name and an IP address as the server: other clients send the transport's host, and the core refuses to
+         * start without a name.
+         */
+        private fun nameTlsFromHost(outbound: Outbound) {
+            if (!outbound.hasTls() || !outbound.hasTransport() || !Hosts.isIpAddress(outbound.server)) return
+            val tls = outbound.getTls()
+            if (!tls.enabled || tls.reality.enabled || tls.insecure || tls.server_name.isNotEmpty()) return
+            val name = outbound.getTransport().host.substringBefore(',').substringBefore(':').trim()
+            if (name.isNotEmpty() && !Hosts.isIpAddress(name) && Validation.host(name).isEmpty()) tls.server_name = name
         }
 
         /** A Phobos link is the client's whole .conf in base64url: WireGuard behind the obfuscator, or its SOCKS5 mode. */

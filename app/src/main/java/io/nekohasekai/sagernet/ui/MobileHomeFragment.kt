@@ -1903,12 +1903,14 @@ class MobileHomeFragment : ToolbarFragment() {
                 ).joinToString(" ")
             } else ""
             val pingResult = result.takeUnless { state.kind == TestSpec.KIND_SERVICE }
-            val latency=pingResult?.takeIf { it.ok }?.latency ?: (holder.tag as? Int ?: 0)
+            val latency=pingResult?.takeIf { it.ok || it.latency == ProxyEntity.LATENCY_STALLED }?.latency ?: (holder.tag as? Int ?: 0)
             // A failed test is stored as -1: the mark stays after the session that made it is gone.
-            val unavailable=pingResult?.failed==true || (pingResult?.error?.isNotEmpty()==true && !ProxyEntity.isTestAborted(pingResult.error)) ||
+            val stalled = (if (pingResult?.failed == true) pingResult.latency else latency) == ProxyEntity.LATENCY_STALLED
+            val unavailable=!stalled && pingResult?.failed==true || (pingResult?.error?.isNotEmpty()==true && !ProxyEntity.isTestAborted(pingResult.error)) ||
                 (pingResult==null && !busy && holder.tag as? Int == -1)
             val label=when {
                 unavailable -> getString(R.string.qmobile_unavailable)
+                stalled -> getString(R.string.test_stalls)
                 ipText.isNotEmpty() -> ipText
                 speedText.isNotEmpty() -> speedText
                 liveSpeedLabel.isNotEmpty() -> liveSpeedLabel

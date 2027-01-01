@@ -245,6 +245,9 @@ data class ProxyEntity(
         /** kLatencyConnectOnly (Profile.h:37): the egress probe failed but the VPN tunnel is up. */
         const val LATENCY_CONNECT_ONLY = -2
 
+        /** kLatencyStalled (Profile.h): passed the test, but freezes under load. Neither working nor unavailable. */
+        const val LATENCY_STALLED = -4
+
         /** The rate text of a failed speed test. */
         const val SPEED_NA = "N/A"
 
@@ -257,6 +260,7 @@ data class ProxyEntity(
         @ColorInt
         fun latencyColor(latency: Int): Int = when {
             latency == LATENCY_CONNECT_ONLY -> COLOR_CONNECT_ONLY
+            latency == LATENCY_STALLED -> COLOR_MEDIUM
             latency < 0 -> COLOR_FAILED
             latency == 0 -> 0
             latency <= 100 -> COLOR_FAST
@@ -270,7 +274,7 @@ data class ProxyEntity(
 
         /** Profile::IsUnavailable for a latency code: a failed test; connect-only counts as working. */
         @JvmStatic
-        fun isUnavailable(latency: Int): Boolean = latency < 0 && latency != LATENCY_CONNECT_ONLY
+        fun isUnavailable(latency: Int): Boolean = latency < 0 && latency != LATENCY_CONNECT_ONLY && latency != LATENCY_STALLED
 
         /** TestRunner.cpp:37-39. */
         @JvmStatic

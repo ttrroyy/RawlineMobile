@@ -377,7 +377,7 @@ object GroupSort {
     @JvmStatic
     fun latencyKey(latency: Int): Int = when {
         latency == 0 -> 100000
-        latency == ProxyEntity.LATENCY_CONNECT_ONLY -> 99998
+        latency == ProxyEntity.LATENCY_CONNECT_ONLY || latency == ProxyEntity.LATENCY_STALLED -> 99998
         latency < 0 -> 99999
         // A very slow working profile still ranks above the failures and the untested.
         else -> latency.coerceAtMost(99997)

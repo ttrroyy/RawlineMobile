@@ -189,7 +189,7 @@ object OutboundFactory {
         Protocol("masque", listOf("masque://"), listOf("masque"), listOf("masque")),
         Protocol("masque-client", emptyList(), listOf("masque-client"), emptyList()),
         Protocol("ssh", listOf("ssh://"), listOf("ssh"), listOf("ssh")),
-        Protocol("naive", listOf("naive+https://", "naive+quic://"), listOf("naive"), emptyList()),
+        Protocol("naive", listOf("naive+https://", "naive+quic://"), listOf("naive"), listOf("naive")),
         // dnst:// links of the masterdns transport go to masterdns, see parseLink.
         Protocol("dnstt", listOf("dnst://", "slipnet://", "slipnet-enc://", "slipnet-bundle-enc://"), listOf("dnstt"), emptyList()),
         Protocol("masterdns", listOf("masterdns://", "stormdns://"), listOf("masterdns"), emptyList()),

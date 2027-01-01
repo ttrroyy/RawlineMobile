@@ -866,7 +866,8 @@ class OpenConnect : Outbound("openconnect") {
     }
 
     /** openconnect::DisplayAddress. */
-    override fun displayAddress(): String = composeServer()
+    // Without the query, which holds the camouflage secret of ocserv.
+    override fun displayAddress(): String = composeServer().substringBefore('?')
 
     /** openconnect::DisplayType. */
     override fun displayType(): String = "OpenConnect"

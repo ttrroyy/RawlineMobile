@@ -36,10 +36,10 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
 
     override fun buildConfig() {
         super.buildConfig()
-        selectorTraffic = config.autoSelector?.let(::selectorTrafficMap)
+        selectorTraffic = config.autoSelectors.lastOrNull()?.let(::selectorTrafficMap)
         Logs.d(config.coreConfig)
         if (config.needXray) Logs.d(config.xrayConfig ?: "")
-        config.autoSelector?.rejected?.forEach { (id, reason) -> Logs.w("auto selector: member $id left out: $reason") }
+        for (selector in config.autoSelectors) selector.rejected.forEach { (id, reason) -> Logs.w("auto selector: member $id left out: $reason") }
     }
 
     private fun selectorTrafficMap(selector: AutoSelectorBuild): Map<String, List<ProxyEntity>>? {

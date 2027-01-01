@@ -352,7 +352,7 @@ internal class ChainBuilder(
 
         fun carrierTcpOnly(hop: Hop) = (profiles.get(hop.id) as? app.rawline.mobile.bg.carrier.NativeCarrier)?.isTcpOnlyBridge == true
         val tcpOnly = WarpHop.chainIsTcpOnly(hops, 0, ::carrierTcpOnly) ||
-            (req.tailDetour.isNotEmpty() && req.tailDetour in state.tcpOnlyTags)
+            (req.tailDetour in state.tcpOnlyTags && hops.lastOrNull()?.outbound?.let(WarpHop::wrapsUdpInStream) != true)
         if (tcpOnly) state.tcpOnlyTags.add(ingressTag)
         val warpError = WarpHop.adaptToTransport(hops.firstOrNull { it.id == WarpHop.PROFILE_ID }?.outbound, tcpOnly)
         if (warpError.isNotEmpty()) { state.error = warpError; return ingressTag }

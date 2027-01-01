@@ -40,6 +40,9 @@ internal fun urlProbeBudgetMs(profiles: Int, concurrency: Int, timeoutMs: Int): 
     return 30_000L + rounds * (2L * timeoutMs.coerceAtLeast(3_000) + 15_000L)
 }
 
+/** The core's StallTimeout: loading some data through the servers of a batch that passed. */
+internal const val STALL_CHECK_MS = 15_000L
+
 internal fun retryUrlFailure(error: String): Boolean {
     val reason = error.trim().lowercase()
     return reason == "eof" || reason.endsWith(": eof") || reason.endsWith("context deadline exceeded") ||
