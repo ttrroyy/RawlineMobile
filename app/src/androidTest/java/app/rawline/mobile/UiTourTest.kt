@@ -61,8 +61,16 @@ class UiTourTest {
             settings.childFragmentManager.executePendingTransactions()
             val current = settings.childFragmentManager.findFragmentById(R.id.settings)
             check(current is app.rawline.mobile.ui.settings.AppearanceSettingsFragment) { "Appearance did not open" }
-            check(settings.toolbar?.title?.toString() == title) { "Expected title '$title', got '${settings.toolbar?.title}'" }
         }
+        // The title changes with the screen's first frame, which a slow emulator draws late.
+        var shown: String? = null
+        repeat(30) {
+            instrumentation.runOnMainSync {
+                shown = (activity.supportFragmentManager.findFragmentById(R.id.fragment_holder) as SettingsFragment).toolbar?.title?.toString()
+            }
+            if (shown != title) Thread.sleep(200)
+        }
+        check(shown == title) { "Expected title '$title', got '$shown'" }
         Thread.sleep(700)
     }
 
@@ -888,8 +896,7 @@ class UiTourTest {
         "throne-row-menu" to {
             throne()
             instrumentation.runOnMainSync {
-                val list = profileRows()
-                check(list.getChildAt(0).findViewById<android.view.View>(R.id.more).performClick()) { "The row has no menu" }
+                check(profileRows().getChildAt(0).findViewById<android.view.View>(R.id.more).performClick()) { "The row has no menu" }
             }
             Thread.sleep(1200)
         },
@@ -933,6 +940,13 @@ class UiTourTest {
         check(activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).title?.toString() == context.getString(R.string.app_name)) {
             "The title is not the app's name"
         }
+        // The rows appear with the database's answer, which a slow emulator gives late.
+        var rows = 0
+        repeat(30) {
+            instrumentation.runOnMainSync { rows = profileRows().childCount }
+            if (rows < 4) Thread.sleep(200)
+        }
+        check(rows > 0) { "The list stayed empty" }
         if (menu == null) return
         instrumentation.runOnMainSync {
             check(activity.findViewById<android.view.View>(menu).performClick()) { "The toolbar button does nothing" }

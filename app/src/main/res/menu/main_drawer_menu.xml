@@ -33,7 +33,7 @@
         <item
             android:id="@+id/nav_live_graphs"
             android:icon="@drawable/ic_line_graphs"
-            android:title="@string/live_graphs" />
+            android:title="@string/drawer_live_graphs" />
         <item
             android:id="@+id/nav_traffic"
             android:icon="@drawable/ic_line_dashboard"
@@ -46,7 +46,7 @@
         <item
             android:id="@+id/nav_tools"
             android:icon="@drawable/ic_line_backup"
-            android:title="@string/settings_backup" />
+            android:title="@string/drawer_backup" />
         <item
             android:id="@+id/nav_faq"
             android:icon="@drawable/ic_line_docs"

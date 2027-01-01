@@ -2027,6 +2027,8 @@
     <string name="diagnostics_save_failed">Не удалось сохранить %1$s: %2$s</string>
     <string name="diagnostics_exported">Профиль производительности сохранён</string>
     <string name="live_graphs">Графики в реальном времени</string>
+    <string name="drawer_live_graphs">Живые графики</string>
+    <string name="drawer_backup">Резервные копии</string>
     <string name="live_graph_traffic">Трафик</string>
     <string name="live_graph_proxy">Прокси</string>
     <string name="live_graph_direct">Прямой</string>

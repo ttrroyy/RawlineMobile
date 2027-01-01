@@ -2186,6 +2186,9 @@
     <string name="diagnostics_save_failed">Could not save %1$s: %2$s</string>
     <string name="diagnostics_exported">Performance profile saved</string>
     <string name="live_graphs">Live graphs</string>
+    <!-- The side menu of the Throne theme has one short line for each -->
+    <string name="drawer_live_graphs">@string/live_graphs</string>
+    <string name="drawer_backup">@string/settings_backup</string>
     <string name="live_graph_traffic">Traffic</string>
     <string name="live_graph_proxy">Proxy</string>
     <string name="live_graph_direct">Direct</string>
