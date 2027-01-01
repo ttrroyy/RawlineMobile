@@ -70,7 +70,7 @@ import kotlinx.coroutines.withContext
  */
 class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
-    private class Row(val id: Long, val name: String, val mode: String, val address: String, val handshakeOnly: Boolean)
+    private class Row(val id: Long, val name: String, val mode: String, val address: String, val handshakeOnly: Boolean, val region: String)
 
     private var rows = emptyList<Row>()
     private val selectedWarpIds = mutableSetOf<Long>()
@@ -370,7 +370,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                     else -> WarpProfiles.modeName(outbound)
                 }
                 Row(id, outbound.displayName(), modeLabel, outbound.displayAddress(),
-                    masque?.detour_handshake_only == true || (masque?.handshake_region?.isNotEmpty() == true))
+                    masque?.detour_handshake_only == true, masque?.handshake_region.orEmpty())
             }
             Triple(list, WarpProfiles.chosenId(), ProfileManager.getProfile(DataStore.selectedProxy))
         }
@@ -990,6 +990,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             when {
                 !DataStore.enableWarp -> "Сейчас: вы → $server → сайт. WARP не участвует."
                 name == null -> "Включено, но WARP не выбран: подключение не запустится. Выберите WARP ниже или добавьте новый."
+                used.handshakeOnly && used.region.isNotEmpty() ->
+                    "Сейчас: вы → WARP «$name» → сайт. Регион даёт Psiphon (${used.region}), трафик через него не идёт."
                 used.handshakeOnly -> "Сейчас: вы → WARP «$name» → сайт. Регион даёт $server, трафик через него не идёт."
                 else -> "Сейчас: вы → $server → WARP «$name» → сайт"
             }

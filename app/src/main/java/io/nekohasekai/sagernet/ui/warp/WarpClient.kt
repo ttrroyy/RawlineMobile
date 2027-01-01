@@ -296,7 +296,8 @@ object WarpClient {
             val explicitHttp = masqueHttpVersion.takeIf { it == 2 || it == 3 } ?: 0
             if (outbound is Masque) {
                 outbound.handshake_region = region
-                outbound.detour_handshake_only = handshakeOnly && (region.isEmpty() || serverId > 0L)
+                // Without a server Psiphon only gives the region: the traffic goes directly.
+                outbound.detour_handshake_only = handshakeOnly || (region.isNotEmpty() && serverId <= 0L)
                 // Direct to Cloudflare or through Psiphon, NO-SNI gets handshake_failure whereas
                 // masque.cloudflareclient.com succeeds; plain server detours stay NO-SNI first to avoid TLS sniffing.
                 if (explicitSni.isNotEmpty()) outbound.tls.server_name = explicitSni

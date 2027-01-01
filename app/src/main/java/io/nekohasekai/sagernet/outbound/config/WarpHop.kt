@@ -56,6 +56,8 @@ object WarpHop {
     internal fun adaptToTransport(warp: Outbound?, tcpOnly: Boolean): String {
         if (!tcpOnly || warp == null) return ""
         if (warp is WireGuard) return TCP_ONLY_ERROR
+        // Psiphon needs only TCP from the server, and plain HTTP/2 would go past it and lose the region.
+        if (warp is Masque && warp.handshake_region.isNotEmpty()) return ""
         if (warp is Masque) { warp.http_version = 2; warp.disable_version_fallback = true }
         return ""
     }
