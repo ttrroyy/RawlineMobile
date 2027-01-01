@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A CSQTT engine for one ABI, prepared by Rawline's script at THRONE_QWDTT_REF: csqtt26 (Sanity) or csqttr3 (csqttr 3.0).
+# A CSQTT engine for one ABI, prepared by Rawline's script at THRONE_QWDTT_REF: csqtt26 (Sanity) or csqttr3 (csqttr 3.1).
 set -euo pipefail
 ENGINE=${1:?Engine is required}
 ABI=${2:?Android ABI is required}
@@ -8,7 +8,7 @@ REF=$(sed -n 's/^THRONE_QWDTT_REF=//p' nb4a.properties | tr -d '\r[:space:]')
 [[ "$REF" =~ ^[0-9a-f]{40}$ ]]
 case "$ENGINE" in
   csqtt26) NAME=Sanity; URL=https://github.com/SanityProtocol/csqtt.git; PIN=2f2b8554effc9ca076aa5fa37bea84dcd21f5f7d; PREPARE=prepare_csqtt.py ;;
-  csqttr3) NAME='csqttr 3.0'; URL=https://github.com/Afteroid/csqttr.git; PIN=8cc217a2c486c5bd69ae845be1d8f9f33e332c26; PREPARE=prepare_csqttr3.py ;;
+  csqttr3) NAME='csqttr 3.1'; URL=https://github.com/Afteroid/csqttr.git; PIN=7ec0635c5e351e4954d28dea8478fc70f357cfeb; PREPARE=prepare_csqttr3.py ;;
   *) exit 2 ;;
 esac
 SOURCE=$(mktemp -d "${RUNNER_TEMP:?}/$ENGINE.XXXXXX")

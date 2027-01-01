@@ -20,7 +20,7 @@ class Csqtt:Qwdtt() {
     override fun displayType()=(when(version) {
         "2.1.9" -> "CSQTT 2.1.9 ("
         "2.5.3" -> "csqttr 2.5.3 ("
-        "3.0.0" -> "csqttr 3.0 ("
+        "3.0.0" -> "csqttr 3.1 ("
         "2.6.0" -> "Sanity ("
         else -> "CSQTT 2.5.0 ("
     })+turnTransport.uppercase()+")"
@@ -139,7 +139,7 @@ class Csqtt:Qwdtt() {
     }
     companion object {
         val VERSIONS = listOf("2.5.0","2.1.9","3.0.0","2.5.3","2.6.0")
-        val ENGINES = listOf("CSQTT 2.5.0","CSQTT 2.1.9","csqttr 3.0","csqttr 2.5.3","Sanity")
+        val ENGINES = listOf("CSQTT 2.5.0","CSQTT 2.1.9","csqttr 3.1","csqttr 2.5.3","Sanity")
         val DPI_SPLITS = listOf("off","light","medium","heavy")
         const val TEAMS_HASH = "rawlinevkteamsguest"
         private val generation=java.util.concurrent.atomic.AtomicLong()

@@ -148,13 +148,13 @@ runs:
           cp "$source/CSQTT26-LICENSE" "app/src/main/assets/carrier-licenses/$ABI/"
           cp "$source/SOURCES.txt" "app/src/main/assets/carrier-licenses/$ABI/CSQTT26-SOURCES.txt"
         done
-    - name: Cache csqttr 3.0 clients
+    - name: Cache csqttr 3.1 clients
       id: csqttr3-cache
       uses: actions/cache@v6
       with:
         path: deployment/csqttr3
         key: csqttr3-ndk28-${{ hashFiles('nb4a.properties', 'scripts/build_csqtt_engine.sh', 'scripts/prepare_private_csqtt.py') }}
-    - name: Build csqttr 3.0 clients from pinned source
+    - name: Build csqttr 3.1 clients from pinned source
       if: steps.csqttr3-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
@@ -162,7 +162,7 @@ runs:
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
         export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
         for ABI in arm64-v8a armeabi-v7a x86_64; do bash scripts/build_csqtt_engine.sh csqttr3 "$ABI"; done
-    - name: Stage csqttr 3.0 clients
+    - name: Stage csqttr 3.1 clients
       shell: bash
       run: |
         for ABI in arm64-v8a armeabi-v7a x86_64; do
