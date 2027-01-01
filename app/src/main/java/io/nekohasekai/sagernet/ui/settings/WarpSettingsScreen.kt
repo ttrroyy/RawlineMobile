@@ -1238,7 +1238,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             serverRow.text = ru("Сервер") + ": " + if (server > 0) "«$serverTitle»" else ru("Выберите сервер…")
             usePsiphonBox.visibility = if (usesServer && allowPsiphon) View.VISIBLE else View.GONE
             regionRow.visibility = if (usesPsiphon) View.VISIBLE else View.GONE
-            regionRow.text = ru("Страна Psiphon") + ": " + (psiphonRegions.firstOrNull { it.first == psiphonRegion }?.second ?: psiphonRegion)
+            regionRow.text = ru("Страна Psiphon") + ": " + (psiphonRegions.firstOrNull { it.first == psiphonRegion }?.second?.let(::ru) ?: psiphonRegion)
             chain.visibility = if (usesServer) View.VISIBLE else View.GONE
             handshakeOnly.visibility = if (canHandshakeOnly) View.VISIBLE else View.GONE
             val direct = canHandshakeOnly && handshakeOnly.isChecked
@@ -1248,7 +1248,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             chain.isEnabled = !direct
             val willChain = direct || userChainChoice
             masqueBox.visibility = if (isMasqueMode) View.VISIBLE else View.GONE
-            masqueHttpRow.text = ru("Версия HTTP") + ": " + (masqueHttpOptions.firstOrNull { it.first == masqueHttpVersion }?.second ?: masqueHttpOptions.first().second)
+            masqueHttpRow.text = ru("Версия HTTP") + ": " + ru((masqueHttpOptions.firstOrNull { it.first == masqueHttpVersion } ?: masqueHttpOptions.first()).second)
             val savedNote = if (usesServer && !willChain) "\nСохранится 1 профиль WARP (для цепочки или «Весь трафик через WARP»)." else ""
             handshakeNote.text = ru(
                 when {
@@ -1326,7 +1326,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             MobileSelector.show(
                 context,
                 ru("Страна Psiphon"),
-                psiphonRegions.map { it.second },
+                psiphonRegions.map { ru(it.second) },
                 psiphonRegions.indexOfFirst { it.first == psiphonRegion }.coerceAtLeast(0),
             ) { idx ->
                 psiphonRegion = psiphonRegions[idx].first

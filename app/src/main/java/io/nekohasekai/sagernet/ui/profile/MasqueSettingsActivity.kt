@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.profile
 
+import app.rawline.mobile.utils.ru
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -82,7 +83,7 @@ class MasqueSettingsActivity : BindingSettingsActivity<Masque>() {
                 "IE" to "🇮🇪 Ирландия (IE)",
                 "AU" to "🇦🇺 Австралия (AU)",
             )
-            entries = regions.map { it.second }.toTypedArray()
+            entries = regions.map { ru(it.second) }.toTypedArray()
             entryValues = regions.map { it.first }.toTypedArray()
         }
         TlsBlock.setup(this, mustTls = true)

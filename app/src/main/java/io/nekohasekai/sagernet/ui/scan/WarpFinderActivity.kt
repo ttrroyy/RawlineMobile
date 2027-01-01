@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.scan
 
+import app.rawline.mobile.utils.ru
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -328,7 +329,7 @@ class WarpFinderActivity : ThemedActivity() {
             val cur = DataStore.warpFinderPreset
             MobileSelector.show(
                 this,
-                "Профиль сканирования",
+                ru("Профиль сканирования"),
                 scanPresets.map { it.second },
                 scanPresets.indexOfFirst { it.first == cur }.coerceAtLeast(2),
             ) { idx ->

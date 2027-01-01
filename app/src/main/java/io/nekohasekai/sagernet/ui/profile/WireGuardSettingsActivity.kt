@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.profile
 
+import app.rawline.mobile.utils.ru
 import android.text.InputType
 import android.widget.FrameLayout
 import androidx.lifecycle.lifecycleScope
@@ -284,15 +285,15 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
         val base = validationOutbound() as? WireGuard ?: return
         if (base.private_key.isBlank() || base.peer.public_key.isBlank() || base.peer.address.isBlank() || base.peer.port <= 0) {
             MobileAlertDialogBuilder(this)
-                .setTitle("Подобрать маскировку AWG")
-                .setMessage("Сначала заполните ключи и адрес сервера в основных настройках WireGuard.")
+                .setTitle(ru("Подобрать маскировку AWG"))
+                .setMessage(ru("Сначала заполните ключи и адрес сервера в основных настройках WireGuard."))
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
             return
         }
         val idle = button.summary
         button.isEnabled = false
-        button.summary = "Подготовка пресетов…"
+        button.summary = ru("Подготовка пресетов…")
         lifecycleScope.launch {
             val quicPackets = WarpClient.generateCamouflage().getOrDefault(emptyList())
             val presets = buildList {
@@ -306,7 +307,7 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
             }
             var winner: Pair<AwgPreset, Int>? = null
             for (preset in presets) {
-                button.summary = "Проверяю ${preset.name}…"
+                button.summary = ru("Проверяю ${preset.name}…")
                 val candidate = WireGuard().apply {
                     parseFromJson(base.exportToJson())
                     enable_amnezia = true
@@ -340,14 +341,14 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
                 }
                 form?.refresh()
                 MobileAlertDialogBuilder(this@WireGuardSettingsActivity)
-                    .setTitle("Подбор маскировки AWG")
-                    .setMessage("Подошёл вариант ${preset.name} ($latency мс). Параметры Jc/Jmin/Jmax и I1–I5 заполнены.")
+                    .setTitle(ru("Подбор маскировки AWG"))
+                    .setMessage(ru("Подошёл вариант ${preset.name} ($latency мс). Параметры Jc/Jmin/Jmax и I1–I5 заполнены."))
                     .setPositiveButton(android.R.string.ok, null)
                     .show()
             } else {
                 MobileAlertDialogBuilder(this@WireGuardSettingsActivity)
-                    .setTitle("Подбор маскировки AWG")
-                    .setMessage("Ни один клиентский пресет (QUIC, QUIC+, DNS, STUN, Random) не подключился. Возможно, в сети полностью закрыт UDP – попробуйте WARP MASQUE или другой адрес.")
+                    .setTitle(ru("Подбор маскировки AWG"))
+                    .setMessage(ru("Ни один клиентский пресет (QUIC, QUIC+, DNS, STUN, Random) не подключился. Возможно, в сети полностью закрыт UDP – попробуйте WARP MASQUE или другой адрес."))
                     .setPositiveButton(android.R.string.ok, null)
                     .show()
             }
@@ -389,17 +390,17 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
     private fun showAwgTemplates(screen: PreferenceFragmentCompat) {
         val templates = loadAwgTemplates()
         val items = ArrayList<String>()
-        items.add("＋ Сохранить текущие как шаблон…")
+        items.add(ru("＋ Сохранить текущие как шаблон…"))
         for (t in templates) items.add("${t.name} (Jc=${t.jc}, ${t.jmin}–${t.jmax})")
-        if (templates.isNotEmpty()) items.add("Удалить шаблон…")
+        if (templates.isNotEmpty()) items.add(ru("Удалить шаблон…"))
         MobileAlertDialogBuilder(this)
-            .setTitle("Шаблоны AWG")
+            .setTitle(ru("Шаблоны AWG"))
             .setItems(items.toTypedArray()) { _, idx ->
                 when {
                     idx == 0 -> {
                         val input = TextInputEditText(this).apply {
                             setSingleLine()
-                            hint = "Название шаблона"
+                            hint = ru("Название шаблона")
                         }
                         val layout = TextInputLayout(this).apply { addView(input) }
                         val pad = dp2px(20)
@@ -408,7 +409,7 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
                             addView(layout)
                         }
                         MobileAlertDialogBuilder(this)
-                            .setTitle("Сохранить шаблон AWG")
+                            .setTitle(ru("Сохранить шаблон AWG"))
                             .setView(wrap)
                             .setPositiveButton(android.R.string.ok) { _, _ ->
                                 val title = input.text?.toString()?.trim().orEmpty()
@@ -425,7 +426,7 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
                     }
                     templates.isNotEmpty() && idx == items.lastIndex -> {
                         MobileAlertDialogBuilder(this)
-                            .setTitle("Удалить шаблон")
+                            .setTitle(ru("Удалить шаблон"))
                             .setItems(templates.map { it.name }.toTypedArray()) { _, delIdx ->
                                 val updated = loadAwgTemplates().apply { removeAt(delIdx) }
                                 saveAwgTemplates(updated)
@@ -464,7 +465,7 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
             "AdGuard (DoH)" to "https://dns.adguard-dns.com/dns-query",
         )
         MobileAlertDialogBuilder(this)
-            .setTitle("Пресеты DNS")
+            .setTitle(ru("Пресеты DNS"))
             .setItems(presets.map { "${it.first} – ${it.second.replace('\n', ' ')}" }.toTypedArray()) { _, idx ->
                 (currentScreen() ?: screen).setFieldText("dns", presets[idx].second)
             }

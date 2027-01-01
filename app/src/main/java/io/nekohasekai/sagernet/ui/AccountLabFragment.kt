@@ -42,7 +42,7 @@ class AccountLabFragment : PreferenceFragmentCompat() {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     requireContext().contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                        ?: error("Не удалось открыть файл")
+                        ?: error(ru("Не удалось открыть файл"))
                 }
             }
             if (!isAdded) return@launch
@@ -251,7 +251,7 @@ class AccountLabFragment : PreferenceFragmentCompat() {
 
     private fun showExportDialog(allRows: List<Row>) {
         val ctx = requireContext()
-        val labels = allRows.map { "${it.title} → QR-код" } + allRows.map { "${it.title} → файл (.rawacc)" } + ru("Все аккаунты → файл (.rawacc)")
+        val labels = allRows.map { ru("${it.title} → QR-код") } + allRows.map { ru("${it.title} → файл (.rawacc)") } + ru("Все аккаунты → файл (.rawacc)")
         MobileAlertDialogBuilder(ctx)
             .setTitle(ru("Экспорт привязок"))
             .setItems(labels.toTypedArray()) { _, which ->

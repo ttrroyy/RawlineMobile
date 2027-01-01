@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.profiles
 
+import app.rawline.mobile.utils.ru
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import app.rawline.mobile.ui.SaveDocument
@@ -79,22 +80,6 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         menu.add(if (pinned) R.string.qmobile_unpin else R.string.qmobile_pin).setOnMenuItemClickListener {
             PinnedServers.toggle(profile.id)
             host.launchIo { GroupRepo.postReload(profile.groupId) }
-            true
-        }
-        menu.add(R.string.connection_test_clear_results).setOnMenuItemClickListener {
-            host.launchIo {
-                ProfileManager.clearTestResults(listOf(profile.id))
-                app.rawline.mobile.database.GroupRepo.postReload(profile.groupId)
-            }
-            true
-        }
-        menu.add(R.string.clear_traffic_statistics).setOnMenuItemClickListener {
-            val service = (host.activity as? app.rawline.mobile.ui.MainActivity)?.connection?.service
-            val ids = longArrayOf(profile.id)
-            host.launchIo {
-                runCatching { service?.resetTraffic(ids) }.onFailure { Logs.w(it) }
-                ProfileManager.resetTraffic(ids)
-            }
             true
         }
         // the compact card and the compact row have no edit / share buttons
@@ -212,7 +197,7 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         val wgOutbound = profile.outbound as? app.rawline.mobile.outbound.types.WireGuard
         val wgItem = popup.menu.findItem(R.id.action_wireguard_export)
         wgItem.isVisible = wgOutbound?.exportWireGuardConf() != null
-        if (wgOutbound?.enable_amnezia == true) wgItem.title = "Экспорт AmneziaWG (.conf)"
+        if (wgOutbound?.enable_amnezia == true) wgItem.title = ru("Экспорт AmneziaWG (.conf)")
         // a chain has no link of its own, only the config it starts (bf89f273)
         if (profile.isChain()) {
             popup.menu.removeItem(R.id.action_group_qr)

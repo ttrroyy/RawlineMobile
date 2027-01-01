@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui.warp
 
+import app.rawline.mobile.utils.ru
 import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.database.GroupRepo
 import app.rawline.mobile.database.ProfileManager
@@ -124,9 +125,9 @@ object WarpProfiles {
         if (out is Masque && isWarp(out)) {
             val r = out.handshake_region.trim().uppercase()
             return when {
-                r.isNotEmpty() && out.detour_handshake_only -> "WARP · MASQUE · $r (трафик напрямую)"
-                r.isNotEmpty() -> "WARP · MASQUE · $r (через Psiphon)"
-                out.detour_handshake_only -> "WARP · MASQUE (трафик напрямую)"
+                r.isNotEmpty() && out.detour_handshake_only -> ru("WARP · MASQUE · $r (трафик напрямую)")
+                r.isNotEmpty() -> ru("WARP · MASQUE · $r (через Psiphon)")
+                out.detour_handshake_only -> ru("WARP · MASQUE (трафик напрямую)")
                 else -> "WARP · MASQUE"
             }
         }
@@ -142,10 +143,10 @@ object WarpProfiles {
             val r = m?.handshake_region?.trim()?.uppercase().orEmpty()
             val direct = m?.detour_handshake_only == true
             return when {
-                r.isNotEmpty() && direct -> "Цепочка · Сервер → Psiphon ($r) → WARP (напрямую)"
-                r.isNotEmpty() -> "Цепочка · Сервер → Psiphon ($r) → WARP"
-                direct -> "Цепочка · Сервер → WARP (напрямую)"
-                else -> "Цепочка · Сервер → WARP"
+                r.isNotEmpty() && direct -> ru("Цепочка · Сервер → Psiphon ($r) → WARP (напрямую)")
+                r.isNotEmpty() -> ru("Цепочка · Сервер → Psiphon ($r) → WARP")
+                direct -> ru("Цепочка · Сервер → WARP (напрямую)")
+                else -> ru("Цепочка · Сервер → WARP")
             }
         }
         return null
