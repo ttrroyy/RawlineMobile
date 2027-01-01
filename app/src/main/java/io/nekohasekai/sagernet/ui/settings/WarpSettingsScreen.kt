@@ -805,10 +805,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             val accent = MobilePalette.accent(context)
             when {
                 tBusy && testState.kind == app.rawline.mobile.bg.test.TestSpec.KIND_SPEED -> {
-                    bar.addView(android.widget.ImageView(context).apply {
-                        setImageResource(R.drawable.ic_test_speed_24)
-                        imageTintList = android.content.res.ColorStateList.valueOf(accent)
-                    }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(4) })
                     val live = if (testState.speed?.profileId == row.id) testState.speed else null
                     val liveText = live?.let { s ->
                         buildList {
@@ -823,11 +819,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                             setTextColor(accent)
                             maxLines = 1
                         }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
-                    } else {
-                        bar.addView(android.widget.ProgressBar(context).apply {
-                            indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
-                        }, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(4) })
                     }
+                    bar.addView(app.rawline.mobile.ui.SpeedGaugeIndicator(context), LinearLayout.LayoutParams(dp(28), dp(32)))
                 }
                 tBusy || localBusy -> {
                     bar.addView(android.widget.ProgressBar(context).apply {

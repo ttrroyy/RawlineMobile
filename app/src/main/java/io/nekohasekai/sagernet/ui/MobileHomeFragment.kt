@@ -1901,9 +1901,15 @@ class MobileHomeFragment : ToolbarFragment() {
                 latency > 0 -> "$latency ms"
                 else -> ""
             }
+            val speedLabel = liveSpeedLabel.ifEmpty { label }
+            val speedColor = when {
+                liveSpeedLabel.isNotEmpty() -> blue
+                unavailable -> muted
+                else -> ProxyEntity.latencyColor(latency)
+            }
             val marker = when {
                 serviceCheck -> "service:$label"
-                speedBusy -> "speed:$liveSpeedLabel"
+                speedBusy -> "speed:$speedLabel"
                 busy -> "busy"
                 else -> label
             }
@@ -1911,15 +1917,22 @@ class MobileHomeFragment : ToolbarFragment() {
             if(previous==marker) return@forEach
             holder.contentDescription=marker
             val maxLabelDp = if (ipText.isNotEmpty() || speedText.isNotEmpty() || liveSpeedLabel.isNotEmpty()) 156 else 90
-            val labelWidth = if (label.isEmpty()) 0 else
-                (android.text.TextPaint().apply { textSize=12f*resources.displayMetrics.scaledDensity }.measureText(label)+dp(10)).toInt().coerceAtMost(dp(maxLabelDp))
+            val shownLabel = if (speedBusy) speedLabel else label
+            val labelWidth = if (shownLabel.isEmpty()) 0 else
+                (android.text.TextPaint().apply { textSize=12f*resources.displayMetrics.scaledDensity }.measureText(shownLabel)+dp(10)).toInt().coerceAtMost(dp(maxLabelDp))
             holder.layoutParams=holder.layoutParams.apply {
                 width = when {
                     serviceCheck -> dp(24) + labelWidth
-                    speedBusy -> dp(24) + maxOf(labelWidth, dp(22))
+                    speedBusy -> dp(28) + labelWidth
                     busy -> dp(28)
                     else -> labelWidth
                 }
+            }
+            // The live figures change ten times a second: only the text is replaced then.
+            val liveRow = holder.getChildAt(0) as? LinearLayout
+            if (speedBusy && previous?.startsWith("speed:") == true && liveRow?.getChildAt(1) is SpeedGaugeIndicator) {
+                (liveRow.getChildAt(0) as TextView).apply { text = speedLabel; setTextColor(speedColor) }
+                return@forEach
             }
             holder.removeAllViews()
             if (serviceCheck) holder.addView(LinearLayout(requireContext()).apply {
@@ -1932,21 +1945,16 @@ class MobileHomeFragment : ToolbarFragment() {
                 }, LinearLayout.LayoutParams(labelWidth, -1))
             }, FrameLayout.LayoutParams(-1, -1))
             else if (speedBusy) holder.addView(LinearLayout(requireContext()).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.ic_test_speed_24)
-                    imageTintList = android.content.res.ColorStateList.valueOf(blue)
-                }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(4) })
-                if (liveSpeedLabel.isNotEmpty()) addView(text(liveSpeedLabel, 11.5f, blue).apply {
-                    gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                // As on the desktop: what is known so far, and the gauge at the row's end.
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                addView(text(speedLabel, 12f, speedColor).apply {
+                    gravity = Gravity.CENTER
                     setPadding(0, 0, 0, 0)
                     includeFontPadding = false
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, -1, 1f))
-                else addView(ProgressBar(context).apply {
-                    indeterminateTintList = android.content.res.ColorStateList.valueOf(blue)
-                }, LinearLayout.LayoutParams(dp(16), dp(16)))
+                addView(SpeedGaugeIndicator(context), LinearLayout.LayoutParams(dp(28), dp(32)))
             }, FrameLayout.LayoutParams(-1, -1))
             else if(busy) holder.addView(ProgressBar(requireContext()).apply {
                 indeterminateTintList=android.content.res.ColorStateList.valueOf(blue)
