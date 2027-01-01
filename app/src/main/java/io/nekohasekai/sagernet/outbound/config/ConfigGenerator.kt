@@ -2109,6 +2109,11 @@ class ConfigGenerator @JvmOverloads constructor(
             inbounds.add(xraySocksInbound(inboundTag, state.singToXrayBridges[i]))
             routeRules.add(jsonObjectOf("type" to "field", "inboundTag" to JsonArray.of(inboundTag), "outboundTag" to outboundTag))
         }
+        // The started profile's own full config is there when a rule leads to a server on Xray: each gets its instance.
+        if (!state.xrayConfig.isEmpty()) {
+            state.xrayFullConfigs.add(state.xrayConfig.toCompact())
+            state.xrayConfig = JsonObject()
+        }
         state.xrayConfig["log"] = jsonObjectOf(
             "loglevel" to settings.xrayLogLevel,
             "access" to if (settings.xrayLogLevel == "info") "" else "none",

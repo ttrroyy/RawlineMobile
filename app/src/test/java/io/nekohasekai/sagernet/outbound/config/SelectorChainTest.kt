@@ -8,6 +8,9 @@ import app.rawline.mobile.outbound.types.Custom
 import app.rawline.mobile.outbound.types.Socks
 import app.rawline.mobile.outbound.types.WireGuard
 import app.rawline.mobile.outbound.types.WireGuardPeer
+import app.rawline.mobile.route.RouteProfile
+import app.rawline.mobile.route.RouteRule
+import app.rawline.mobile.route.RuleSetCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -191,5 +194,27 @@ class SelectorChainTest {
         val x2Outbounds = JsonInput.parseObject(result.xrayFullConfigs[1]).array("outbounds").filterIsInstance<JsonObject>()
         val x2Main = x2Outbounds.first { it.string("tag") == "x2-out" }
         assertEquals("rawline-upstream", x2Main.obj("streamSettings").obj("sockopt").string("dialerProxy"))
+    }
+
+    @Test fun aRuleToAServerOnXrayLeavesTheStartedFullConfigRunning() {
+        val started = xrayFullConfig("main-out", "198.51.100.1")
+        val other = Custom().apply {
+            subtype = Custom.CUSTOM_XRAY_OUTBOUND
+            config = """{"protocol": "vless", "settings": {"address": "198.51.100.2", "port": 443, "id": "11111111-1111-1111-1111-111111111111"}}"""
+        }
+        val rule = RouteRule().apply { domain.add("example.com"); action = "route"; outbound_id = 2L }
+        val routing = RoutingInput(RouteProfile().apply { rules.add(rule) }, RuleSetCatalog(emptyList()))
+        val result = ConfigGenerator(ProfileProvider(mapOf(1L to started, 2L to other)::get), GeneratorSettings(), routing = routing).build(1L)
+        assertEquals(result.error, true, result.ok)
+        val kept = JsonInput.parseObject(result.xrayFullConfigs.single())
+        assertTrue(kept.array("outbounds").filterIsInstance<JsonObject>().any { it.string("tag") == "main-out" })
+        val own = JsonInput.parseObject(requireNotNull(result.xrayConfig))
+        assertTrue(own.array("outbounds").filterIsInstance<JsonObject>().none { it.string("tag") == "main-out" })
+        // Every local way into an Xray that sing-box dials is one that one of the two listens on.
+        val listening = (kept.array("inbounds") + own.array("inbounds")).filterIsInstance<JsonObject>().map { it.int("port") }.toSet()
+        val dialed = JsonInput.parseObject(result.coreConfig).array("outbounds").filterIsInstance<JsonObject>()
+            .filter { it.string("type") == "socks" }.map { it.int("server_port") }
+        assertEquals(2, dialed.size)
+        assertTrue(listening.containsAll(dialed))
     }
 }
