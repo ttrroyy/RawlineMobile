@@ -27,6 +27,6 @@ for ABI in arm64-v8a armeabi-v7a x86_64; do
   (cd "$SOURCE/qwdtt"; GOOS=android GOARCH="$ARCH" GOARM=7 CGO_ENABLED=1 \
     CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}24-clang" \
     go build -trimpath -buildmode=pie -ldflags='-s -w -checklinkname=0' -o "$OUT/libqwdtt.so" .)
-  "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$OUT/libqwdtt.so" | grep -q 'Type:.*DYN'
+  "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$OUT/libqwdtt.so" | grep 'Type:.*DYN' > /dev/null
   printf 'Rawline %s\nAndroid ABI %s\nRawline qWDTT bridge with VK Teams (qWDTT v1.5.1 guest calls; CSQTT, FreeTurn and WDTT Plus TURN helper) (81179e5476d5a761872479383e82a7404f64beb0)\n' "$REF" "$ABI" > "$OUT/SOURCES.txt"
 done

@@ -63,7 +63,7 @@ export CARGO_TARGET_DIR="$SOURCE/rust-build"
 LIBRARY="lib$ENGINE.so"
 LICENSE="${ENGINE^^}-LICENSE"
 cp "$CARGO_TARGET_DIR/$RUST/release/client" "$OUT/$LIBRARY"
-"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$OUT/$LIBRARY" | grep -q 'Type:.*DYN'
+"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$OUT/$LIBRARY" | grep 'Type:.*DYN' > /dev/null
 if [[ "$ENGINE" == csqttr3 ]]; then
   # The 3.0.0 source names its licence (PolyForm Noncommercial) without the text: it is the one of 2.5.3.
   grep -q PolyForm-Noncommercial "$SOURCE/csqtt/rust-client/Cargo.toml"
