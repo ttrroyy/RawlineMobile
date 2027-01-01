@@ -902,6 +902,14 @@ class UiTourTest {
             }
             Thread.sleep(1200)
         },
+        // The same in Rawline's own themes, by a finger that stays on the row and lifts.
+        "home-hold" to {
+            home("groups"); tested(); open(MainActivity::class.java)
+            val (x, y) = requireNotNull(centerOf("fi-xhttp-tls", exact = false)) { "no server row" }
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
+                "input swipe $x $y $x $y 1200")).use { it.readBytes() }
+            Thread.sleep(1500)
+        },
         "throne-selection" to {
             throne()
             instrumentation.runOnMainSync { check(profileRows().getChildAt(0).performLongClick()) { "A long press selects nothing" } }

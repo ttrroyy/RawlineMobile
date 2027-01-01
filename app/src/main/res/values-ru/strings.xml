@@ -516,7 +516,7 @@
     <string name="autosel_stats_never_built">Ещё не запускался.</string>
     <string name="autosel_stats_no_problems">Ни у одного профиля нет проблем.</string>
     <string name="autosel_stats_not_running">Автовыбор не запущен.</string>
-    <string name="autosel_stats_title">Статистика автовыбор</string>
+    <string name="autosel_stats_title">Статистика автовыбора</string>
     <string name="autosel_status_measuring">Автовыбор: измеряем %d проф.…</string>
     <string name="autosel_status_no_working">Автовыбор — нет рабочего профиля из %d, проверка продолжается</string>
     <string name="autosel_status_on_working">Автовыбор на %1$s (%2$d из %3$d работает)</string>
