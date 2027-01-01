@@ -6,4 +6,5 @@
     <item name="action_next_server" type="id" />
     <item name="home_part" type="id" />
     <item name="current_connection_check" type="id" />
+    <item name="sheet_corners" type="id" />
 </resources>

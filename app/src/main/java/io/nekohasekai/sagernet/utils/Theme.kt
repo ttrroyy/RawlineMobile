@@ -40,7 +40,15 @@ object Theme {
 
     private fun defaultTheme() = PINK_SSR
 
+    /** Throne's theme with the colours the screens of ours ask for on top. */
+    private fun applyThrone(context: Context, style: Int) {
+        context.setTheme(style)
+        context.theme.applyStyle(R.style.ThemeOverlay_Throne_Accent_Throne, true)
+        context.theme.applyStyle(R.style.ThroneRawlineScreens, true)
+    }
+
     fun apply(context: Context) {
+        if (MobileStyle.throne) return applyThrone(context, R.style.Theme_Throne)
         context.setTheme(getTheme())
         applyAmoledOverlay(context)
         context.theme.applyStyle(surfaceStyle(), true)
@@ -65,6 +73,7 @@ object Theme {
     }
 
     fun applyDialog(context: Context) {
+        if (MobileStyle.throne) return applyThrone(context, R.style.Theme_Throne_Dialog)
         context.setTheme(getDialogTheme())
         applyAmoledOverlay(context)
         if (MobileStyle.tinted) context.theme.applyStyle(surfaceStyle(), true)
@@ -93,7 +102,9 @@ object Theme {
     }
 
     fun getTheme(): Int {
-        return if (MobileStyle.pastel) {
+        return if (MobileStyle.throne) {
+            R.style.Theme_Throne
+        } else if (MobileStyle.pastel) {
             if (usingNightMode()) R.style.Theme_SagerNet_Pastel_Night else R.style.Theme_SagerNet_Pastel
         } else if (MobileStyle.new) {
             getTheme(WHITE)
@@ -105,7 +116,9 @@ object Theme {
     }
 
     fun getDialogTheme(): Int {
-        return if (MobileStyle.pastel) {
+        return if (MobileStyle.throne) {
+            R.style.Theme_Throne_Dialog
+        } else if (MobileStyle.pastel) {
             if (usingNightMode()) R.style.Theme_SagerNet_Dialog_Pastel_Night else R.style.Theme_SagerNet_Dialog_Pastel
         } else if (MobileStyle.new) {
             getDialogTheme(WHITE)
@@ -184,7 +197,7 @@ object Theme {
         if (usingMonetTheme()) {
             return false
         }
-        return !MobileStyle.pastel && (DataStore.appTheme == WHITE || MobileStyle.new) && !usingNightMode()
+        return !MobileStyle.throne && !MobileStyle.pastel && (DataStore.appTheme == WHITE || MobileStyle.new) && !usingNightMode()
     }
 
     var currentNightMode = -1
@@ -206,7 +219,8 @@ object Theme {
 
     fun usingNightMode(): Boolean {
         return when (DataStore.nightTheme) {
-            0 -> (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            // Not the app's own resources: AppCompat writes its night mode into those.
+            0 -> (android.content.res.Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             1 -> true
             2 -> false
             else -> SagerNet.power.isPowerSaveMode

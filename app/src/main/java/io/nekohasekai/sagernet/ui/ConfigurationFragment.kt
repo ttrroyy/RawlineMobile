@@ -1,6 +1,5 @@
 package app.rawline.mobile.ui
 
-import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
@@ -9,15 +8,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
+import androidx.appcompat.widget.TooltipCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
-import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
-import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnNextLayout
@@ -34,7 +31,7 @@ import com.google.android.material.tabs.TabLayoutMediator
 import app.rawline.mobile.Key
 import app.rawline.mobile.R
 import app.rawline.mobile.SagerNet
-import app.rawline.mobile.aidl.TrafficData
+import app.rawline.mobile.bg.BaseService
 import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.database.SagerDatabase
 import app.rawline.mobile.database.GroupRepo
@@ -44,10 +41,10 @@ import app.rawline.mobile.database.ProxyGroup
 import app.rawline.mobile.database.preference.OnPreferenceDataStoreChangeListener
 import app.rawline.mobile.group.SubscriptionClient
 import app.rawline.mobile.ktx.dp2px
-import app.rawline.mobile.ktx.needReload
 import app.rawline.mobile.ktx.onMainDispatcher
 import app.rawline.mobile.ktx.runOnDefaultDispatcher
 import app.rawline.mobile.ktx.runOnMainDispatcher
+import app.rawline.mobile.ui.profiles.GroupListPopup
 import app.rawline.mobile.ui.profiles.GroupMenu
 import app.rawline.mobile.ui.profiles.ProfileImports
 import app.rawline.mobile.ui.profiles.ProfileItemMenu
@@ -60,7 +57,7 @@ import app.rawline.mobile.ui.profiles.SubscriptionInfoCard
 import app.rawline.mobile.ui.test.TestPanelController
 import app.rawline.mobile.ui.test.TestSessionClient
 import app.rawline.mobile.ui.test.TestUiState
-import app.rawline.mobile.utils.Theme
+import app.rawline.mobile.widget.ConnectionBar
 import app.rawline.mobile.widget.applyInsetMargin
 import app.rawline.mobile.widget.applyInsetPadding
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +67,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import app.rawline.mobile.ktx.animationsEnabled
+import app.rawline.mobile.ktx.openNavigation
 
 /**
  * The profiles screen: one tab per group in `display_order` (the desktop main window's group tabs), the current tab is
@@ -79,8 +78,7 @@ import kotlin.math.roundToInt
 class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     Toolbar.OnMenuItemClickListener,
     SearchView.OnQueryTextListener,
-    GroupRepo.Listener,
-    ProfileManager.Listener {
+    GroupRepo.Listener {
 
     interface SelectCallback {
         fun returnProfile(profileId: Long)
@@ -91,7 +89,6 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         private const val ARG_PICKED_ID = "picked_id"
         private const val ARG_PICKED_GROUP = "picked_group"
         private const val ARG_TITLE = "title"
-        private const val ARG_HIDE_AUTO_SELECTORS = "hide_auto_selectors"
         private const val STATE_SORT_DESCENDING = "sort_descending"
 
         /** Below this height (a phone in landscape) the header hides while the list scrolls down. */
@@ -108,22 +105,19 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
         /**
          * The picker: a tap returns the profile to the activity, a [SelectCallback]; [selected] is highlighted.
-         * [hideAutoSelectors] for slots that need a fixed server (front / landing proxy, chain hops).
          */
-        fun forSelection(selected: ProxyEntity?, @StringRes titleRes: Int, hideAutoSelectors: Boolean = false) =
+        fun forSelection(selected: ProxyEntity?, @StringRes titleRes: Int) =
             ConfigurationFragment().apply {
                 arguments = bundleOf(
                     ARG_SELECT to true,
                     ARG_PICKED_ID to (selected?.id ?: 0L),
                     ARG_PICKED_GROUP to (selected?.groupId ?: 0L),
                     ARG_TITLE to titleRes,
-                    ARG_HIDE_AUTO_SELECTORS to hideAutoSelectors,
                 )
             }
     }
 
     val select: Boolean get() = arguments?.getBoolean(ARG_SELECT) == true
-    val hideAutoSelectors: Boolean get() = arguments?.getBoolean(ARG_HIDE_AUTO_SELECTORS) == true
     private val pickedId: Long get() = arguments?.getLong(ARG_PICKED_ID) ?: 0L
     private val pickedGroup: Long get() = arguments?.getLong(ARG_PICKED_GROUP) ?: 0L
 
@@ -143,11 +137,10 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     val itemMenu = ProfileItemMenu(this)
     private val imports = ProfileImports(this)
 
-    private val groupEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.data?.getBooleanExtra(GroupSettingsActivity.EXTRA_RESTART_NEEDED, false) == true) needReload()
-    }
-
     private lateinit var tabLayout: TabLayout
+    private lateinit var tabBar: View
+    private lateinit var groupListButton: View
+    private var groupList: GroupListPopup? = null
     private lateinit var pager: ViewPager2
     private lateinit var pagerAdapter: ProfilesPagerAdapter
     private var mediator: TabLayoutMediator? = null
@@ -169,6 +162,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
     /** A toolbar long press waiting for its tab's first load: group id to profile id. */
     private var pendingReveal: Pair<Long, Long>? = null
+    private var tabScrollPending = false
 
     var testState = TestUiState()
         private set
@@ -181,12 +175,18 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
     private var selectedProxy = 0L
     private var currentProfile = 0L
-    private var serviceStarted = false
+    private var serviceState = BaseService.State.Idle
     private val stateRequests = Channel<Unit>(Channel.CONFLATED)
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if (selection.active) selection.finish() else clearSearch()
+        }
+    }
+
+    private val selectionListener = object : OnPreferenceDataStoreChangeListener {
+        override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+            if (key == Key.PROFILE_ID) refreshProfileState()
         }
     }
 
@@ -224,19 +224,25 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
         setUpToolbar()
         tabLayout = view.findViewById(R.id.group_tab)
+        tabBar = view.findViewById(R.id.group_tab_bar)
+        groupListButton = view.findViewById(R.id.group_list_button)
         pager = view.findViewById(R.id.group_pager)
         groupProgress = view.findViewById(R.id.group_progress)
         runtimeStatus = view.findViewById(R.id.runtime_status)
         panelContainer = view.findViewById(R.id.test_panel_container)
-        tabLayout.applyInsetPadding(horizontal = true)
+        tabBar.applyInsetPadding(horizontal = true)
+        setUpGroupListButton()
         runtimeStatus.applyInsetPadding(horizontal = true)
-        // the panel keeps its content above the navigation bar, the stats bar and the FAB itself
+        // the panel keeps its content above the navigation bar and the connection bar itself
         panelContainer.applyInsetMargin(horizontal = true)
-        val card = SubscriptionInfoCard(view.findViewById(R.id.subscription_card))
+        val card = SubscriptionInfoCard(view.findViewById(R.id.subscription_card)) {
+            GroupView.show(it.id, GroupView.CARD, false)
+            updateInfoCard()
+        }
         card.view.applyInsetMargin(horizontal = true)
         infoCard = card
         header = ProfilesHeader(
-            view as ViewGroup, view.findViewById(R.id.toolbar), tabLayout, runtimeStatus, card.view,
+            view, view.findViewById(R.id.toolbar), tabBar, runtimeStatus, card.view,
             autoHide = config.screenHeightDp < COMPACT_HEIGHT_DP && !SagerNet.isTv,
             pinned = ::headerPinned,
             frozen = { lists.any { it.adapter.dragging } },
@@ -252,6 +258,8 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         pagerAdapter = ProfilesPagerAdapter(this)
         pager.adapter = pagerAdapter
         pager.offscreenPageLimit = 2
+        // The pager's own list takes the D-pad's focus before its rows otherwise.
+        (pager.getChildAt(0) as ViewGroup).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         applyGroups(GroupRepo.all(), initialGroupId())
         mediator = TabLayoutMediator(tabLayout, pager) { tab, position ->
             pagerAdapter.groups.getOrNull(position)?.let { tab.text = tabLabel(it) }
@@ -260,11 +268,13 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                 true
             }
         }.also { it.attach() }
+        // after attach: TabLayout calls the listener added last first, so the mediator then finds the pager there already
+        tabLayout.addOnTabSelectedListener(tabJump)
         pager.registerOnPageChangeCallback(pageCallback)
         onPageShown()
 
         GroupRepo.addListener(this)
-        ProfileManager.addListener(this)
+        DataStore.configurationStore.registerChangeListener(selectionListener)
         DataStore.profileCacheStore.registerChangeListener(editingGroupListener)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
 
@@ -284,6 +294,8 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                     onGroups = { reloadGroups() },
                 ).start(this, catchUp = restarted)
                 restarted = true
+                // the widget and the shortcuts pick a profile in the other process, which tells nobody while stopped
+                refreshProfileState()
                 launch { TestSessionClient.state.collect { onTestState(it) } }
                 launch { AutoSelectorStatusLine.follow(this@ConfigurationFragment) }
                 launch {
@@ -305,7 +317,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         if (!select) {
             testPanel = TestPanelController(this, panelContainer, side = sidePanel).apply {
                 onSelectProfile = { id -> selectProfile(id, toggleOnTv = false) }
-                onSorted = ::revealSortedProfile
+                onSorted = { groupId, id -> revealSorted(groupId, id) }
                 onHeightChanged = { height ->
                     if (height != panelHeight) {
                         panelHeight = height
@@ -318,19 +330,20 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                         updatePagerMargin()
                     }
                 }
-                floatingViews = (activity as? MainActivity)?.binding?.let { listOf(it.fab, it.stats) }.orEmpty()
-                setProfileState(selectedProxy, if (serviceStarted) currentProfile else 0L)
+                floatingViews = listOfNotNull(bar)
+                setProfileState(selectedProxy, if (serviceState.started) currentProfile else 0L)
             }
         }
     }
 
     override fun onDestroyView() {
         GroupRepo.removeListener(this)
-        ProfileManager.removeListener(this)
+        DataStore.configurationStore.unregisterChangeListener(selectionListener)
         DataStore.profileCacheStore.unregisterChangeListener(editingGroupListener)
         testPanel = null
         panelHeight = 0
         header = null
+        infoCard?.dismissDetails()
         infoCard = null
         sidePanelShown = false
         pager.unregisterOnPageChangeCallback(pageCallback)
@@ -341,6 +354,8 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         pendingReveal = null
         tabScrollPending = false
         searchView = null
+        groupList?.dismiss()
+        groupList = null
         super.onDestroyView()
     }
 
@@ -373,7 +388,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                 if (selection.active) {
                     selection.finish()
                 } else {
-                    (activity as? MainActivity)?.binding?.drawerLayout?.openDrawer(GravityCompat.START)
+                    (activity as? MainActivity)?.binding?.drawerLayout?.openNavigation()
                 }
             }
         }
@@ -391,19 +406,36 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
             showActiveProfile()
             true
         }
+        // Clickable makes it focusable, and with the focus on the toolbar itself a D-pad never gets to its buttons.
+        toolbar.isFocusable = false
     }
 
     /**
      * The toolbar's long press: the selected (picked) profile in whichever tab holds it. Without one, while searching
      * or selecting, or when its group has no tab, it does what the tap does.
      */
-    private fun showActiveProfile() {
+    fun showActiveProfile() {
         val id = pickedOrSelectedId()
-        val owner = viewLifecycleOwnerLiveData.value ?: return
         if (id <= 0L || query.isNotEmpty() || selection.active) {
             currentList()?.scrollToProfile(id)
             return
         }
+        revealInTab(id)
+    }
+
+    /** show_running_profile (mainwindow_profiles.cpp:702-730): the running profile in its tab, leaving the search. */
+    fun showRunningProfile() {
+        if (view == null || select || !serviceState.started || currentProfile <= 0L) return
+        if (query.isNotEmpty()) clearSearch()
+        if (selection.active) {
+            currentList()?.scrollToProfile(currentProfile)
+            return
+        }
+        revealInTab(currentProfile)
+    }
+
+    private fun revealInTab(id: Long) {
+        val owner = viewLifecycleOwnerLiveData.value ?: return
         owner.lifecycleScope.launch {
             val groupId = withContext(Dispatchers.IO) { ProfileManager.getProfile(id)?.groupId } ?: 0L
             val index = pagerAdapter.indexOf(groupId)
@@ -417,23 +449,20 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         }
     }
 
-    private fun revealSortedProfile(groupId: Long, profileId: Long) {
+    /** After a sort from the test panel: brings the group's fastest profile into view once the new order is shown. */
+    private fun revealSorted(groupId: Long, profileId: Long) {
         val owner = viewLifecycleOwnerLiveData.value ?: return
-        val list = currentList()?.takeIf { it.groupId == groupId } ?: return
         owner.lifecycleScope.launch {
+            val list = listFor(groupId) ?: return@launch
             list.adapter.reload()?.join()
-            if (currentList() === list && query.isEmpty() && !selection.active) list.revealProfile(profileId)
+            if (query.isEmpty() && !selection.active) list.revealProfile(profileId)
         }
     }
 
-    /** The navigation icon in the toolbar's colours (the white theme draws it dark, as ToolbarFragment does). */
     private fun setNavigationIcon(@DrawableRes icon: Int, @StringRes description: Int) {
         val toolbar = toolbar ?: return
         toolbar.setNavigationIcon(icon)
         toolbar.setNavigationContentDescription(description)
-        if (Theme.isWhiteTheme()) {
-            toolbar.navigationIcon?.setTint(ContextCompat.getColor(requireContext(), R.color.black))
-        }
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
@@ -528,11 +557,10 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         onPageShown()
     }
 
-    private var tabScrollPending = false
-
     /**
-     * TabLayoutMediator rebuilds every tab on a structural change and scrolls the strip at once, before the new tabs have
-     * their bounds, so the selected one could end up off screen. The strip is scrolled again once they are laid out.
+     * TabLayoutMediator rebuilds every tab on a structural change and scrolls the strip at once, but TabLayout pools only
+     * 12 tab views: the rebuilt tabs carry other tabs' old bounds or none, so the selected tab can end up off screen.
+     * The strip is scrolled again once the new tabs are laid out.
      */
     private fun scrollTabsAfterLayout() {
         if (tabScrollPending) return
@@ -543,6 +571,54 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
             val selected = tabs.selectedTabPosition
             if (selected >= 0) tabs.setScrollPosition(selected, 0f, false)
         }
+    }
+
+    private fun setUpGroupListButton() {
+        TooltipCompat.setTooltipText(groupListButton, groupListButton.contentDescription)
+        groupListButton.setOnClickListener { showGroupList() }
+        val update = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> tabBar.post { updateGroupListButton() } }
+        tabBar.addOnLayoutChangeListener(update)
+        tabLayout.getChildAt(0)?.addOnLayoutChangeListener(update)
+    }
+
+    /** refresh_group_list_button (mainwindow_groups.cpp:416-420): the list button shows while the tabs do not fit. */
+    private fun updateGroupListButton() {
+        if (view == null) return
+        // the tabs' own widths: TabLayout stretches a narrower strip to its width
+        val strip = tabLayout.getChildAt(0) as? ViewGroup ?: return
+        var tabs = strip.paddingStart + strip.paddingEnd
+        for (i in 0 until strip.childCount) tabs += strip.getChildAt(i).width
+        val room = tabBar.width - tabBar.paddingStart - tabBar.paddingEnd
+        val overflow = tabBar.isVisible && room > 0 && tabs > room
+        if (groupListButton.isVisible == overflow) return
+        groupListButton.isVisible = overflow
+        scrollTabsAfterLayout()
+    }
+
+    /** show_group_list (mainwindow_groups.cpp:422-429). */
+    private fun showGroupList() {
+        if (groupList?.isShowing == true || !::pagerAdapter.isInitialized) return
+        val groups = pagerAdapter.groups
+        if (groups.isEmpty()) return
+        groupList = GroupListPopup(groupListButton, groups, currentGroupId, ::tabLabel) { id ->
+            val index = pagerAdapter.indexOf(id)
+            if (view != null && index >= 0) pager.setCurrentItem(index, false)
+        }.also { it.show() }
+        header?.show()
+    }
+
+    /**
+     * With "Remove animations" a tapped tab's page shows at once. Not during a swipe: a jump there can end without a last
+     * onPageScrolled, which leaves the underline between two tabs.
+     */
+    private val tabJump = object : TabLayout.OnTabSelectedListener {
+        override fun onTabSelected(tab: TabLayout.Tab) {
+            if (pager.scrollState == ViewPager2.SCROLL_STATE_IDLE && !animationsEnabled()) pager.setCurrentItem(tab.position, false)
+        }
+
+        override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+
+        override fun onTabReselected(tab: TabLayout.Tab) = Unit
     }
 
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
@@ -568,12 +644,19 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         list.adapter.setQuery(if (list.groupId == currentGroupId) query else "")
     }
 
+    /** "Show in rows" of the current group changed. */
+    fun onGroupViewChanged() {
+        currentList()?.adapter?.onViewChanged()
+        updateInfoCard()
+    }
+
     fun detachList(list: ProfileListFragment) {
         lists.remove(list)
     }
 
     /** Either process wrote the profiles table: the shown list reloads (and is waited for), the others go stale. */
     private suspend fun onProfilesChanged() {
+        bar?.refreshName()
         val current = currentGroupId
         lists.mapNotNull { it.adapter.onTableChanged(it.groupId == current) }.forEach { it.join() }
     }
@@ -603,9 +686,9 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         header?.update()
     }
 
-    /** What keeps the header shown: the selection's actions, the search, the keyboard. */
+    /** What keeps the header shown: the selection's actions, the search, the group list, the keyboard. */
     private fun headerPinned(): Boolean =
-        selection.active || query.isNotEmpty() || searchView?.isIconified == false ||
+        selection.active || query.isNotEmpty() || searchView?.isIconified == false || groupList?.isShowing == true ||
             view?.let { ViewCompat.getRootWindowInsets(it) }?.isVisible(WindowInsetsCompat.Type.ime()) == true
 
     override suspend fun groupAdd(group: ProxyGroup) {
@@ -673,7 +756,14 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     fun isSelectedProfile(id: Long) = id == pickedOrSelectedId()
 
     /** The profile the running service carries. */
-    fun isStartedProfile(id: Long) = serviceStarted && id == selectedProxy && id == currentProfile
+    fun isStartedProfile(id: Long) = serviceState.started && id == selectedProxy && id == currentProfile
+
+    /** The row's light: 0 none, 1 while its connection starts, 2 while it is up. */
+    fun lightOf(id: Long): Int = when {
+        !isStartedProfile(id) -> 0
+        serviceState.connected -> 2
+        else -> 1
+    }
 
     fun onRowClick(profile: ProxyEntity) {
         when {
@@ -700,15 +790,13 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         return true
     }
 
-    /** A new selection reloads a running service; re-selecting on a TV toggles it (no FAB within reach). */
+    /** A new selection reloads a running service; re-selecting on a TV toggles it (no start button within reach). */
     private fun selectProfile(id: Long, toggleOnTv: Boolean) {
         val previous = selectedProxy
-        applyProfileState(id, currentProfile, serviceStarted)
+        applyProfileState(id, currentProfile, serviceState)
         runOnDefaultDispatcher {
-            val last = DataStore.selectedProxy
-            if (last != id) {
+            if (DataStore.selectedProxy != id) {
                 DataStore.selectedProxy = id
-                ProfileManager.postUpdate(last, noTraffic = true)
                 if (DataStore.serviceState.canStop) SagerNet.reloadService()
             } else if (toggleOnTv && SagerNet.isTv && previous == id) {
                 if (DataStore.serviceState.started) SagerNet.stopService() else SagerNet.startService()
@@ -768,37 +856,37 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     }
 
     private fun profileStateSnapshot() =
-        Triple(DataStore.selectedProxy, DataStore.currentProfile, DataStore.serviceState.started)
+        Triple(DataStore.selectedProxy, DataStore.currentProfile, DataStore.serviceState)
 
     private fun readProfileState() {
-        val (selected, current, started) = profileStateSnapshot()
+        val (selected, current, state) = profileStateSnapshot()
         selectedProxy = selected
         currentProfile = current
-        serviceStarted = started
+        serviceState = state
     }
 
-    private fun applyProfileState(selected: Long, current: Long, started: Boolean) {
+    private fun applyProfileState(selected: Long, current: Long, state: BaseService.State) {
         val changed = HashSet<Long>()
         if (selected != selectedProxy) changed += listOf(selectedProxy, selected)
         if (current != currentProfile) changed += listOf(currentProfile, current)
-        if (started != serviceStarted) changed += listOf(selectedProxy, currentProfile, selected, current)
+        if (state != serviceState) changed += listOf(selectedProxy, currentProfile, selected, current)
         selectedProxy = selected
         currentProfile = current
-        serviceStarted = started
-        testPanel?.setProfileState(selected, if (started) current else 0L)
+        serviceState = state
+        testPanel?.setProfileState(selected, if (state.started) current else 0L)
+        showInBar()
         changed.removeAll { it <= 0L }
         if (changed.isNotEmpty()) lists.forEach { it.adapter.notifyState(changed) }
     }
 
-    override suspend fun onAdd(profile: ProxyEntity) = Unit
+    private val bar: ConnectionBar? get() = if (select) null else (activity as? MainActivity)?.connectionBar
 
-    override suspend fun onUpdated(data: List<TrafficData>) = Unit
+    /** The room the connection bar takes at the bottom of the lists. */
+    val barHeight: Int get() = bar?.height?.takeIf { it > 0 } ?: dp2px(64)
 
-    override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
-        if (noTraffic) refreshProfileState()
+    private fun showInBar() {
+        bar?.showProfile(if (serviceState.started && currentProfile > 0L) currentProfile else selectedProxy)
     }
-
-    override suspend fun onRemoved(groupId: Long, profileId: Long) = Unit
 
     private fun onTestState(state: TestUiState) {
         testState = state

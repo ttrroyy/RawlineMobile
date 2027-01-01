@@ -17,7 +17,7 @@ import app.rawline.mobile.ktx.triggerFullRestart
 open class SettingsPreferenceFragment(private val advanced: Boolean = false) : PreferenceFragmentCompat() {
 
     override fun onCreateAnimator(transit: Int, enter: Boolean, nextAnim: Int): android.animation.Animator? =
-        MobileScreenMotion.create(this, nextAnim)
+        if (MobileStyle.throne) null else MobileScreenMotion.create(this, nextAnim)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -28,7 +28,7 @@ open class SettingsPreferenceFragment(private val advanced: Boolean = false) : P
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceManager.preferenceDataStore = DataStore.configurationStore
-        addPreferencesFromResource(if (advanced) R.xml.global_preferences else R.xml.qmobile_settings)
+        addPreferencesFromResource(if (MobileStyle.throne) R.xml.throne_settings else if (advanced) R.xml.global_preferences else R.xml.qmobile_settings)
         // These two are named in Russian in the list itself.
         for (key in listOf("qmobileAccountLab", "qmobileVkRelay")) findPreference<Preference>(key)?.let { it.title = app.rawline.mobile.utils.ru(it.title.toString()) }
         findPreference<Preference>("qmobileLogs")?.setOnPreferenceClickListener {
@@ -41,8 +41,16 @@ open class SettingsPreferenceFragment(private val advanced: Boolean = false) : P
             (activity as? MainActivity)?.displayFragmentWithId(R.id.nav_tools)
             true
         }
-
-
+        findPreference<Preference>(KEY_RESET_SETTINGS)?.setOnPreferenceClickListener {
+            requireContext().confirmAction(
+                getString(R.string.confirm_reset_settings),
+                getString(R.string.reset_settings_message), R.string.confirm_restore,
+            ) {
+                DataStore.configurationStore.reset()
+                triggerFullRestart(requireContext())
+            }
+            true
+        }
     }
 
     private companion object {

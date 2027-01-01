@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.appbar.AppBarLayout
 import app.rawline.mobile.R
+import app.rawline.mobile.ktx.openNavigation
 import app.rawline.mobile.utils.Theme
 import app.rawline.mobile.widget.applyTopInset
 
@@ -18,7 +19,7 @@ open class ToolbarFragment : Fragment {
     constructor(contentLayoutId: Int) : super(contentLayoutId)
 
     override fun onCreateAnimator(transit: Int, enter: Boolean, nextAnim: Int): android.animation.Animator? =
-        app.rawline.mobile.ui.MobileScreenMotion.create(this, nextAnim)
+        if (MobileStyle.throne) null else app.rawline.mobile.ui.MobileScreenMotion.create(this, nextAnim)
 
     // Null when the layout has no toolbar or the view is not created yet
     var toolbar: Toolbar? = null
@@ -27,6 +28,20 @@ open class ToolbarFragment : Fragment {
         super.onViewCreated(view, savedInstanceState)
         view.findViewById<AppBarLayout>(R.id.appbar)?.applyTopInset()
         toolbar = view.findViewById(R.id.toolbar)
+        val main = activity as? MainActivity
+        if (MobileStyle.throne && main != null) {
+            // The Throne theme's screens stand side by side in the drawer; its own style colours the bar.
+            if (main.standsInDrawer(this)) {
+                toolbar?.setNavigationIcon(R.drawable.ic_navigation_menu)
+                toolbar?.setNavigationContentDescription(R.string.navigation_open_drawer)
+                toolbar?.setNavigationOnClickListener { main.binding.drawerLayout.openNavigation() }
+            } else {
+                toolbar?.setNavigationIcon(R.drawable.baseline_arrow_back_24)
+                toolbar?.setNavigationContentDescription(R.string.navigation_back)
+                toolbar?.setNavigationOnClickListener { main.onBackPressedDispatcher.onBackPressed() }
+            }
+            return
+        }
         toolbar?.setBackgroundColor(MobilePalette.toolbar)
         toolbar?.setTitleTextColor(MobilePalette.text)
         toolbar?.setNavigationIcon(R.drawable.baseline_arrow_back_24)

@@ -6,8 +6,10 @@ import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.utils.Theme
 import com.google.android.material.color.MaterialColors
 
-/** Rawline's home layout with its selectable palettes. */
+/** Rawline's home layout with its selectable palettes, and Throne's own look beside it. */
 object MobileStyle {
+    /** Throne's screens and controls as Throne has them; nothing of the Rawline palettes applies. */
+    val throne get() = DataStore.uiStyle == "throne"
     val pastel get() = DataStore.uiStyle == "pastel"
     val grey get() = DataStore.uiStyle == "grey"
     /** Night blue with falling snow. */
@@ -15,15 +17,18 @@ object MobileStyle {
     /** A night palette of its own colours, not the plain black. */
     val tinted get() = pastel || grey || winter
     /** The neutral palettes, including the stored "classic" from older versions. */
-    val new get() = !pastel
+    val new get() = !pastel && !throne
     const val modern = true
 }
 
 object MobilePalette {
-    val oled get() = Theme.usingNightMode() && !MobileStyle.tinted
+    val oled get() = Theme.usingNightMode() && !MobileStyle.tinted && !MobileStyle.throne
     val light get() = !oled && !Theme.usingNightMode()
+    /** Throne's colours (values/throne_theme.xml), for the views drawn from code. */
+    private fun throne(day: Int, night: Int) = if (Theme.usingNightMode()) night else day
     private val lilac = Color.rgb(0x7C, 0x6B, 0xF2)
     val background get() = when {
+        MobileStyle.throne -> throne(0xFFFFFFFF.toInt(), 0xFF2D2D2D.toInt())
         MobileStyle.pastel && light -> Color.rgb(255, 228, 214)
         MobileStyle.pastel -> Color.rgb(22, 20, 31)
         MobileStyle.grey -> Color.rgb(35, 37, 41)
@@ -33,12 +38,14 @@ object MobilePalette {
     }
     /** Translucent in the new style: anything that has to hide what is under it uses [solid] or [frosted]. */
     val surface get() = when {
+        MobileStyle.throne -> throne(0xFFF0F1F0.toInt(), 0xFF3A3A3A.toInt())
         MobileStyle.pastel && light -> Color.WHITE
         MobileStyle.pastel -> Color.rgb(42, 36, 62)
         light -> Color.argb(190, 255, 255, 255)
         else -> Color.argb(18, 255, 255, 255)
     }
     val solid get() = when {
+        MobileStyle.throne -> throne(0xFFFFFFFF.toInt(), 0xFF3B3D3C.toInt())
         MobileStyle.pastel && light -> Color.rgb(255, 247, 252)
         MobileStyle.pastel -> Color.rgb(36, 31, 51)
         MobileStyle.grey -> Color.rgb(45, 48, 53)
@@ -46,8 +53,9 @@ object MobilePalette {
         light -> Color.rgb(243, 243, 246)
         else -> Color.rgb(21, 21, 24)
     }
-    val toolbar get() = Color.TRANSPARENT
+    val toolbar get() = if (MobileStyle.throne) throne(0xFFE1E4E2.toInt(), 0xFF171918.toInt()) else Color.TRANSPARENT
     val text get() = when {
+        MobileStyle.throne -> throne(0xFF1B1D1C.toInt(), 0xFFFFFFFF.toInt())
         MobileStyle.pastel && light -> Color.rgb(0x1B, 0x1C, 0x2A)
         MobileStyle.pastel -> Color.rgb(0xF4, 0xF2, 0xFA)
         MobileStyle.grey -> Color.rgb(241, 242, 244)
@@ -56,6 +64,7 @@ object MobilePalette {
         else -> Color.rgb(245, 245, 247)
     }
     val muted get() = when {
+        MobileStyle.throne -> throne(0xFF5C635E.toInt(), 0xFFA9AFAB.toInt())
         MobileStyle.pastel && light -> Color.rgb(110, 108, 136)
         MobileStyle.pastel -> Color.rgb(176, 170, 198)
         MobileStyle.grey -> Color.rgb(173, 177, 184)
@@ -65,6 +74,7 @@ object MobilePalette {
     }
     /** The dark field inside a card; on true black a lighter one, or it would vanish. */
     val well get() = when {
+        MobileStyle.throne -> throne(0x14000000, 0x2FFFFFFF)
         MobileStyle.pastel && light -> Color.argb(18, 124, 107, 242)
         MobileStyle.pastel -> Color.argb(28, 255, 255, 255)
         light -> Color.argb(16, 0, 0, 0)
@@ -73,9 +83,9 @@ object MobilePalette {
     /** The editor's small round buttons: solid, a step lighter (or darker) than the screen, in either theme. */
     val badge get() = androidx.core.graphics.ColorUtils.blendARGB(background, text, if (light) .09f else .2f)
     /** Corner radii in dp. */
-    const val rowDp = 20
-    const val cardDp = 28
-    const val wellDp = 18
+    val rowDp get() = if (MobileStyle.throne) 10 else 20
+    val cardDp get() = if (MobileStyle.throne) 12 else 28
+    val wellDp get() = if (MobileStyle.throne) 12 else 18
     const val subscriptionActionDp = 10
     /** A screen's own colour: the screens let the backdrop through. */
     val screen = Color.TRANSPARENT
@@ -84,6 +94,7 @@ object MobilePalette {
     const val BLUR_DP = 20
     val windowDim get() = if (light) .35f else .6f
     val frosted get() = when {
+        MobileStyle.throne -> solid
         MobileStyle.pastel && light -> Color.argb(248, 255, 250, 252)
         MobileStyle.pastel -> Color.argb(248, 24, 20, 36)
         MobileStyle.grey -> Color.argb(248, 35, 37, 41)
@@ -128,7 +139,11 @@ object MobilePalette {
         }
 
     @Suppress("UNUSED_PARAMETER")
-    fun accent(context: Context) = if (MobileStyle.pastel) lilac else text
+    fun accent(context: Context) = when {
+        MobileStyle.throne -> throne(0xFF3B7405.toInt(), 0xFF85D153.toInt())
+        MobileStyle.pastel -> lilac
+        else -> text
+    }
 
     /** A row or button: every list row and action in the app. */
     fun rowShape(context: Context): android.graphics.drawable.Drawable = shape(context, rowDp)
@@ -154,6 +169,7 @@ object MobilePalette {
     /** The chosen row or the main action: a tint and an outline of [color], never a solid fill, the same on every theme. */
     fun selectedShape(context: Context, color: Int = accent(context)): android.graphics.drawable.Drawable {
         val density = context.resources.displayMetrics.density
+        if (MobileStyle.throne) return plain(androidx.core.graphics.ColorUtils.blendARGB(surface, color, .18f), rowDp * density)
         // The row's own plate a step towards lilac, with a lilac edge: set apart from the rows around it, not a blue wash.
         if (MobileStyle.pastel) return android.graphics.drawable.GradientDrawable().apply {
             setColor(androidx.core.graphics.ColorUtils.blendARGB(if (light) Color.WHITE else Color.rgb(42, 36, 62), lilac, if (light) .12f else .22f))
@@ -165,14 +181,21 @@ object MobilePalette {
     /** A button revealed behind a swiped row: a drop of glass in [color], clear of its neighbours. */
     fun actionShape(context: Context, color: Int): android.graphics.drawable.Drawable {
         val density = context.resources.displayMetrics.density
+        if (MobileStyle.throne) return android.graphics.drawable.InsetDrawable(
+            plain(androidx.core.graphics.ColorUtils.blendARGB(surface, color, .3f), rowDp * density), (4 * density).toInt())
         return android.graphics.drawable.InsetDrawable(MobileGlass(rowDp * density, color), (4 * density).toInt())
     }
     /** A notice over the content behind it. */
     fun frostedShape(context: Context): android.graphics.drawable.Drawable = android.graphics.drawable.GradientDrawable().apply {
         setColor(frosted); cornerRadius = cardDp * context.resources.displayMetrics.density; setStroke(1, outline)
     }
+    private fun plain(color: Int, radius: Float) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color); cornerRadius = radius
+    }
+
     private fun shape(context: Context, radius: Int): android.graphics.drawable.Drawable {
         val density = context.resources.displayMetrics.density
+        if (MobileStyle.throne) return plain(surface, radius * density)
         if (MobileStyle.pastel) return android.graphics.drawable.GradientDrawable().apply {
             setColor(if (light) Color.WHITE else Color.rgb(42, 36, 62))
             cornerRadius = radius * density

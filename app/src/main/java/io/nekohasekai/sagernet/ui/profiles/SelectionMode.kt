@@ -106,6 +106,14 @@ class SelectionMode(private val host: ConfigurationFragment) {
         host.onSelectionModeChanged(true)
     }
 
+    /** The list of [listGroupId] was read again: the profiles that left the group are no longer selected. */
+    fun onMembersChanged(listGroupId: Long, members: Set<Long>) {
+        parked[listGroupId]?.retainAll(members)
+        if (!active || listGroupId != groupId || !checked.retainAll(members)) return
+        if (checked.isEmpty()) return finish()
+        host.onSelectionChanged(null)
+    }
+
     val count: Int get() = checked.size
 
     /** The checked profiles in list order. */

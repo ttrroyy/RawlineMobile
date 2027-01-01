@@ -197,16 +197,27 @@ class AppearanceSettingsFragment : SettingsScreenFragment(R.xml.settings_appeara
                     "pastel-dark", "pastel-light" -> "pastel"
                     "grey" -> "grey"
                     "winter" -> "winter"
+                    "throne" -> "throne"
                     else -> "new"
                 }
                 DataStore.amoledTheme = false
-                DataStore.nightTheme = if (selected == "light" || selected == "pastel-light") 2 else 1
+                // Throne has one look whose night mode is a setting of its own, by the system until changed.
+                DataStore.nightTheme = if (selected == "throne") 0 else if (selected == "light" || selected == "pastel-light") 2 else 1
                 Theme.currentNightMode = DataStore.nightTheme
                 // The recreated host applies night mode. Applying it here as well
                 // causes a second recreation while the old preference row is rebinding.
                 applyThemeInstantly()
                 true
             }
+        }
+        val throne = app.rawline.mobile.ui.MobileStyle.throne
+        // The home screen's editor moves the Rawline home's tiles; Throne's list has none.
+        pref<Preference>("qmobileEditLayout").isVisible = !throne
+        for (key in listOf(Key.NIGHT_THEME, "throneProfileList")) pref<Preference>(key).isVisible = throne
+        pref<SimpleMenuPreference>(Key.NIGHT_THEME).setOnPreferenceChangeListener { _, mode ->
+            Theme.currentNightMode = (mode as String).toInt()
+            view?.post { if (activity != null) applyThemeInstantly() }
+            true
         }
         pref<SimpleMenuPreference>(Key.APP_LANGUAGE).setOnPreferenceChangeListener { _, newValue ->
             AppLocale.apply(newValue as String)
@@ -272,6 +283,7 @@ class AppearanceSettingsFragment : SettingsScreenFragment(R.xml.settings_appeara
 
     private fun showSurfaceChoice(preference: SimpleMenuPreference) {
         preference.value = when {
+            app.rawline.mobile.ui.MobileStyle.throne -> "throne"
             app.rawline.mobile.ui.MobileStyle.pastel ->
                 if (app.rawline.mobile.ui.MobilePalette.light) "pastel-light" else "pastel-dark"
             app.rawline.mobile.ui.MobileStyle.grey -> "grey"

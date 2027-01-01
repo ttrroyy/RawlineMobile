@@ -44,6 +44,13 @@ class MobileGlass(val radius: Float, private val tint: Int? = null) : Drawable()
 
     override fun draw(canvas: Canvas) {
         if (bounds.isEmpty) return
+        if (MobileStyle.throne) {
+            paint.style = Paint.Style.FILL
+            paint.shader = null
+            paint.color = tint?.let { ColorUtils.blendARGB(MobilePalette.surface, ColorUtils.setAlphaComponent(it, 255), .18f) } ?: MobilePalette.surface
+            canvas.drawRoundRect(box, corner, corner, paint)
+            return
+        }
         if (MobileStyle.pastel && tint == null) {
             paint.style = Paint.Style.FILL
             paint.shader = null

@@ -1,28 +1,31 @@
 package app.rawline.mobile.ui.profiles
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import app.rawline.mobile.ui.MobileAlertDialogBuilder
 import app.rawline.mobile.R
 import app.rawline.mobile.aidl.TrafficData
 import app.rawline.mobile.bg.BaseService
 import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.database.GroupRepo
-import app.rawline.mobile.database.GroupSort
-import app.rawline.mobile.database.GroupSortAction
 import app.rawline.mobile.database.ProfileManager
 import app.rawline.mobile.database.ProfileName
 import app.rawline.mobile.database.ProxyEntity
+import app.rawline.mobile.database.GroupSort
+import app.rawline.mobile.database.GroupSortAction
 import app.rawline.mobile.database.ProxyGroup
 import app.rawline.mobile.database.SagerDatabase
-import app.rawline.mobile.ktx.FixedGridLayoutManager
 import app.rawline.mobile.ktx.Logs
 import app.rawline.mobile.ktx.runOnDefaultDispatcher
 import app.rawline.mobile.ui.ConfigurationFragment
+import app.rawline.mobile.ui.PinnedServers
+import app.rawline.mobile.ui.test.LatencyColors
 import app.rawline.mobile.ui.test.RowPhase
 import app.rawline.mobile.ui.test.TestUiState
 import app.rawline.mobile.widget.UndoSnackbarManager
@@ -74,8 +77,18 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         private const val AUTO_SELECTOR = "autoselector"
     }
 
-    /** What the filter matches a row against: its [ProxyEntity.searchText] while its type and JSON stay the same. */
-    private class SearchKey(val type: String, val jsonLength: Int, val jsonHash: Int, val text: String)
+    /**
+     * What the filter matches a row against: its [ProxyEntity.searchText] while its type and JSON stay the same, and
+     * its test words' [ProfileTestFilter.Key] while its test country and service checks do ([testHash]).
+     */
+    private class SearchKey(
+        val type: String,
+        val jsonLength: Int,
+        val jsonHash: Int,
+        val text: String,
+        val testHash: Int,
+        val test: ProfileTestFilter.Key,
+    )
 
     val groupId = fragment.groupId
     val host: ConfigurationFragment? get() = fragment.host
@@ -83,7 +96,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     /** The compact card of double column mode. */
     val isCompact: Boolean get() = fragment.isCompact
 
-    /** The one-line rows of compactProfileRows (layout_profile_compact). */
+    /** The one-line rows of compactProfileRows. */
     val isCompactRow: Boolean get() = fragment.isCompactRow
 
     /** Cards side by side: a grid row pairs their heights. */
@@ -91,14 +104,43 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
 
     var group: ProxyGroup? = null
         private set
-    val testItemsToShow: Int get() = group?.testItemsToShow ?: 0
+
+    /** What the rows show of this group, read once per bind pass ([readView]). */
+    var visibleColumns: Int = GroupView.ALL
+        private set
+    val showServices: Boolean get() = visibleColumns and GroupView.SERVICES != 0
+
+    private fun readView() {
+        visibleColumns = GroupView.columns(groupId, group?.testItemsToShow ?: 0)
+    }
+
+    /** The group's "Show in rows" choices changed. */
+    fun onViewChanged() {
+        readView()
+        notifyAllContent()
+    }
+
+    private var latencyColors: LatencyColors? = null
+
+    /** The cards' latency colours, resolved once: a theme change recreates the screen and with it this adapter. */
+    fun latencyColors(context: Context): LatencyColors =
+        latencyColors ?: ProfileRowHolder.latencyColors(context).also { latencyColors = it }
 
     /** The group's order as stored. */
     var memberIds: List<Long> = emptyList()
         private set
 
-    /** The auto selectors among [memberIds], for the pickers that hide them. */
-    private var autoSelectors: Set<Long> = emptySet()
+    /** The group's pins ([PinnedServers]), which head [memberIds]. */
+    private var pinned: Set<Long> = emptySet()
+
+    /** The shown row the pinned block ends with, when an unpinned one follows it: [RowDecor] draws a line under it. */
+    var pinEdge = 0L
+        private set
+
+    /** The row being dragged, its position when picked up and how many of the other shown rows are pinned. */
+    private var draggedId = 0L
+    private var draggedFrom = -1
+    private var pinnedOthers = 0
 
     /** The loaded rows, least recently bound first ([touch]); a reload keeps only the ones around the screen. */
     private val cache = object : LinkedHashMap<Long, ProxyEntity>(CACHE_SIZE * 2) {
@@ -110,7 +152,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     private val loadingRows = HashSet<Long>()
     private var rowLoader: Job? = null
 
-    /** Counts the reloads started: a row read while one started may predate the change it reads. */
+    /** Counts the reloads started: a row read meanwhile may predate them. */
     private var generation = 0
 
     /** Traffic the service reported live, newer than the table's last flush; laid over rows as they load. */
@@ -159,6 +201,9 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         private set
     private var orderChanged = false
 
+    /** A drop waits for its confirmation: the list keeps showing it, and reloads wait as during a drag. */
+    private var confirming = false
+
     init {
         setHasStableIds(true)
     }
@@ -172,7 +217,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     override fun getItemId(position: Int) = ids[position]
 
     override fun getItemViewType(position: Int) =
-        if (isCompactRow) R.layout.layout_profile_compact else R.layout.layout_profile
+        if (isCompact && !isCompactRow) R.layout.layout_profile_tile else R.layout.throne_layout_profile
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ProfileRowHolder(
         LayoutInflater.from(parent.context).inflate(viewType, parent, false), this
@@ -191,7 +236,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
             return
         }
         if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_STATE } &&
-            holder.boundRows != null && holder.boundProfile?.id == profile.id
+            holder.contentBound && holder.boundProfile?.id == profile.id
         ) {
             holder.bindState()
         } else {
@@ -217,7 +262,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
      * The running reload, null during a drag.
      */
     fun reload(): Job? {
-        if (dragging) {
+        if (dragging || confirming) {
             reloadAgain = true
             return null
         }
@@ -237,12 +282,12 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
                 val selected = host?.pickedOrSelectedId() ?: 0L
                 val (loadedGroup, names, rows) = withContext(Dispatchers.IO) {
                     val loadedGroup = GroupRepo.get(groupId)
-                    val names = app.rawline.mobile.ui.PinnedServers.first(SagerDatabase.proxyDao.getNamesByGroup(groupId)) { it.id }
+                    val names = PinnedServers.first(SagerDatabase.proxyDao.getNamesByGroup(groupId)) { it.id }
                     Triple(loadedGroup, names, ProfileManager.getProfiles(known ?: firstRows(loadedGroup, names, selected)))
                 }
                 // a removed group's page goes away with the tabs
                 if (loadedGroup == null) return@launch
-                if (dragging) {
+                if (dragging || confirming) {
                     reloadAgain = true
                     return@launch
                 }
@@ -263,6 +308,8 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
 
     /** The rows on screen and [PREFETCH] on either side, which also covers the view cache's cards. */
     private fun screenRows(): List<Long>? = screen()?.map { ids[it] }
+
+    fun loaded(id: Long): ProxyEntity? = cache[id]
 
     /** The loaded row [id], now the most recently used one. */
     private fun touch(id: Long): ProxyEntity? = cache.remove(id)?.also { cache[id] = it }
@@ -301,11 +348,14 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
 
     /** [rows] are the re-read loaded rows; with [onlyRead] the others are dropped, their data is unknown now. */
     private fun apply(newGroup: ProxyGroup, names: List<ProfileName>, rows: List<ProxyEntity>, onlyRead: Boolean) {
-        val displayChanged = group?.let { it.testItemsToShow != newGroup.testItemsToShow } == true
         group = newGroup
+        val oldView = visibleColumns
+        readView()
+        val displayChanged = visibleColumns != oldView
+        val oldPinned = pinned
         memberIds = names.map { it.id }
-        autoSelectors = names.filter { it.type == AUTO_SELECTOR }.mapTo(HashSet()) { it.id }
         val members = memberIds.toHashSet()
+        pinned = PinnedServers.ids().filterTo(HashSet()) { it in members }
         val previous = HashMap<Long, ProxyEntity>(cache)
         if (onlyRead) cache.clear() else cache.keys.retainAll(members)
         pendingRows.retainAll(members)
@@ -327,6 +377,11 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         val oldPhases = phases
         phases = computePhases()
         if (phases != oldPhases) memberIds.filterTo(changed) { oldPhases[it] != phases[it] }
+        // the pin icon
+        if (pinned != oldPinned) {
+            oldPinned.filterTo(changed) { it !in pinned && it in members }
+            pinned.filterTo(changed) { it !in oldPinned }
+        }
         val first = !loaded
         loaded = true
         if (first && isFiltered) {
@@ -335,6 +390,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
             firstLoadPending = true
         }
         publish(changed, displayChanged)
+        host?.selection?.onMembersChanged(groupId, members)
         fragment.showEmpty(memberIds.isEmpty())
         if (first && !firstLoadPending) fragment.onFirstLoad()
         // rows that are not loaded may have changed too: the filter checks every row again
@@ -394,16 +450,14 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     /** [memberIds] without the hidden ones and, while a filter is applied, without the rows it did not match. */
     private fun visibleIds(): List<Long> {
         val matches = matches
-        val hideAutoSelectors = host?.hideAutoSelectors == true
-        return memberIds.filter { id ->
-            id !in hidden && (!hideAutoSelectors || id !in autoSelectors) && (matches == null || id in matches)
-        }
+        return memberIds.filter { it !in hidden && (matches == null || it in matches) }
     }
 
     /**
      * Matches [query] against every row on a background thread after [delayMs] and publishes the result; an empty
-     * query applies at once. A row matches when its display name, type or address contains the query. The rows are
-     * read again after each reload, but only those whose outbound changed are parsed again.
+     * query applies at once. A row matches when its display name, type or address contains the query, or by its test
+     * words ([ProfileTestFilter]). The rows are read again after each reload, but only those whose outbound changed
+     * are parsed again, and only those whose test results changed have their test words read again.
      */
     private fun refilter(delayMs: Long) {
         val previous = filterJob
@@ -424,24 +478,45 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
             val members = memberIds
             val indexing = generation
             val reindex = indexedGeneration != indexing
+            val unread = if (reindex) members else emptyList()
             val found = try {
                 withContext(Dispatchers.IO) {
-                    if (reindex) {
-                        for (chunk in members.chunked(LOAD_BATCH)) {
-                            ensureActive()
-                            for (row in ProfileManager.getProfiles(chunk)) {
-                                val json = row.outboundJson
-                                val known = searchIndex[row.id]
-                                // an auto selector shows its tracked groups' current names, which its JSON does not hold
-                                if (row.type != AUTO_SELECTOR && known != null && known.type == row.type &&
-                                    known.jsonLength == json.length && known.jsonHash == json.hashCode()
-                                ) continue
-                                searchIndex[row.id] = SearchKey(row.type, json.length, json.hashCode(), row.searchText())
+                    for (chunk in unread.chunked(LOAD_BATCH)) {
+                        ensureActive()
+                        for (row in ProfileManager.getProfiles(chunk)) {
+                            val json = row.outboundJson
+                            val known = searchIndex[row.id]
+                            // an auto selector's text holds the current names of its groups, its JSON does not
+                            val sameText = row.type != AUTO_SELECTOR && known != null &&
+                                known.type == row.type && known.jsonLength == json.length && known.jsonHash == json.hashCode()
+                            val testHash = 31 * row.testCountry.hashCode() + row.serviceChecks.hashCode()
+                            val sameTest = known != null && known.testHash == testHash
+                            if (sameText && sameTest) continue
+                            searchIndex[row.id] = SearchKey(
+                                row.type, json.length, json.hashCode(),
+                                if (sameText) known!!.text else row.searchText(),
+                                testHash,
+                                if (sameTest) known!!.test else ProfileTestFilter.keyOf(row),
+                            )
+                        }
+                    }
+                    if (searchIndex.size > members.size) searchIndex.keys.retainAll(members.toHashSet())
+                    val tests = ProfileTestFilter(filter)
+                    // ProfilesTableModel::termPicksAnyService over the group's rows
+                    val anyService = HashMap<String, Boolean>()
+                    val picksAny = { term: String ->
+                        anyService.getOrPut(term) {
+                            members.any { id ->
+                                searchIndex[id]?.test?.services?.any {
+                                    ProfileTestFilter.picks(it.names, it.words, term)
+                                } == true
                             }
                         }
-                        if (searchIndex.size > members.size) searchIndex.keys.retainAll(members.toHashSet())
                     }
-                    members.filterTo(HashSet()) { id -> searchIndex[id]?.text?.contains(filter) == true }
+                    members.filterTo(HashSet()) { id ->
+                        val key = searchIndex[id] ?: return@filterTo false
+                        key.text.contains(filter) || tests.matches(key.text, key.test, emptySet(), picksAny)
+                    }
                 }
             } catch (e: IOException) {
                 Logs.w(e)
@@ -463,8 +538,13 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         }
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     private fun publish(changed: Set<Long>, all: Boolean) {
+        publishRows(changed, all)
+        updatePinEdge()
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    private fun publishRows(changed: Set<Long>, all: Boolean) {
         val next = visibleIds()
         if (next == ids) {
             if (all) {
@@ -549,17 +629,19 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         scope.launch(Dispatchers.Main.immediate) {
             val fresh = withContext(Dispatchers.IO) { ProfileManager.getProfiles(loadedIds) }
             if (dragging) return@launch
-            var outboundChanged = false
+            var searchChanged = false
             for (entity in fresh) {
                 val old = cache[entity.id] ?: continue
                 if (entity.groupId != groupId) continue
                 withLiveTraffic(entity)
                 if (old == entity) continue
                 cache[entity.id] = entity
-                if (old.type != entity.type || old.outboundJson != entity.outboundJson) outboundChanged = true
+                if (old.type != entity.type || old.outboundJson != entity.outboundJson ||
+                    old.testCountry != entity.testCountry || old.serviceChecks != entity.serviceChecks
+                ) searchChanged = true
                 notifyId(entity.id, PAYLOAD_CONTENT)
             }
-            if (outboundChanged && isFiltered) {
+            if (searchChanged && isFiltered) {
                 indexedGeneration = -1
                 refilter(0L)
             }
@@ -575,33 +657,6 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
             if (row.phase != RowPhase.DONE) map[id] = row.phase
         }
         return map
-    }
-
-    /** The optional rows of the other cards of [position]'s grid row (an unloaded card has none yet). */
-    fun neighbourRows(position: Int): Int {
-        if (position == RecyclerView.NO_POSITION || !multiColumn) return 0
-        val layoutManager = fragment.list.layoutManager as? FixedGridLayoutManager ?: return 0
-        val span = layoutManager.spanCount
-        val start = layoutManager.rowIndexOf(position) * span
-        val end = minOf(start + span, ids.size)
-        var rows = 0
-        for (i in start until end) {
-            if (i == position) continue
-            val profile = cache[ids[i]] ?: continue
-            rows = rows or RowContent.of(fragment.requireContext(), profile, this).rows
-        }
-        return rows
-    }
-
-    fun refreshRowNeighbours(position: Int) {
-        if (position == RecyclerView.NO_POSITION || !multiColumn) return
-        val layoutManager = fragment.list.layoutManager as? FixedGridLayoutManager ?: return
-        val span = layoutManager.spanCount
-        val start = layoutManager.rowIndexOf(position) * span
-        fragment.list.post {
-            val end = minOf(start + span, ids.size)
-            for (i in start until end) if (i != position) notifyItemChanged(i, PAYLOAD_CONTENT)
-        }
     }
 
     // ------------------------------------------------------------------------------------------------ traffic
@@ -629,22 +684,44 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     }
 
     /** Before the counters are reset in the database, so the reload that follows does not keep the old values. */
-    fun clearTraffic() {
-        liveTraffic.clear()
-        for (profile in cache.values) {
-            profile.tx = 0L
-            profile.rx = 0L
+    fun clearTraffic(ids: List<Long>) {
+        for (id in ids) {
+            liveTraffic.remove(id)
+            cache[id]?.apply {
+                tx = 0L
+                rx = 0L
+            }
         }
         notifyAllContent()
     }
 
-    fun clearTraffic(id: Long) {
-        liveTraffic.remove(id)
-        cache[id]?.apply {
-            tx = 0L
-            rx = 0L
+    // ------------------------------------------------------------------------------------------------ pins
+
+    fun isPinned(id: Long) = id in pinned
+
+    /** How many rows head the stored order as pins. */
+    fun pinnedHead(): Int {
+        var head = 0
+        while (head < memberIds.size && memberIds[head] in pinned) head++
+        return head
+    }
+
+    /** Where a drop at [at] leaves the dragged row: pinned inside the block; on its edge it keeps its state. */
+    private fun dropPinned(at: Int) = at < pinnedOthers || (at == pinnedOthers && draggedId in pinned)
+
+    /** The block during a drag is the one the drop would make, so the divider shows where the row lands. */
+    fun updatePinEdge() {
+        val block = if (dragging && draggedId != 0L) {
+            val at = positionOf(draggedId)
+            pinnedOthers + if (at >= 0 && dropPinned(at)) 1 else 0
+        } else {
+            ids.count { it in pinned }
         }
-        notifyId(id, PAYLOAD_CONTENT)
+        val edge = if (multiColumn || block <= 0 || block >= ids.size) 0L else ids[block - 1]
+        if (edge == pinEdge) return
+        pinEdge = edge
+        val list = fragment.list
+        if (list.isComputingLayout) list.post { list.invalidateItemDecorations() } else list.invalidateItemDecorations()
     }
 
     // ------------------------------------------------------------------------------------------------ order
@@ -652,7 +729,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     /** Drag and drop follows the desktop: refused while the list is filtered (and while selecting or picking). */
     fun canDrag(): Boolean {
         val host = host ?: return false
-        if (host.select || isFiltered || !loaded) return false
+        if (host.select || isFiltered || !loaded || confirming) return false
         if (!dragging && host.selection.active) return false
         return DataStore.serviceState.let { it.canStop || it == BaseService.State.Stopped }
     }
@@ -661,6 +738,9 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         dragging = true
         orderChanged = false
         fragment.undoManager?.flush()
+        draggedId = profile.id
+        draggedFrom = positionOf(profile.id)
+        pinnedOthers = ids.count { it in pinned && it != profile.id }
         host?.selection?.startFromDrag(profile)
     }
 
@@ -670,27 +750,82 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         positions = null
         notifyItemMoved(from, to)
         orderChanged = true
+        updatePinEdge()
     }
 
-    @SuppressLint("NotifyDataSetChanged")
+    /**
+     * The drop as Group::MoveProfile sees it: next to a row of the block it lands in, so it is pinned exactly when
+     * [dropPinned] says. Null when the row is back where it started.
+     */
+    private fun dropTarget(): Pair<Long, Boolean>? {
+        val at = ids.indexOf(draggedId)
+        if (at < 0 || at == draggedFrom || ids.size < 2) return null
+        return if (dropPinned(at)) {
+            if (at > 0) ids[at - 1] to true else ids[1] to false
+        } else {
+            if (at + 1 < ids.size) ids[at + 1] to false else ids[at - 1] to true
+        }
+    }
+
     fun endDrag() {
         if (!dragging) return
         dragging = false
         val moved = orderChanged
         orderChanged = false
-        if (moved) {
-            val order = ids.toList()
-            memberIds = order + memberIds.filter { it in hidden }
-            runOnDefaultDispatcher {
-                // A hand-placed row is a manual order, which a kept sort would undo (mainwindow_setup.cpp).
-                GroupSort.setSort(groupId, GroupSortAction())
-                ProfileManager.setOrder(groupId, order)
-            }
-            if (multiColumn) notifyDataSetChanged()
+        val target = if (moved) dropTarget() else null
+        if (target != null) {
+            val id = draggedId
+            val pin = dropPinned(ids.indexOf(id))
+            // Only a drop among the unpinned rows of a sorted group replaces the order saved when the sort started.
+            if (!pin && group?.keepsSorted() == true) confirmDrop(id, target, pin) else drop(id, target, pin)
+        } else if (moved) {
+            // back where it started: the stored order still holds
+            publish(emptySet(), false)
         }
+        draggedId = 0L
+        draggedFrom = -1
+        updatePinEdge()
         host?.selection?.onDragFinished(moved)
         host?.onDragEnded()
         if (reloadAgain) reload()
+    }
+
+    /** The shown order is the dropped one: [id] lands next to [target], pinned when [pin] (Group::MoveProfile). */
+    @SuppressLint("NotifyDataSetChanged")
+    private fun drop(id: Long, target: Pair<Long, Boolean>, pin: Boolean) {
+        memberIds = ids.toList() + memberIds.filter { it in hidden }
+        // The pins as the drop leaves them, until the reload brings the stored ones.
+        if (pin != (id in pinned)) {
+            pinned = if (pin) pinned + id else pinned - id
+            notifyId(id, PAYLOAD_CONTENT)
+        }
+        val order = memberIds
+        val stops = !pin && group?.keepsSorted() == true
+        runOnDefaultDispatcher {
+            if (pin != (id in PinnedServers.ids())) PinnedServers.toggle(id)
+            // A hand-placed row is a manual order, which a kept sort would undo (mainwindow_setup.cpp).
+            if (stops) GroupSort.setSort(groupId, GroupSortAction())
+            ProfileManager.setOrder(groupId, order)
+        }
+        if (multiColumn) notifyDataSetChanged()
+    }
+
+    /** Asks before the drop stops the sort; declined, the rows go back to the stored order. */
+    private fun confirmDrop(id: Long, target: Pair<Long, Boolean>, pin: Boolean) {
+        val context = fragment.context ?: return publish(emptySet(), false)
+        confirming = true
+        var confirmed = false
+        MobileAlertDialogBuilder(context)
+            .setTitle(R.string.profiles_order_change_title)
+            .setMessage(R.string.profiles_order_change_message)
+            .setPositiveButton(R.string.move) { _, _ -> confirmed = true }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener {
+                confirming = false
+                if (confirmed && positionOf(id) >= 0) drop(id, target, pin) else publish(emptySet(), false)
+                if (reloadAgain) reload()
+            }
+            .show()
     }
 
     // ------------------------------------------------------------------------------------------------ undo delete
@@ -711,9 +846,9 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     }
 
     override fun commit(actions: List<Pair<Int, ProxyEntity>>) {
-        val profiles = actions.map { it.second }
+        val ids = actions.map { it.second.id }
         runOnDefaultDispatcher {
-            for (profile in profiles) ProfileManager.deleteProfile(profile.groupId, profile.id)
+            for (id in ids) ProfileManager.deleteProfile(groupId, id)
         }
     }
 
@@ -727,13 +862,8 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         fragment.onMain { applyTraffic(data) }
     }
 
-    override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
-        // noTraffic posts announce a selection change (handled by the screen), not new data
-        if (!noTraffic && profile.groupId == groupId) fragment.onMain { reload() }
-    }
-
-    override suspend fun onRemoved(groupId: Long, profileId: Long) {
-        if (groupId == this.groupId) fragment.onMain { reload() }
+    override suspend fun onUpdated(profile: ProxyEntity) {
+        if (profile.groupId == groupId) fragment.onMain { reload() }
     }
 
     override suspend fun groupAdd(group: ProxyGroup) = Unit
@@ -743,9 +873,10 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     override suspend fun groupUpdated(group: ProxyGroup) {
         if (group.id != groupId) return
         fragment.onMain {
-            val displayChanged = this.group?.testItemsToShow != group.testItemsToShow
+            val oldView = visibleColumns
             this.group = group
-            if (displayChanged) notifyAllContent()
+            readView()
+            if (visibleColumns != oldView) notifyAllContent()
         }
     }
 

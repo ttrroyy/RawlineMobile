@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent_throne">#85D153</color>
+    <color name="ink">#FFFFFF</color>
+    <color name="ink_muted">#A9AFAB</color>
+    <color name="ink_muted_selected">#D2D7D3</color>
+    <color name="on_accent">#15161A</color>
+    <color name="tint_amber">#E1B239</color>
+    <color name="tint_blue">#77C1FD</color>
+    <color name="tint_green">#87CF75</color>
+    <color name="tint_purple">#C6A6FD</color>
+    <color name="tint_red">#FD9A8A</color>
+    <color name="tone_back">#171918</color>
+    <color name="tone_bar_floating">#171918</color>
+    <color name="tone_card">#3A3A3A</color>
+    <color name="tone_popup">#3B3D3C</color>
+    <color name="tone_sheet">#2D2D2D</color>
+    <color name="wash_button">#30FFFFFF</color>
+    <color name="wash_control">#16FFFFFF</color>
+    <color name="wash_field">#2FFFFFFF</color>
+    <color name="wash_line">#1EFFFFFF</color>
+    <color name="wash_selected">#25FFFFFF</color>
+</resources>

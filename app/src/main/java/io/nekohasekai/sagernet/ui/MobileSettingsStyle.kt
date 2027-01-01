@@ -15,6 +15,48 @@ object MobileSettingsStyle {
     /** A fixed colour would hide that a row is disabled (a dependency that is off); the framework sets the views' enabled state. */
     private fun dimmedWhenDisabled(color: Int) = android.content.res.ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
         intArrayOf(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x61), color))
+    /** Throne's preference lists are the stock ones: only what the rows need to work is added. */
+    private fun throne(fragment: PreferenceFragmentCompat) {
+        fun walk(group: androidx.preference.PreferenceGroup) {
+            for (i in 0 until group.preferenceCount) {
+                val preference = group.getPreference(i)
+                if (preference is androidx.preference.DialogPreference && preference.dialogTitle.isNullOrBlank()) preference.dialogTitle = preference.title
+                if (preference !is PreferenceCategory && preference.widgetLayoutResource == app.rawline.mobile.R.layout.qmobile_preference_arrow) {
+                    preference.widgetLayoutResource = 0
+                }
+                preference.isSingleLineTitle = false
+                if (preference is androidx.preference.PreferenceGroup) walk(preference)
+            }
+        }
+        fragment.preferenceScreen?.let(::walk)
+        val list = fragment.listView
+        fun copyButton(view: View) {
+            val position = list.getChildAdapterPosition(view)
+            val preference = if (position == RecyclerView.NO_POSITION) null else (list.adapter as? PreferenceGroupAdapter)?.getItem(position)
+            if (preference != null) MobileSelector.bind(preference, view)
+            view.findViewWithTag<View>("socks-copy")?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            val value = when (preference?.key) {
+                "inbound_user" -> ({ app.rawline.mobile.database.DataStore.inboundUser })
+                "inbound_pass" -> ({ app.rawline.mobile.database.DataStore.inboundPass })
+                else -> return
+            }
+            val frame = view.findViewById<android.view.ViewGroup>(android.R.id.widget_frame) ?: return
+            frame.visibility = View.VISIBLE
+            frame.addView(android.widget.ImageButton(list.context).apply {
+                tag = "socks-copy"
+                contentDescription = list.context.getString(app.rawline.mobile.R.string.action_copy)
+                setImageResource(app.rawline.mobile.R.drawable.ic_mobile_clipboard)
+                imageTintList = android.content.res.ColorStateList.valueOf(MobilePalette.muted)
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnClickListener { app.rawline.mobile.SagerNet.trySetPrimaryClip(value()) }
+            }, android.view.ViewGroup.LayoutParams(-2, -2))
+        }
+        list.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) = copyButton(view)
+            override fun onChildViewDetachedFromWindow(view: View) {}
+        })
+    }
+
     fun apply(fragment: PreferenceFragmentCompat, root: View) {
         if(styledRoots.put(root,true)==true) return
         // Keep the old screen consistent until theme recreation replaces every row.
@@ -58,6 +100,7 @@ object MobileSettingsStyle {
                 if (preference is androidx.preference.PreferenceGroup) compact(preference)
             }
         }
+        if (MobileStyle.throne) return throne(fragment)
         // A screen restored after rotation before its data loaded has no preferences yet; the reloaded one is styled.
         fragment.preferenceScreen?.let(::compact)
         root.setBackgroundColor(background)

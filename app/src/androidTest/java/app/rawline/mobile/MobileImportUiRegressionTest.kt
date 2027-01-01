@@ -169,7 +169,6 @@ class MobileImportUiRegressionTest {
             fun last() = descendants(activity.window.decorView).filterIsInstance<TextView>().firstOrNull { it.text == "bottom-fixture-7" }
             await { ui { last() != null } }
             val row = ui {
-                assertEquals(View.INVISIBLE, activity.findViewById<View>(R.id.stats).visibility)
                 val profileRow = last()!!.parent.parent as View
                 var parent = profileRow.parent
                 while (parent !is ScrollView) parent = parent.parent

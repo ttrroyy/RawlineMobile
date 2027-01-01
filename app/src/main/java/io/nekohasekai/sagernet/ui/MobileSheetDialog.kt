@@ -36,6 +36,7 @@ class MobileSheetDialog(context: Context) : BottomSheetDialog(context) {
             behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
             findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { scrollWithSheet(it) }
         }
+        if (MobileStyle.throne) return
         findViewById<android.view.View>(com.google.android.material.R.id.design_bottom_sheet)?.apply {
             background=GradientDrawable().apply {
                 setColor(MobilePalette.frosted);cornerRadius=MobilePalette.cardDp*resources.displayMetrics.density

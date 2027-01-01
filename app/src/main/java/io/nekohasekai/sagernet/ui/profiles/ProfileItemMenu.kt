@@ -166,7 +166,7 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
     private fun clearTraffic(profile: ProxyEntity, adapter: ProfileListAdapter) {
         val service = (host.activity as? MainActivity)?.connection?.service
         val ids = longArrayOf(profile.id)
-        adapter.clearTraffic(profile.id)
+        adapter.clearTraffic(listOf(profile.id))
         host.launchIo {
             try {
                 service?.resetTraffic(ids)

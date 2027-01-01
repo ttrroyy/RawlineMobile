@@ -1,6 +1,7 @@
 package app.rawline.mobile.ui.profiles
 
 import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import app.rawline.mobile.ui.MobileAlertDialogBuilder as MobileAlertDialogBuilder
 import app.rawline.mobile.R
 import app.rawline.mobile.database.DataStore
@@ -222,13 +223,25 @@ internal object GroupActions {
         }
     }
 
+    /** Empties one kind of results of the group: [clear] gets its members. */
+    fun clearResults(host: ConfigurationFragment, group: ProxyGroup, @StringRes what: Int, kind: ProfileManager.ResultKind) {
+        host.requireContext().confirmAction(
+            host.getString(R.string.confirm_clear_test_results), group.displayName() + " · " + host.getString(what), R.string.confirm_clear,
+        ) {
+            host.launchIo {
+                ProfileManager.clearGroupTestResults(group.id, kind)
+                GroupRepo.postReload(group.id)
+            }
+        }
+    }
+
     /** The running service resets its counters too (and stores the zeros); a stopped one leaves it to the table. */
     fun clearTraffic(host: ConfigurationFragment, group: ProxyGroup) {
         host.requireContext().confirmAction(
             host.getString(R.string.confirm_clear_traffic), group.displayName(), R.string.confirm_clear,
         ) {
             val service = (host.activity as? MainActivity)?.connection?.service
-            host.listFor(group.id)?.adapter?.clearTraffic()
+            host.listFor(group.id)?.adapter?.run { clearTraffic(memberIds) }
             host.launchIo {
                 val ids = ProfileManager.memberIds(group.id).toLongArray()
                 try {

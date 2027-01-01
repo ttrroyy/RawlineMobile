@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_list_all">همه گروه‌ها</string>
+    <string name="group_list_filter">فیلتر گروه‌ها</string>
+    <string name="lan_network_bluetooth">بلوتوث</string>
+    <string name="lan_network_hotspot">هات‌اسپات</string>
+    <string name="lan_network_usb">USB</string>
+    <string name="network_actions_paused">توقف موقت روی %s</string>
+    <string name="profiles_order_change_message">ترتیب پیش از مرتب‌سازی دیگر قابل بازگردانی نخواهد بود.</string>
+    <string name="profiles_order_change_title">ترتیب تغییر کند؟</string>
+    <string name="profiles_pinned">سنجاق‌شده</string>
+    <string name="service_category_ai">هوش مصنوعی</string>
+    <string name="service_category_other">سایر</string>
+    <string name="service_category_reputation">اعتبار IP</string>
+    <string name="service_category_social">شبکه‌های اجتماعی</string>
+    <string name="service_category_streaming">استریم</string>
+    <string name="stats_mixed">Mixed: %s</string>
+    <string name="subinfo_auto_update_every">هر %1$s (%2$s)</string>
+    <string name="subinfo_auto_update_global">تنظیم سراسری</string>
+    <string name="subinfo_auto_update_group">تعیین‌شده برای این گروه</string>
+    <string name="subinfo_auto_update_server">تعیین‌شده توسط سرور</string>
+    <string name="subinfo_details">جزئیات اشتراک</string>
+    <string name="subinfo_details_new">جزئیات اشتراک، اطلاعیه جدید</string>
+    <string name="subinfo_hide">پنهان کردن کارت</string>
+    <string name="subinfo_hide_tip">پنهان کردن این کارت؛ در تنظیمات گروه می‌توان دوباره نمایشش داد</string>
+    <string name="subinfo_label_announcement">اطلاعیه</string>
+    <string name="subinfo_label_auto_update">به‌روزرسانی خودکار</string>
+    <string name="subinfo_label_expires">انقضا</string>
+    <string name="subinfo_label_last_update">آخرین به‌روزرسانی</string>
+    <string name="subinfo_label_provider">ارائه‌دهنده</string>
+    <string name="subinfo_label_traffic">ترافیک</string>
+    <string name="subinfo_label_traffic_resets">بازنشانی ترافیک</string>
+    <string name="subinfo_traffic_resets_on">بازنشانی ترافیک در %1$s</string>
+    <string name="subinfo_traffic_unlimited">%s مصرف شده، بدون محدودیت</string>
+    <string name="subinfo_traffic_used">%1$s از %2$s مصرف شده (%3$d%%)</string>
+    <string name="subinfo_website">وب‌سایت</string>
+    <string name="test_stalls_hint">آزمایش را می‌گذراند، اما با شروع انتقال داده گیر می‌کند.</string>
+    <string name="test_unknown_hint">هنگام آزمایش شبکه قطع بود، پس نتیجه چیزی درباره این پروفایل نمی‌گوید.</string>
+    <string name="profiles_show_in_rows">نمایش در ردیف‌ها</string>
+    <string name="profiles_show_latency">تأخیر</string>
+    <string name="service_check_services">سرویس‌ها</string>
+    <string name="profiles_clear_results">پاک‌کردن نتایج</string>
+    <string name="profiles_clear_results_all">همه</string>
+    <string name="go_to_running_profile">رفتن به نمایهٔ در حال اجرا</string>
+    <string name="service_check_current">بررسی سرویس‌های اتصال فعلی</string>
+</resources>

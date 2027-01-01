@@ -16,8 +16,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
-import androidx.appcompat.widget.PopupMenu
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.updatePaddingRelative
 import androidx.core.view.WindowCompat
@@ -41,7 +39,10 @@ import app.rawline.mobile.database.ProfileManager
 import app.rawline.mobile.database.preference.OnPreferenceDataStoreChangeListener
 import app.rawline.mobile.database.backup.BackupEntry
 import app.rawline.mobile.databinding.LayoutMainBinding
+import app.rawline.mobile.databinding.LayoutThroneConnectionBinding
 import app.rawline.mobile.ktx.alert
+import app.rawline.mobile.ktx.closeNavigation
+import app.rawline.mobile.ktx.openNavigation
 import app.rawline.mobile.ktx.isPreview
 import app.rawline.mobile.ktx.launchCustomTab
 import app.rawline.mobile.ktx.onMainDispatcher
@@ -60,6 +61,7 @@ import app.rawline.mobile.utils.AppShortcuts
 import app.rawline.mobile.utils.PlatformNotifications
 import app.rawline.mobile.utils.Theme
 import app.rawline.mobile.utils.WifiStateAccess
+import app.rawline.mobile.widget.applyInsetMargin
 import app.rawline.mobile.widget.bars
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -80,6 +82,14 @@ class MainActivity : ThemedActivity(),
 
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
+
+    /** The Throne theme this screen was built with; a switch recreates it. */
+    private val throne = MobileStyle.throne
+    private var throneBar: LayoutThroneConnectionBinding? = null
+    private var connectionPanel: ConnectionPanel? = null
+
+    /** The Throne theme's connection bar, null in the other themes. */
+    val connectionBar get() = throneBar?.connection
     private var currentMainFragment: ToolbarFragment? = null
     internal var modeSwitch = MobileModeSwitch()
         private set
@@ -155,31 +165,17 @@ class MainActivity : ThemedActivity(),
         val animateInitialControls = savedInstanceState == null
 
         binding = LayoutMainBinding.inflate(layoutInflater)
-        binding.fab.initProgress(binding.fabProgress)
-        // White theme: a dark FAB with a light icon (white on white is unreadable)
-        if (Theme.isWhiteTheme()) {
-            binding.fab.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(this, R.color.color_white_theme_fab)
-            )
-        }
-        if (themeResId !in intArrayOf(
-                R.style.Theme_SagerNet_Black,
-                // The White theme and its night fallback read ?itemShapeFillColor too, so the selection stays visible
-                R.style.Theme_SagerNet_White,
-                R.style.Theme_SagerNet_White_Night
-            )
-        ) {
-            navigation = binding.navView
-            binding.drawerLayout.removeView(binding.navViewBlack)
-        } else {
-            navigation = binding.navViewBlack
-            binding.drawerLayout.removeView(binding.navView)
-        }
+        navigation = binding.navView
+        navigation.itemIconTintList = null
         navigation.setNavigationItemSelectedListener(this)
-        binding.drawerLayout.closeDrawers()
-        // The home screen has its own menus: the side menu stays closed.
-        binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
-        navigation.visibility = View.GONE
+        if (throne) {
+            setUpThroneBar()
+        } else {
+            // The home screen has its own menus: the side menu stays closed.
+            binding.drawerLayout.closeDrawers()
+            binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+            navigation.visibility = View.GONE
+        }
         supportFragmentManager.addOnBackStackChangedListener {
             currentMainFragment = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         }
@@ -201,16 +197,23 @@ class MainActivity : ThemedActivity(),
             }
         })
 
-        FirstFrame.animate(supportFragmentManager)
+        if (!throne) FirstFrame.animate(supportFragmentManager)
         val restored = supportFragmentManager.findFragmentById(R.id.fragment_holder)
-        if (savedInstanceState == null || restored is ConfigurationFragment) {
+        // Each theme has a home of its own: the other one's must not come back from the saved state.
+        val foreignHome = if (throne) restored is MobileHomeFragment || supportFragmentManager.backStackEntryCount > 0 else restored is ConfigurationFragment
+        if (foreignHome) supportFragmentManager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        if (throne && foreignHome && restored is SettingsFragment) {
+            displayFragmentWithId(R.id.nav_settings)
+        } else if (savedInstanceState == null || restored == null || foreignHome) {
             displayFragmentWithId(homeId)
         } else {
             currentMainFragment = restored as? ToolbarFragment
         }
         onBackPressedDispatcher.addCallback {
             val settings = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? SettingsFragment
-            if (settings != null && settings.childFragmentManager.backStackEntryCount > 0) {
+            if (throne && binding.drawerLayout.isDrawerOpen(androidx.core.view.GravityCompat.START)) {
+                binding.drawerLayout.closeNavigation()
+            } else if (settings != null && settings.childFragmentManager.backStackEntryCount > 0) {
                 settings.childFragmentManager.popBackStack()
             } else if(supportFragmentManager.backStackEntryCount>0) {
                 supportFragmentManager.popBackStack()
@@ -223,19 +226,12 @@ class MainActivity : ThemedActivity(),
             }
         }
 
-        binding.fab.setOnClickListener { toggleService() }
-        binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
-        binding.stats.setOnLongClickListener {
-            showStatsMenu()
-            true
-        }
-
         setContentView(binding.root)
         currentMainFragment =
             supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
                 ?: currentMainFragment
         if (!animateInitialControls) {
-            syncMainControls(showWhenConnected = false, animate = false)
+            syncMainControls(animate = false)
         }
         changeState(
             BaseService.State.Idle,
@@ -299,7 +295,6 @@ class MainActivity : ThemedActivity(),
             currentMainFragment = restoredFragment
             syncMainControls(
                 fragment = restoredFragment,
-                showWhenConnected = DataStore.serviceState == BaseService.State.Connected,
                 animate = false,
             )
         }
@@ -437,18 +432,58 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onNavigationItemSelected(item: MenuItem): Boolean {
-        if (item.isChecked) binding.drawerLayout.closeDrawers() else {
+        if (item.isChecked && standsInDrawer(currentMainFragment)) binding.drawerLayout.closeNavigation() else {
             return displayFragmentWithId(item.itemId)
         }
         return true
     }
 
 
-    val homeId get() = R.id.nav_mobile_home
-    private fun isHome(fragment: Any?) = fragment is MobileHomeFragment
+    val homeId get() = if (throne) R.id.nav_configuration else R.id.nav_mobile_home
+    private fun isHome(fragment: Any?) = if (throne) fragment is ConfigurationFragment else fragment is MobileHomeFragment
+
+    /** The Throne theme's drawer lists [fragment]: it gets the menu button, a screen opened from another one the back arrow. */
+    fun standsInDrawer(fragment: Any?) = fragment is ConfigurationFragment || fragment is GroupFragment || fragment is RouteFragment ||
+        fragment is SettingsFragment || fragment is LogcatFragment || fragment is LiveGraphsFragment || fragment is DashboardFragment ||
+        fragment is ToolsFragment || fragment is AboutFragment
+
+    private fun setUpThroneBar() {
+        val views = LayoutThroneConnectionBinding.inflate(layoutInflater, binding.coordinator)
+        throneBar = views
+        views.connection.apply {
+            applyInsetMargin(bottom = true, horizontal = true)
+            urlTest = ::urlTest
+            report = { snackbar(it).show() }
+            button.setOnClickListener { toggleService() }
+            body.setOnClickListener {
+                if (DataStore.serviceState.connected) connectionPanel?.toggle() else profilesScreen()?.showActiveProfile()
+            }
+        }
+        connectionPanel = ConnectionPanel(this, views, ::onPanelAction)
+    }
+
+    private fun profilesScreen() = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment
+
+    private fun onPanelAction(action: View) {
+        when (action.id) {
+            R.id.connection_go_to_running -> profilesScreen()?.showRunningProfile()
+            R.id.connection_live_graphs -> displayFragmentWithId(R.id.nav_live_graphs)
+            R.id.connection_test_speed ->
+                if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) snackbar(R.string.profiles_test_busy).show()
+            R.id.connection_test_services ->
+                if (!TestSessionClient.startCurrent(TestSpec.KIND_SERVICE)) snackbar(R.string.profiles_test_busy).show()
+        }
+    }
 
     @SuppressLint("CommitTransaction")
     fun displayFragment(fragment: ToolbarFragment) {
+        if (throne) {
+            currentMainFragment = fragment
+            supportFragmentManager.beginTransaction().replace(R.id.fragment_holder, fragment).commitAllowingStateLoss()
+            binding.drawerLayout.closeNavigation()
+            syncMainControls(fragment, animate = true)
+            return
+        }
         if (fragment is MobileHomeFragment) {
             supportFragmentManager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
             val home = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? MobileHomeFragment
@@ -456,7 +491,7 @@ class MainActivity : ThemedActivity(),
                 // Replacing the same screen animates two copies of the live connection controls at once.
                 currentMainFragment = home
                 binding.drawerLayout.closeDrawers()
-                syncMainControls(home, showWhenConnected = false, animate = false)
+                syncMainControls(home, animate = false)
                 home.refresh()
                 return
             }
@@ -479,40 +514,19 @@ class MainActivity : ThemedActivity(),
         if(fragment !is MobileHomeFragment && supportFragmentManager.findFragmentById(R.id.fragment_holder)!=null) transaction.addToBackStack(null)
         transaction.commitAllowingStateLoss()
         binding.drawerLayout.closeDrawers()
-        syncMainControls(fragment, showWhenConnected = false, animate = true)
+        syncMainControls(fragment, animate = true)
     }
 
     private fun syncMainControls(
         fragment: Any? = currentMainFragment
             ?: supportFragmentManager.findFragmentById(R.id.fragment_holder),
-        showWhenConnected: Boolean,
         animate: Boolean,
     ) {
-        val showControls = fragment is ConfigurationFragment
-        // Hidden legacy controls must not intercept taps on the dashboard's bottom rows.
-        binding.stats.visibility = if (showControls) View.VISIBLE else View.INVISIBLE
-        binding.stats.useExternalScrollDriver = fragment is ConfigurationFragment
-        binding.stats.syncMainControls(
-            showControls,
-            DataStore.serviceState,
-            showWhenConnected,
-            animate,
-        )
-        binding.fab.animate().cancel()
-        if (showControls) {
-            binding.fab.show()
-            // a start error shown on another screen sits at the bottom, where the FAB now comes back
-            errorBar?.takeIf { it.isShown && it.anchorView == null }?.anchorAboveFab()
-        } else {
-            binding.fab.hideProgress()
-            binding.fabProgress.hide()
-            binding.fabProgress.visibility = View.INVISIBLE
-            if (animate && binding.fab.isLaidOut) {
-                binding.fab.hide()
-            } else {
-                binding.fab.visibility = View.INVISIBLE
-            }
-        }
+        val bar = connectionBar ?: return
+        val show = fragment is ConfigurationFragment
+        bar.setShown(show, animate)
+        // a start error shown on another screen sits at the bottom, where the bar now comes back
+        if (show) errorBar?.takeIf { it.isShown && it.anchorView == null }?.anchorAbove(bar) else connectionPanel?.close()
     }
 
     private fun refreshConfigurationProfileState() {
@@ -521,13 +535,9 @@ class MainActivity : ThemedActivity(),
         (fragment as? ConfigurationFragment)?.refreshProfileState()
     }
 
-    fun driveBottomBar(scrollDy: Int) {
-        binding.stats.onListScrolled(scrollDy)
-    }
-
     fun displayFragmentWithId(@IdRes id: Int): Boolean {
         when (id) {
-            R.id.nav_mobile_home, R.id.nav_configuration -> displayFragment(MobileHomeFragment())
+            R.id.nav_mobile_home, R.id.nav_configuration -> displayFragment(if (throne) ConfigurationFragment() else MobileHomeFragment())
 
             R.id.nav_group -> displayFragment(GroupFragment())
             R.id.nav_route -> displayFragment(RouteFragment())
@@ -545,7 +555,7 @@ class MainActivity : ThemedActivity(),
 
             else -> return false
         }
-        navigation.menu.findItem(id)?.isChecked = true
+        navigation.menu.findItem(if (throne && id == R.id.nav_mobile_home) R.id.nav_configuration else id)?.isChecked = true
         return true
     }
 
@@ -564,12 +574,9 @@ class MainActivity : ThemedActivity(),
             is CurrentConnectionsFragment -> fragment.onServiceStateChanged()
         }
 
-        binding.fab.changeState(state, DataStore.serviceState, animate)
-        binding.stats.changeState(state)
-        syncMainControls(
-            showWhenConnected = state == BaseService.State.Connected,
-            animate = animateControls,
-        )
+        connectionBar?.changeState(state, animate)
+        if (!state.connected) connectionPanel?.close()
+        syncMainControls(animate = animateControls)
         finishModeSwitch(state)
         if (state == BaseService.State.Connecting) errorBar?.dismiss()
         if (msg == null) return
@@ -634,35 +641,17 @@ class MainActivity : ThemedActivity(),
         (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment)?.showGroup(id)
     }
 
-    /** The stats bar's long-press menu: the live graphs, and a speed test of the running connection. */
-    private fun showStatsMenu() {
-        val popup = PopupMenu(this, binding.stats)
-        popup.menuInflater.inflate(R.menu.stats_bar_menu, popup.menu)
-        popup.menu.findItem(R.id.action_test_speed_current).isEnabled = DataStore.serviceState.connected
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_live_graphs -> displayFragmentWithId(R.id.nav_live_graphs)
-                R.id.action_test_speed_current -> {
-                    if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) {
-                        snackbar(R.string.profiles_test_busy).show()
-                    }
-                }
-            }
-            true
-        }
-        popup.show()
-    }
-
     override fun snackbarInternal(text: CharSequence): Snackbar {
+        connectionPanel?.close()
         return Snackbar.make(binding.coordinator, text, Snackbar.LENGTH_LONG).apply {
-            if (binding.fab.visibility == View.VISIBLE) anchorAboveFab()
+            connectionBar?.takeIf { it.wanted }?.let { anchorAbove(it) }
         }
     }
 
     // Visibility, not isShown: the saved start error is shown from the first onResume, before the window is attached.
-    // The layout listener places the bar once the FAB has been laid out.
-    private fun Snackbar.anchorAboveFab() {
-        anchorView = binding.fab
+    // The layout listener places the snackbar once the bar has been laid out.
+    private fun Snackbar.anchorAbove(bar: View) {
+        anchorView = bar
         isAnchorViewLayoutListenerEnabled = true
     }
 
@@ -737,7 +726,7 @@ class MainActivity : ThemedActivity(),
     // ONLY do UI update here, write DB in bg process
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
         (currentMainFragment as? MobileHomeFragment)?.updateSpeed(stats.rxRateProxy+stats.rxRateDirect,stats.txRateProxy+stats.txRateDirect)
-        binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
+        connectionBar?.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
     }
 
     override suspend fun cbTrafficUpdate(data: TrafficDataBatch) {
@@ -790,6 +779,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (throne) moveInThrone(keyCode, event)?.let { return it }
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_DOWN -> if (!binding.drawerLayout.isOpen && focusMainControls()) return true
 
@@ -805,6 +795,39 @@ class MainActivity : ThemedActivity(),
         val fragment =
             supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         return fragment != null && fragment.onKeyDown(keyCode, event)
+    }
+
+    /** The Throne theme's D-pad: within the connection bar or its panel, and the drawer at the start edge; null goes on. */
+    private fun moveInThrone(keyCode: Int, event: KeyEvent): Boolean? {
+        val rtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val towardsDrawer = if (rtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        val awayFromDrawer = if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        val views = throneBar ?: return null
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            else -> return null
+        }
+        val panel = views.connectionPanelContent.root
+        arrayOf<ViewGroup>(panel, views.connection).firstOrNull { it.hasFocus() }?.let { root ->
+            FocusFinder.getInstance().findNextFocus(root, currentFocus, direction)?.let { return it.requestFocus() }
+            // Off the bar: only up to the list, and to the drawer at the start edge.
+            if (root === panel || direction == View.FOCUS_DOWN || keyCode == awayFromDrawer) return true
+        }
+        if (keyCode == towardsDrawer && !binding.drawerLayout.isOpen) {
+            if (super.onKeyDown(keyCode, event)) return true
+            if (screenFocusTarget(direction) != null) return null
+            binding.drawerLayout.openNavigation()
+            navigation.requestFocus()
+            return true
+        }
+        if (keyCode == awayFromDrawer && binding.drawerLayout.isOpen) {
+            binding.drawerLayout.closeNavigation()
+            return true
+        }
+        return null
     }
 
     /** Where focus would move inside the current screen, when that view is on screen (other tabs' pages are not). */
@@ -828,11 +851,7 @@ class MainActivity : ThemedActivity(),
         }
         // Other tabs' pages beside the pager are focusable too: go to what is visible below, if anything.
         screenFocusTarget(View.FOCUS_DOWN)?.let { return it.requestFocus() }
-        return when {
-            binding.fab.isShown && binding.fab.isFocusable -> binding.fab.requestFocus()
-            binding.stats.isShown && binding.stats.isFocusable -> binding.stats.requestFocus()
-            else -> false
-        }
+        return connectionBar?.let { it.wanted && it.button.requestFocus() } == true
     }
 
     private fun View.isInside(root: View): Boolean {

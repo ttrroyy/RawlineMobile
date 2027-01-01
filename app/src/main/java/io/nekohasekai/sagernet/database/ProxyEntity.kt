@@ -488,6 +488,30 @@ data class ProxyEntity(
         )
         fun clearGroupTestResults(groupId: Long): Int
 
+        /** The latency of a group; the error text goes with a failed latency unless a failed speed test may own it. */
+        @Query(
+            "UPDATE `profiles` SET `latency` = 0, `latency_at` = 0, `test_error` = CASE WHEN `latency` = -1 AND " +
+                "COALESCE(`dl_speed`, '') != 'N/A' THEN NULL ELSE `test_error` END WHERE `gid` = :groupId"
+        )
+        fun clearGroupLatency(groupId: Long): Int
+
+        /** The exit IPs of a group; the error text stays while a failed latency or speed test may own it. */
+        @Query(
+            "UPDATE `profiles` SET `ip_out` = NULL, `test_country` = NULL, `test_error` = CASE WHEN `latency` = -1 OR " +
+                "`dl_speed` = 'N/A' THEN `test_error` END WHERE `gid` = :groupId"
+        )
+        fun clearGroupExitIp(groupId: Long): Int
+
+        /** The speeds of a group; the error text goes with a failed speed test unless a failed latency may own it. */
+        @Query(
+            "UPDATE `profiles` SET `dl_speed` = NULL, `ul_speed` = NULL, `test_error` = CASE WHEN `dl_speed` = 'N/A' AND " +
+                "`latency` != -1 THEN NULL ELSE `test_error` END WHERE `gid` = :groupId"
+        )
+        fun clearGroupSpeed(groupId: Long): Int
+
+        @Query("UPDATE `profiles` SET `service_checks` = '' WHERE `gid` = :groupId")
+        fun clearGroupServiceChecks(groupId: Long): Int
+
         @Insert
         fun addProxy(proxy: ProxyEntity): Long
 

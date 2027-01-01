@@ -1,70 +1,79 @@
 package app.rawline.mobile.ui.profiles
 
 import android.content.Context
-import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableWrapper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.format.Formatter
 import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.CheckBox
-import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.ColorInt
-import androidx.core.graphics.ColorUtils
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.preference.PreferenceDataStore
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.card.MaterialCardView
 import app.rawline.mobile.R
 import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.database.ProxyEntity
 import app.rawline.mobile.database.SettingsRegistry
-import app.rawline.mobile.database.TestShowItems
 import app.rawline.mobile.database.preference.OnPreferenceDataStoreChangeListener
 import app.rawline.mobile.ktx.alert
+import app.rawline.mobile.ktx.dp2px
 import app.rawline.mobile.ktx.getColorAttr
+import app.rawline.mobile.ktx.linkSideways
 import app.rawline.mobile.ktx.tryToShow
+import app.rawline.mobile.ui.test.LatencyColors
 import app.rawline.mobile.ui.test.RowPhase
+import app.rawline.mobile.ui.test.ServiceCheckDialog
+import app.rawline.mobile.ui.test.ServiceResults
+import app.rawline.mobile.ui.test.TestFormat
 import moe.matsuri.nb4a.Protocols
-import moe.matsuri.nb4a.Protocols.getProtocolColor
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.util.Locale
 
 /**
- * The texts of one card, computed apart from the views so the grid can align the error lines of neighbours: the
- * result holds the desktop DisplayTestResult as separate items that wrap between each other (or the live test phase)
- * and sits beside the type when it fits ([TypeLineLayout]); the error line is the Android-only `test_error` of a
- * failed test. A [brief] row (compactProfileRows) keeps the first result item only and has no address, traffic or
- * error line: its result still opens the error.
+ * The texts of one row, computed apart from the views, as far as the group's visible_columns show them: the latency or
+ * the live test phase beside the name (Profile::DisplayLatency), the exit IP (DisplayExitIP), the speeds (DisplaySpeed),
+ * the service icons of show_services, the Android-only `test_error` of a failed test, the type, address and traffic. A
+ * [brief] row (compactProfileRows) is one line, the name with the latency and the exit flag, until there are speeds or
+ * services to show: its result still opens the error.
  */
 internal class RowContent(
     val result: CharSequence,
     val resultDescription: String?,
-    val resultDimmed: Boolean,
+    val speeds: String,
+    val speedsDescription: String?,
+    val exitIp: String,
+    val exitIpDescription: String?,
+    val services: CharSequence,
+    val servicesDescription: String?,
+    /** Queued for a running test: the results are dimmed. */
+    val dimmed: Boolean,
     val testing: Boolean,
     val traffic: String,
     val trafficDescription: String?,
     val address: String,
     val error: String?,
-    private val brief: Boolean,
+    /** What a tap on the result opens: the [error]. */
+    val detail: String?,
+    val brief: Boolean,
 ) {
-    /** The lines under the type line, which a grid neighbour keeps room for; the lines above align by themselves. */
-    val rows: Int
-        get() = if (error != null && !brief) ROW_ERROR else 0
-
-    /** One result item: [spoken] stands in for its symbols. */
-    private class Item(val text: String, @ColorInt val color: Int, val spoken: String)
+    /** One result item: [spoken] stands in for its symbols; [ltr] text keeps its order in a right-to-left line. */
+    private class Item(val text: String, @ColorInt val color: Int?, val spoken: String, val ltr: Boolean)
 
     companion object {
-        const val ROW_ERROR = 1
-
-        private const val LRO = "\u202D"
-        private const val NBSP = "\u00A0"
+        private const val LRO = "‭"
+        private const val PDF = "‬"
+        private const val NBSP = " "
 
         /** Between items, where the line may break. */
-        private const val GAP = "\u2002 "
+        private const val GAP = "  "
 
         /** A core rate: "34.13Mbps". */
         private val RATE = Regex("""(\d+(?:\.\d+)?)\s*([KMG]bps)""", RegexOption.IGNORE_CASE)
@@ -72,7 +81,9 @@ internal class RowContent(
         fun of(context: Context, profile: ProxyEntity, adapter: ProfileListAdapter): RowContent {
             val secondary = context.getColorAttr(android.R.attr.textColorSecondary)
             val brief = adapter.isCompactRow
-            val showTraffic = !brief && profile.rx + profile.tx != 0L
+            val columns = adapter.visibleColumns
+            val showSpeed = columns and GroupView.SPEED != 0
+            val showTraffic = !brief && columns and GroupView.TRAFFIC != 0 && profile.rx + profile.tx != 0L
             val up = Formatter.formatShortFileSize(context, profile.tx)
             val down = Formatter.formatShortFileSize(context, profile.rx)
             val address = if (!brief && adapter.host?.alwaysShowAddress == true && profile.outbound.name.isNotBlank()) {
@@ -80,87 +91,97 @@ internal class RowContent(
             } else ""
 
             val phase = adapter.phaseOf(profile.id)
-            val latency = profile.latency
-            val color = profile.latencyColor().takeIf { it != 0 } ?: secondary
-            val result = SpannableStringBuilder()
-            var description: String? = null
-            // Profile::DisplayTestResult: a failed or connect-only test shows its verdict alone
-            when {
-                phase == RowPhase.TESTING -> result.append(context.getString(R.string.connection_test_testing))
-                latency == ProxyEntity.LATENCY_CONNECT_ONLY || latency < 0 -> result.append(
-                    context.getString(
-                        if (latency == ProxyEntity.LATENCY_CONNECT_ONLY) R.string.test_connect_ok else R.string.unavailable
-                    ),
-                    ForegroundColorSpan(color),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
+            val items = ArrayList<Item>()
+            // a running test shows in the latency's place, whichever test it is
+            if (phase == RowPhase.TESTING) {
+                val testing = context.getString(R.string.connection_test_testing)
+                items += Item(testing, null, testing, ltr = false)
+            } else if (columns and GroupView.LATENCY != 0) {
+                latency(context, profile, adapter.latencyColors(context))?.let { items += it }
+            }
+            val speeds = if (showSpeed) speeds(context, profile.dlSpeed, profile.ulSpeed, secondary) else null
 
-                else -> {
-                    val items = testResult(context, profile, TestShowItems.of(adapter.testItemsToShow), color, secondary)
-                        .let { if (brief) it.take(1) else it }
-                    if (items.isNotEmpty()) {
-                        result.append(LRO)
-                        items.forEachIndexed { index, item ->
-                            if (index > 0) result.append(GAP)
-                            result.append(item.text, ForegroundColorSpan(item.color), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        }
-                        description = items.joinToString(", ") { it.spoken }
-                    } else if (phase == RowPhase.QUEUED) {
-                        result.append(context.getString(R.string.profiles_test_queued))
-                    }
+            var exitIp = ""
+            var exitIpDescription: String? = null
+            val country = profile.testCountry.orEmpty()
+            val ip = profile.ipOut.orEmpty()
+            if (columns and GroupView.EXIT_IP != 0 && (country.isNotEmpty() || ip.isNotEmpty())) {
+                val flag = TestFormat.flag(country).ifEmpty { country }
+                val spokenCountry = TestFormat.countryName(country)
+                if (brief) {
+                    if (flag.isNotEmpty()) items += Item(flag, null, spokenCountry, ltr = true)
+                } else {
+                    exitIp = LRO + listOf(flag, ip).filter { it.isNotEmpty() }.joinToString(NBSP)
+                    exitIpDescription = listOfNotNull(
+                        spokenCountry.takeIf { it.isNotEmpty() },
+                        ip.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.profile_row_ip, it) },
+                    ).joinToString(", ")
                 }
             }
+            if (items.isEmpty() && phase == RowPhase.QUEUED) {
+                val queued = context.getString(R.string.profiles_test_queued)
+                items += Item(queued, null, queued, ltr = false)
+            }
+
+            val result = SpannableStringBuilder()
+            var overridden = false
+            items.forEachIndexed { index, item ->
+                if (index > 0) result.append(GAP)
+                // numbers and arrows keep their order in a right-to-left line; translated words stay out of it
+                if (item.ltr != overridden) {
+                    result.append(if (item.ltr) LRO else PDF)
+                    overridden = item.ltr
+                }
+                if (item.color == null) {
+                    result.append(item.text)
+                } else {
+                    result.append(item.text, ForegroundColorSpan(item.color), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+
             val error = if (phase == null) profile.testError?.takeIf { it.isNotBlank() } else null
+            // ProfilesTableModel ServiceItemsRole: the stored check's icons, as the group shows them
+            val checks = if (adapter.showServices) ServiceResults.shown(profile.serviceChecks) else emptyList()
             return RowContent(
                 result = result,
-                resultDescription = description,
-                resultDimmed = phase == RowPhase.QUEUED,
+                resultDescription = items.joinToString(", ") { it.spoken }.ifEmpty { null },
+                speeds = speeds?.let { LRO + it.text }.orEmpty(),
+                speedsDescription = speeds?.spoken,
+                exitIp = exitIp,
+                exitIpDescription = exitIpDescription,
+                services = if (checks.isEmpty()) "" else ServiceResults.iconStrip(context, checks),
+                servicesDescription = if (checks.isEmpty()) null else ServiceResults.spoken(context, checks),
+                dimmed = phase == RowPhase.QUEUED,
                 testing = phase == RowPhase.TESTING,
                 traffic = if (showTraffic) context.getString(R.string.traffic, up, down) else "",
                 trafficDescription = if (showTraffic) context.getString(R.string.profile_row_traffic, up, down) else null,
                 address = address,
                 error = error,
+                detail = error,
                 brief = brief,
             )
         }
 
         /**
-         * The items of Profile::DisplayTestResult (Profile.cpp:36-56): flag and latency in the latency colour, then
-         * the speeds and the egress IP as the group's test_items_to_show allows.
+         * Profile::DisplayLatency in the latency colour: "135 ms", or the verdict of a failed, connect-only, stalled
+         * or no-network test; null while untested.
          */
-        private fun testResult(
-            context: Context,
-            profile: ProxyEntity,
-            show: TestShowItems,
-            @ColorInt color: Int,
-            @ColorInt secondary: Int,
-        ): List<Item> {
+        private fun latency(context: Context, profile: ProxyEntity, colors: LatencyColors): Item? {
             val latency = profile.latency
-            val items = ArrayList<Item>()
-            val head = ArrayList<String>()
-            val headSpoken = ArrayList<String>()
-            profile.testCountry?.takeIf { it.isNotEmpty() }?.let { country ->
-                val code = country.length == 2 && country.all { it in 'A'..'Z' || it in 'a'..'z' }
-                head += if (code) ProxyEntity.countryFlag(country) else country
-                headSpoken += if (code) countryName(country) else country
-            }
-            if (latency > 0) {
-                head += "$latency${NBSP}ms"
-                headSpoken += "$latency ms"
-            }
-            if (head.isNotEmpty()) items += Item(head.joinToString(NBSP), color, headSpoken.joinToString(", "))
-            if (show.showSpeed) speeds(context, profile.dlSpeed, profile.ulSpeed, secondary)?.let { items += it }
-            val ip = profile.ipOut.orEmpty()
-            if (show.showIp && ip.isNotEmpty()) {
-                items += Item("🌐$NBSP$ip", secondary, context.getString(R.string.profile_row_ip, ip))
-            }
-            return items
+            if (latency == 0) return null
+            val color = colors.of(latency)
+            if (latency > 0) return Item("$latency${NBSP}ms", color, "$latency ms", ltr = true)
+            val verdict = TestFormat.latency(context, latency)
+            return Item(verdict, color, verdict, ltr = false)
         }
 
-        /** "↓34.1 ↑11.6 Mbps": three significant digits, one unit when both rates share it; "N/A" is left out. */
+        /**
+         * Profile::DisplaySpeed: "↓34.1 ↑11.6 Mbps", three significant digits and one unit when both rates share it;
+         * a failed test's "N/A" stays.
+         */
         private fun speeds(context: Context, dl: String?, ul: String?, @ColorInt color: Int): Item? {
             fun parse(text: String?): Pair<String, String>? {
-                if (text.isNullOrEmpty() || text == ProxyEntity.SPEED_NA) return null
+                if (text.isNullOrEmpty()) return null
                 val match = RATE.matchEntire(text.trim()) ?: return text to ""
                 val value = BigDecimal(match.groupValues[1])
                 val decimals = when {
@@ -185,17 +206,13 @@ internal class RowContent(
                 down?.let { context.getString(R.string.profile_row_download, "${it.first} ${it.second}".trim()) },
                 up?.let { context.getString(R.string.profile_row_upload, "${it.first} ${it.second}".trim()) },
             ).joinToString(", ")
-            return Item(text, color, spoken)
+            return Item(text, color, spoken, ltr = true)
         }
-
-        private fun countryName(code: String): String =
-            runCatching { Locale.Builder().setRegion(code.uppercase(Locale.ROOT)).build().displayCountry }
-                .getOrNull()?.takeIf { it.isNotEmpty() } ?: code
     }
 }
 
 /**
- * The type text of a card (ProfilesTableModel.cpp ColType): the type, then the security in parentheses while
+ * The type text of a row (ProfilesTableModel.cpp ColType): the type, then the security in parentheses while
  * show_config_security is on, e.g. "HTTP (TLS)". Both settings it reads are cached until either is written.
  */
 private object TypeLabel : OnPreferenceDataStoreChangeListener {
@@ -224,22 +241,68 @@ private object TypeLabel : OnPreferenceDataStoreChangeListener {
     }
 }
 
+/** A start icon on the first line of [text]; a TextView would centre it over all of them. */
+private class FirstLineIcon(private val text: TextView, icon: Drawable, size: Int) : DrawableWrapper(icon) {
+    init {
+        setBounds(0, 0, size, size)
+    }
+
+    override fun draw(canvas: Canvas) {
+        val lines = text.layout ?: return
+        val up = (lines.height - lines.getLineBottom(0)) / 2f
+        canvas.translate(0f, -up)
+        super.draw(canvas)
+        canvas.translate(0f, up)
+    }
+}
+
 internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdapter) :
     RecyclerView.ViewHolder(view) {
 
-    private val card = view as MaterialCardView
+    private val lead: View = view.findViewById(R.id.lead)
     private val selectCheck: CheckBox = view.findViewById(R.id.select_check)
     private val name: TextView = view.findViewById(R.id.profile_name)
-    private val editButton: View = view.findViewById(R.id.edit)
-    private val shareButton: View = view.findViewById(R.id.share)
     private val moreButton: View = view.findViewById(R.id.more)
-    private val address: TextView = view.findViewById(R.id.profile_address)
     private val result: TextView = view.findViewById(R.id.profile_result)
-    private val testProgress: View = view.findViewById(R.id.test_progress)
-    private val type: TextView = view.findViewById(R.id.profile_type)
-    private val traffic: TextView = view.findViewById(R.id.traffic_text)
+    private val testProgress: View? = view.findViewById(R.id.test_progress)
+    /** The type of a tile, beside the latency. */
+    private val tileType: TextView? = view.findViewById(R.id.profile_type)
+    private val upperLine: View = view.findViewById(R.id.upper_line)
+    private val upperStart: TextView = view.findViewById(R.id.upper_start)
+    private val upperEnd: TextView = view.findViewById(R.id.upper_end)
+    private val services: TextView = view.findViewById(R.id.profile_services)
     private val error: TextView = view.findViewById(R.id.profile_error)
-    private val selectedIndicator: View = view.findViewById(R.id.selected_indicator)
+    private val lowerLine: View = view.findViewById(R.id.lower_line)
+    private val lowerStart: TextView = view.findViewById(R.id.lower_start)
+    private val lowerEnd: TextView = view.findViewById(R.id.lower_end)
+
+    /** For [RowDecor]: the selected profile, or while ticking rows a ticked one. */
+    var washed = false
+        private set
+
+    /** For [RowDecor]: 0 none, 1 working, 2 on. */
+    var light = 0
+        private set
+
+    /** The baseline of the name's first line in the row. */
+    val nameBaseline: Int
+        get() {
+            var y = name.baseline
+            var view: View = name
+            while (view !== itemView) {
+                y += view.top
+                view = view.parent as View
+            }
+            return y
+        }
+
+    /** The row is under the finger: it hides the ones it passes. */
+    var lifted = false
+        set(value) {
+            if (field == value) return
+            field = value
+            itemView.setBackgroundResource(if (value) R.drawable.bg_profile_row_lifted else R.drawable.bg_profile_row)
+        }
 
     lateinit var profile: ProxyEntity
         private set
@@ -251,13 +314,15 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
     /** The bound profile, null while [placeholder] or before the first bind. */
     val boundProfile: ProxyEntity? get() = if (placeholder || !::profile.isInitialized) null else profile
 
-    /** The optional rows of the last bind ([RowContent.rows]), null before the first. */
-    var boundRows: Int? = null
+    /** [profile]'s texts are bound, so a state change alone rebinds only the state; false after a recycle. */
+    var contentBound = false
         private set
     var boundTx = Long.MIN_VALUE
         private set
     var boundRx = Long.MIN_VALUE
         private set
+
+    private var detail: String? = null
 
     init {
         view.setOnClickListener {
@@ -267,128 +332,146 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
             val profile = boundProfile
             profile != null && adapter.host?.onRowLongClick(this, profile, v.isInTouchMode) == true
         }
-        editButton.setOnClickListener {
-            boundProfile?.let { adapter.host?.itemMenu?.edit(it, adapter.group) }
-        }
-        shareButton.setOnClickListener { button ->
-            boundProfile?.let { adapter.host?.itemMenu?.showShare(button, it) }
-        }
         moreButton.setOnClickListener { button ->
             boundProfile?.let { adapter.host?.itemMenu?.showMenu(button, it, adapter) }
         }
-        val showError = View.OnClickListener {
-            val text = boundProfile?.testError
-            if (!text.isNullOrBlank()) it.context.alert(text).tryToShow()
+        // Only the result opens the error; the error line and exit IP select the profile like the rest of the card.
+        result.setOnClickListener {
+            detail?.let { text -> it.context.alert(text).tryToShow() }
         }
-        result.setOnClickListener(showError)
-        error.setOnClickListener(showError)
+        services.setOnClickListener {
+            val profile = boundProfile ?: return@setOnClickListener
+            ServiceCheckDialog.show(it.context, profile.displayName(), profile.serviceChecks)
+        }
         result.isFocusable = false
-        view.findViewById<ImageView>(R.id.shareIcon).setColorFilter(Color.GRAY)
+        services.isFocusable = false
+        linkSideways(listOf(view, moreButton))
     }
 
     fun bind(profile: ProxyEntity) {
         this.profile = profile
         placeholder = false
-        val context = itemView.context
         name.text = profile.displayName()
-        // A pinned server leads its group and says so beside its name.
-        name.setCompoundDrawablesRelativeWithIntrinsicBounds(if (profile.id in app.rawline.mobile.ui.PinnedServers.ids()) R.drawable.ic_mobile_pin_small else 0, 0,
-            if (app.rawline.mobile.ui.warp.WarpMark.shown(profile)) R.drawable.ic_warp_cloud_small else 0, 0)
-        name.compoundDrawablePadding = (4 * context.resources.displayMetrics.density).toInt()
-        type.text = TypeLabel.of(profile)
-        type.setTextColor(context.getProtocolColor(profile.type))
         bindContent()
         bindState()
     }
 
-    /** The address, result, traffic and error texts. */
+    /**
+     * The type and address, results, service icons, traffic and error texts. The traffic keeps the end of the last line.
+     * The type goes beside it, or beside an exit IP, which has the end of the line under the name.
+     */
     fun bindContent() {
         val content = RowContent.of(itemView.context, profile, adapter)
-        address.text = content.address
-        address.isVisible = content.address.isNotEmpty()
-        result.text = content.result
-        result.contentDescription = content.resultDescription
-        result.alpha = if (content.resultDimmed) 0.5f else 1f
-        result.isVisible = content.result.isNotEmpty()
-        testProgress.isVisible = content.testing
-        traffic.text = content.traffic
-        traffic.contentDescription = content.trafficDescription
-        traffic.isVisible = content.traffic.isNotEmpty()
+        val alpha = if (content.dimmed) 0.5f else 1f
+        fun TextView.show(text: CharSequence, description: String?, resultAlpha: Float = 1f) {
+            this.text = text
+            contentDescription = description
+            this.alpha = resultAlpha
+            isVisible = text.isNotEmpty()
+        }
+        result.show(content.result, content.resultDescription, alpha)
+        testProgress?.isVisible = content.testing
+        val type = when {
+            content.brief -> ""
+            content.address.isEmpty() -> TypeLabel.of(profile)
+            else -> "${TypeLabel.of(profile)} · ${content.address}"
+        }
+        val typeAbove = tileType == null && content.exitIp.isNotEmpty()
+        tileType?.text = type
+        (if (typeAbove) lowerStart else upperStart).run {
+            ellipsize = null
+            show(content.speeds, content.speedsDescription, alpha)
+        }
+        (if (typeAbove) upperStart else lowerStart).run {
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            show(if (tileType == null) type else "", null)
+        }
+        upperEnd.show(content.exitIp, content.exitIpDescription, alpha)
+        lowerEnd.show(content.traffic, content.trafficDescription)
+        upperLine.isVisible = upperStart.isVisible || upperEnd.isVisible
+        lowerLine.isVisible = lowerStart.isVisible || lowerEnd.isVisible
+        services.show(content.services, content.servicesDescription, alpha)
         error.text = content.error?.let(Protocols::genFriendlyMsg)
         error.maxLines = if (adapter.isCompact) 1 else 2
-        result.isClickable = content.error != null
-        error.isClickable = content.error != null
-
-        val rows = content.rows
-        val reserved = adapter.neighbourRows(bindingAdapterPosition) and rows.inv()
-        error.visibility = rowVisibility(rows, reserved, RowContent.ROW_ERROR)
-        val previous = boundRows
-        boundRows = rows
+        error.isVisible = content.error != null && !content.brief
+        detail = content.detail
+        result.isClickable = content.detail != null
+        services.isClickable = content.services.isNotEmpty()
+        contentBound = true
         boundTx = profile.tx
         boundRx = profile.rx
-        if (previous != null && previous != rows) adapter.refreshRowNeighbours(bindingAdapterPosition)
     }
 
-    /** A row whose profile is not loaded yet: an empty card of the usual height until [bind]. */
+    /** A row whose profile is not loaded yet: blank and of the usual height until [bind]. */
     fun bindPlaceholder() {
         placeholder = true
+        detail = null
         name.text = ""
-        type.text = ""
-        for (view in arrayOf(address, result, testProgress, traffic, error, selectCheck, editButton, shareButton, moreButton)) {
-            view.isVisible = false
+        name.setCompoundDrawablesRelative(null, null, null, null)
+        name.contentDescription = null
+        for (view in arrayOf(result, testProgress, upperLine, services, error, lowerLine, lowerEnd, selectCheck, moreButton)) {
+            view?.isVisible = false
         }
-        applyCardColors(selected = false, checked = false)
+        if (tileType != null) {
+            tileType.text = ""
+        } else {
+            lowerStart.text = ""
+            lowerStart.isVisible = true
+            lowerLine.isVisible = !adapter.isCompactRow
+        }
+        washed = false
+        light = 0
         onRecycled()
-        // no optional rows: the real bind that follows lines its grid neighbours up again
-        boundRows = 0
     }
 
-    /** A recycled card belongs to no grid row yet: its next bind must not refresh neighbours. */
+    /** A recycled card shows no profile's texts until its next full bind. */
     fun onRecycled() {
-        boundRows = null
+        contentBound = false
         boundTx = Long.MIN_VALUE
         boundRx = Long.MIN_VALUE
     }
 
-    /** A row missing here but shown by a card of the same grid row keeps its height (INVISIBLE). */
-    private fun rowVisibility(rows: Int, reserved: Int, row: Int) = when {
-        rows and row != 0 -> View.VISIBLE
-        reserved and row != 0 -> View.INVISIBLE
-        else -> View.GONE
-    }
-
-    /** Selection, running state, multi-select check and the row buttons. */
+    /** Selection, running state, pin, multi-select check and the menu button. */
     fun bindState() {
         val host = adapter.host ?: return
         val id = boundProfile?.id ?: return
         val selecting = host.selection.active
-        val buttons = !host.select && !selecting
+        val checked = selecting && host.selection.isChecked(id)
+        washed = if (selecting) checked else host.isSelectedProfile(id)
+        light = if (host.select) 0 else host.lightOf(id)
         selectCheck.isVisible = selecting
-        selectCheck.isChecked = selecting && host.selection.isChecked(id)
-        editButton.isVisible = buttons && !adapter.isCompact && !adapter.isCompactRow
-        shareButton.isVisible = buttons && !adapter.isCompact && !adapter.isCompactRow
-        moreButton.isVisible = buttons
-        applyCardColors(host.isSelectedProfile(id), selectCheck.isChecked)
+        selectCheck.isChecked = checked
+        lead.isVisible = selecting || !adapter.isCompact
+        moreButton.isVisible = !host.select && !selecting
+        itemView.setPaddingRelative(
+            if (lead.isVisible || !adapter.isCompactRow) 0 else dp2px(12), 0, if (moreButton.isVisible) 0 else dp2px(12), 0,
+        )
+        itemView.isSelected = washed
+        val context = itemView.context
+        val running = light == 2
+        name.setTextColor(if (running) ContextCompat.getColor(context, R.color.tint_blue) else context.getColorAttr(android.R.attr.textColorPrimary))
+        val pin = if (adapter.isPinned(id)) AppCompatResources.getDrawable(context, R.drawable.ic_line_pin)?.let { FirstLineIcon(name, it, dp2px(13)) } else null
+        val dot = if (light != 0 && adapter.isCompact) {
+            ContextCompat.getDrawable(context, if (running) R.drawable.light_on else R.drawable.light_working)?.let { FirstLineIcon(name, it, dp2px(8)) }
+        } else null
+        // A profile that goes through WARP carries its cloud, as in the other themes.
+        val warp = if (app.rawline.mobile.ui.warp.WarpMark.shown(profile)) {
+            AppCompatResources.getDrawable(context, R.drawable.ic_warp_cloud_small)?.let { FirstLineIcon(name, it, dp2px(14)) }
+        } else null
+        name.setCompoundDrawablesRelative(dot ?: pin, null, warp, null)
+        // The light and the pin are drawings: a screen reader gets them as words.
+        val words = listOfNotNull(
+            name.text,
+            if (light != 0) context.getText(if (running) R.string.widget_connected else R.string.connecting) else null,
+            if (pin != null) context.getText(R.string.profiles_pinned) else null,
+        )
+        name.contentDescription = if (words.size > 1) words.joinToString(", ") else null
+        (itemView.parent as? View)?.invalidate()
     }
 
-    private fun applyCardColors(selected: Boolean, checked: Boolean) {
-        val context = card.context
-        val surface = context.getColorAttr(R.attr.colorSurface)
-        var background = surface
-        selectedIndicator.isVisible = selected
-        // The shadow does not show on OLED black, so that theme outlines the card instead
-        val stroke = context.getColorAttr(R.attr.profileCardStrokeColor)
-        if (stroke != 0) card.strokeColor = stroke
-        card.strokeWidth = if (stroke != 0) context.resources.getDimensionPixelSize(R.dimen.card_stroke_width) else 0
-        card.cardElevation = context.resources.getDimension(R.dimen.profile_card_elevation_classic)
-        if (selected) {
-            val primary = context.getColorAttr(R.attr.selectedColorPrimary)
-            background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(primary, 20), surface)
-        }
-        if (checked) {
-            val accent = context.getColorAttr(R.attr.colorAccent)
-            background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, 48), background)
-        }
-        card.setCardBackgroundColor(background)
+    companion object {
+        /** Latency colours readable on every background a row can have. */
+        fun latencyColors(context: Context): LatencyColors =
+            LatencyColors.text(context, context.getColorAttr(R.attr.cardToneColor), RowDecor.selectedTone(context))
     }
 }

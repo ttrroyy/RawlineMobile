@@ -36,6 +36,16 @@ class MobileAlertDialogBuilder(context: Context) : MaterialAlertDialogBuilder(
 
         fun style(dialog: androidx.appcompat.app.AlertDialog) {
             val density = dialog.context.resources.displayMetrics.density
+            if (MobileStyle.throne) {
+                // The theme draws the dialog; only a bare field has to step in from its edges.
+                dialog.window?.decorView?.let { decor -> decor.post {
+                    val frame = decor.findViewById<android.view.ViewGroup>(androidx.appcompat.R.id.custom)
+                    (frame?.getChildAt(0) as? android.widget.EditText)?.updateLayoutParams<android.view.ViewGroup.MarginLayoutParams> {
+                        marginStart = (24 * density).toInt(); marginEnd = (24 * density).toInt(); topMargin = (8 * density).toInt()
+                    }
+                } }
+                return
+            }
             val surface = GradientDrawable().apply {
                 setColor(MobilePalette.frosted)
                 cornerRadius = MobilePalette.cardDp * density

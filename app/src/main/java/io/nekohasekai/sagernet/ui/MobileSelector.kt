@@ -9,7 +9,7 @@ object MobileSelector {
     private val anchors = java.util.WeakHashMap<androidx.preference.Preference,java.lang.ref.WeakReference<android.view.View>>()
     fun bind(preference: androidx.preference.Preference, view: android.view.View) { anchors[preference] = java.lang.ref.WeakReference(view) }
     fun show(preference: androidx.preference.Preference, labels: List<CharSequence>, selected: Int, onSelect: (Int) -> Unit) {
-        val anchor = anchors[preference]?.get()?.takeIf { it.isAttachedToWindow }
+        val anchor = anchors[preference]?.get()?.takeIf { it.isAttachedToWindow && !MobileStyle.throne }
         if(anchor != null) showAt(anchor,labels,selected,onSelect=onSelect)
         else show(preference.context,preference.title ?: "",labels,selected,onSelect)
     }
@@ -65,12 +65,20 @@ object MobileSelector {
             val value=values[index].toString()
             if(preference.callChangeListener(value)) preference.value=value
         }
-        val anchor = anchors[preference]?.get()?.takeIf { it.isAttachedToWindow }
+        val anchor = anchors[preference]?.get()?.takeIf { it.isAttachedToWindow && !MobileStyle.throne }
         if(anchor != null) showAt(anchor,labels.toList(),preference.findIndexOfValue(preference.value),onSelect=select)
         else show(context,preference.title ?: "",labels.toList(),preference.findIndexOfValue(preference.value),select)
         return true
     }
     fun show(context: Context,title: CharSequence,labels: List<CharSequence>,selected: Int,onSelect:(Int)->Unit) {
+        if (MobileStyle.throne) {
+            // Throne's list preferences: a dialog with radio buttons.
+            MobileAlertDialogBuilder(context).setTitle(title)
+                .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, index -> dialog.dismiss(); onSelect(index) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
         fun dp(n:Int)=(n*context.resources.displayMetrics.density).toInt()
         val dialog=MobileSheetDialog(context)
         val body=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(12),dp(16),dp(24)) }

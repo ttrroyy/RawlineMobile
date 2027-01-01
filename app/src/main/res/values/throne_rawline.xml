@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Over Theme.Throne: what the layouts shared with the Rawline themes ask their theme for -->
+    <style name="ThroneRawlineScreens" parent="">
+        <item name="accentOrTextSecondary">?attr/colorPrimary</item>
+        <item name="primaryOrTextSecondary">?attr/colorPrimary</item>
+        <item name="primaryOrTextPrimary">?attr/colorPrimary</item>
+        <item name="selectedColorPrimary">?attr/colorPrimary</item>
+        <item name="dialogButtonColor">?attr/colorPrimary</item>
+        <item name="whiteOrTextPrimary">?attr/onBarColor</item>
+        <item name="cardElevatedSurfaceColor">?attr/cardToneColor</item>
+        <item name="qtRowRadius">@dimen/profile_row_corner_radius</item>
+        <item name="qtCardRadius">@dimen/card_corner_radius</item>
+        <item name="qtWellRadius">@dimen/input_corner_radius</item>
+        <item name="qtWellColor">@color/wash_field</item>
+        <item name="qtSheetColor">@color/tone_popup</item>
+        <item name="qtProgressColor">?attr/colorPrimary</item>
+    </style>
+</resources>

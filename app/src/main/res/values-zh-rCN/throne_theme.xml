@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_list_all">所有分组</string>
+    <string name="group_list_filter">筛选分组</string>
+    <string name="lan_network_bluetooth">蓝牙</string>
+    <string name="lan_network_hotspot">热点</string>
+    <string name="lan_network_usb">USB</string>
+    <string name="network_actions_paused">已暂停：%s</string>
+    <string name="profiles_order_change_message">排序前的顺序将无法再恢复。</string>
+    <string name="profiles_order_change_title">更改顺序？</string>
+    <string name="profiles_pinned">已置顶</string>
+    <string name="service_category_ai">AI</string>
+    <string name="service_category_other">其他</string>
+    <string name="service_category_reputation">IP 信誉</string>
+    <string name="service_category_social">社交</string>
+    <string name="service_category_streaming">流媒体</string>
+    <string name="stats_mixed">混合：%s</string>
+    <string name="subinfo_auto_update_every">每 %1$s（%2$s）</string>
+    <string name="subinfo_auto_update_global">全局设置</string>
+    <string name="subinfo_auto_update_group">本分组设定</string>
+    <string name="subinfo_auto_update_server">服务器设定</string>
+    <string name="subinfo_details">订阅详情</string>
+    <string name="subinfo_details_new">订阅详情，有新公告</string>
+    <string name="subinfo_hide">隐藏卡片</string>
+    <string name="subinfo_hide_tip">隐藏此卡片；可在分组设置中重新显示</string>
+    <string name="subinfo_label_announcement">公告</string>
+    <string name="subinfo_label_auto_update">自动更新</string>
+    <string name="subinfo_label_expires">到期</string>
+    <string name="subinfo_label_last_update">上次更新</string>
+    <string name="subinfo_label_provider">服务商</string>
+    <string name="subinfo_label_traffic">流量</string>
+    <string name="subinfo_label_traffic_resets">流量重置</string>
+    <string name="subinfo_traffic_resets_on">流量将于 %1$s 重置</string>
+    <string name="subinfo_traffic_unlimited">已用 %s，不限量</string>
+    <string name="subinfo_traffic_used">已用 %1$s / %2$s（%3$d%%）</string>
+    <string name="subinfo_website">网站</string>
+    <string name="test_stalls_hint">能通过测试，但一旦传输数据就会断流。</string>
+    <string name="test_unknown_hint">测试期间网络不可用，因此无法判断此配置的状态。</string>
+    <string name="profiles_show_in_rows">在列表中显示</string>
+    <string name="profiles_show_latency">延迟</string>
+    <string name="service_check_services">服务</string>
+    <string name="profiles_clear_results">清除结果</string>
+    <string name="profiles_clear_results_all">全部</string>
+    <string name="go_to_running_profile">转到正在运行的配置档</string>
+    <string name="service_check_current">检查当前连接的服务</string>
+</resources>

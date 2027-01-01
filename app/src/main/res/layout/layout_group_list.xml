@@ -12,22 +12,48 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/group_tab"
+    <!-- The group list button shows while the tabs do not fit (ConfigurationFragment.updateGroupListButton). -->
+    <LinearLayout
+        android:id="@+id/group_tab_bar"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:background="?colorPrimary"
+        android:layout_height="44dp"
+        android:background="?barColor"
         android:elevation="0dp"
-        android:visibility="gone"
-        app:tabIndicatorColor="?tabIndicatorColor"
-        app:tabIndicatorFullWidth="false"
-        app:tabMode="scrollable"
-        app:tabPaddingStart="16dp"
-        app:tabRippleColor="?tabRippleColor"
-        app:tabSelectedTextColor="?tabSelectedTextColor"
-        app:tabTextAppearance="@style/TextAppearance.SagerNet.Tab"
-        app:tabTextColor="?tabTextColor"
-        app:tabUnboundedRipple="false" />
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <app.rawline.mobile.widget.FolderTabLayout
+            android:id="@+id/group_tab"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            app:tabIndicatorColor="?android:colorBackground"
+            app:tabGravity="start"
+            app:tabMode="scrollable"
+            app:tabBackground="@drawable/bg_folder_tab"
+            app:tabContentStart="34dp"
+            app:tabMinWidth="0dp"
+            app:tabPaddingEnd="14dp"
+            app:tabPaddingStart="14dp"
+            app:tabRippleColor="@android:color/transparent"
+            app:tabSelectedTextColor="?android:textColorPrimary"
+            app:tabTextAppearance="@style/TextAppearance.Throne.Tab"
+            app:tabTextColor="?onBarMutedColor"
+            app:tabUnboundedRipple="false" />
+
+        <ImageButton
+            android:id="@+id/group_list_button"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/group_list_all"
+            android:scaleType="center"
+            android:src="@drawable/ic_line_chevron_down"
+            android:visibility="gone"
+            app:tint="?onBarColor" />
+
+    </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/group_progress"
@@ -66,7 +92,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Down to the bottom edge: the panel keeps its content above MainActivity's stats bar and FAB.
+        <!-- Down to the bottom edge: the panel keeps its content above MainActivity's connection bar.
              A wide landscape window puts it at the end side instead, full height (ConfigurationFragment). -->
         <FrameLayout
             android:id="@+id/test_panel_container"

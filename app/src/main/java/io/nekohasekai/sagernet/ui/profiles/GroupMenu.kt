@@ -6,14 +6,22 @@ import android.view.View
 import androidx.core.view.MenuCompat
 import app.rawline.mobile.R
 import app.rawline.mobile.bg.test.TestSpec
+import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.database.GroupSortMethod
+import app.rawline.mobile.database.ProfileManager
 import app.rawline.mobile.database.ProxyGroup
 import app.rawline.mobile.database.TestBy
 import app.rawline.mobile.database.TestShowItems
 import app.rawline.mobile.database.TrafficBy
 import app.rawline.mobile.database.TypeBy
+import app.rawline.mobile.ktx.snackbar
 import app.rawline.mobile.ui.ConfigurationFragment
 import app.rawline.mobile.ui.test.TestSessionClient
+
+private val VIEW_ITEMS = listOf(
+    R.id.action_show_latency to GroupView.LATENCY, R.id.action_show_services to GroupView.SERVICES,
+    R.id.action_show_traffic to GroupView.TRAFFIC, R.id.action_show_card to GroupView.CARD,
+)
 
 /** The ⋮ menu of the profiles screen: actions on the current tab's group (the desktop's Groups menu). */
 class GroupMenu(private val host: ConfigurationFragment) {
@@ -21,12 +29,15 @@ class GroupMenu(private val host: ConfigurationFragment) {
     /** Direction of the next sort; a group that keeps a sort shows its own direction. */
     var sortDescending = false
 
+    private val extras = ThroneMenus(host)
+
     fun setUp(menu: Menu) {
         menu.findItem(R.id.action_misc)?.subMenu?.let { MenuCompat.setGroupDividerEnabled(it, true) }
         keepOpen(menu, R.id.action_sort_ascending) { setDirection(it, false) }
         keepOpen(menu, R.id.action_sort_descending) { setDirection(it, true) }
         keepOpen(menu, R.id.action_show_out_ip) { toggleShown(menu, it) }
         keepOpen(menu, R.id.action_show_speed) { toggleShown(menu, it) }
+        for ((id, bit) in VIEW_ITEMS) keepOpen(menu, id) { toggleView(it, bit) }
     }
 
     /**
@@ -78,12 +89,23 @@ class GroupMenu(private val host: ConfigurationFragment) {
         )
     }
 
+    /** What only this theme's rows show ([GroupView]). */
+    private fun toggleView(item: MenuItem, bit: Int) {
+        item.isChecked = !item.isChecked
+        val group = host.currentGroup() ?: return
+        GroupView.show(group.id, bit, item.isChecked)
+        host.onGroupViewChanged()
+    }
+
     /** Before the ⋮ menu opens: what applies to the current group and the running test / service. */
     fun prepare(menu: Menu) {
         val group = host.currentGroup()
         menu.findItem(R.id.action_sort_test_latency)?.isVisible = group?.isSubscription != true
         menu.findItem(R.id.action_update_subscription)?.isVisible = group?.isSubscription == true
         menu.findItem(R.id.action_test_stop)?.isVisible = host.testState.running
+        menu.findItem(R.id.action_test_speed_current)?.isVisible = DataStore.serviceState.connected
+        menu.findItem(R.id.action_rawline_connections)?.isVisible = DataStore.serviceState.connected
+        extras.prepare(menu)
         if (group != null && group.keepsSorted()) sortDescending = group.sort.descending
         menu.findItem(if (sortDescending) R.id.action_sort_descending else R.id.action_sort_ascending)?.isChecked = true
         if (group != null) {
@@ -106,6 +128,8 @@ class GroupMenu(private val host: ConfigurationFragment) {
             val shown = TestShowItems.of(group.testItemsToShow)
             menu.findItem(R.id.action_show_out_ip)?.isChecked = shown.showIp
             menu.findItem(R.id.action_show_speed)?.isChecked = shown.showSpeed
+            for ((id, bit) in VIEW_ITEMS) menu.findItem(id)?.isChecked = GroupView.shows(group.id, bit)
+            menu.findItem(R.id.action_show_card)?.isVisible = group.isSubscription
         }
     }
 
@@ -113,7 +137,8 @@ class GroupMenu(private val host: ConfigurationFragment) {
         when (item.itemId) {
             R.id.action_test_stop -> TestSessionClient.stop()
             R.id.action_layout -> host.setDoubleColumn(!host.doubleColumn)
-            else -> return onGroupItemClick(item, host.currentGroup() ?: return false)
+            R.id.action_test_speed_current -> if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) host.snackbar(R.string.profiles_test_busy).show()
+            else -> if (extras.onMenuItemClick(item)) return true else return onGroupItemClick(item, host.currentGroup() ?: return false)
         }
         return true
     }
@@ -127,6 +152,10 @@ class GroupMenu(private val host: ConfigurationFragment) {
             R.id.action_test_speed -> ProfileTests.startGroup(host, TestSpec.KIND_SPEED, id)
             R.id.action_test_service -> ProfileTests.startServiceGroup(host, id)
             R.id.action_test_compound -> ProfileTests.startCompoundGroup(host, id)
+            R.id.action_clear_results_latency -> GroupActions.clearResults(host, group, R.string.profiles_show_latency, ProfileManager.ResultKind.LATENCY)
+            R.id.action_clear_results_speed -> GroupActions.clearResults(host, group, R.string.profiles_show_speed, ProfileManager.ResultKind.SPEED)
+            R.id.action_clear_results_exit_ip -> GroupActions.clearResults(host, group, R.string.profiles_show_out_ip, ProfileManager.ResultKind.EXIT_IP)
+            R.id.action_clear_results_services -> GroupActions.clearResults(host, group, R.string.service_check_services, ProfileManager.ResultKind.SERVICES)
             R.id.action_clear_test_results -> GroupActions.clearTestResults(host, group)
             R.id.action_remove_duplicates -> GroupActions.removeDuplicates(host, id)
             R.id.action_remove_unavailable -> GroupActions.removeUnavailable(host, id)

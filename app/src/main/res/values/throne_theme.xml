@@ -1,0 +1,504 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App bar, status bar and tabs -->
+    <attr name="barColor" format="color" />
+    <attr name="barTintBlue" format="color" />
+    <attr name="barTintGreen" format="color" />
+    <!-- Filled blocks on the content surface: cards, the subscription's info -->
+    <attr name="cardToneColor" format="color" />
+    <!-- The bar of the connection over the profiles, and its download and upload colours -->
+    <attr name="floatingBarColor" format="color" />
+    <attr name="onBarColor" format="color" />
+    <attr name="onBarMutedColor" format="color" />
+    <attr name="onVividColor" format="color" />
+    <!-- The theme's own colour and the text on it; colorPrimary is its muted version -->
+    <attr name="vividColor" format="color" />
+    <!-- Accents: each theme colour as readable, muted text (night: values-night/colors.xml) -->
+    <color name="accent_throne">#3B7405</color>
+    <color name="ink">#1B1D1C</color>
+    <color name="ink_muted">#5C635E</color>
+    <color name="ink_muted_selected">#454B47</color>
+    <!-- The connection's lights -->
+    <color name="light_on">#4094CF</color>
+    <color name="light_working">#D8A64F</color>
+    <!-- Text on colorPrimary, which is dark by day and light at night -->
+    <color name="on_accent">#FFFFFF</color>
+    <color name="tint_amber">#7D5E01</color>
+    <color name="tint_blue">#0968A3</color>
+    <!-- Coloured text and icons, all of one brightness -->
+    <color name="tint_green">#2C7610</color>
+    <color name="tint_purple">#7349AA</color>
+    <color name="tint_red">#A8382A</color>
+    <!-- The surfaces of the desktop's Throne theme (ThroneLook): bars and drawer, content, menus and dialogs, cards -->
+    <color name="tone_back">#E1E4E2</color>
+    <!-- Black content at night -->
+    <color name="tone_back_amoled">#151716</color>
+    <color name="tone_bar_floating">#E1E4E2</color>
+    <color name="tone_bar_floating_amoled">#272A28</color>
+    <color name="tone_card">#F0F1F0</color>
+    <color name="tone_card_amoled">#181A19</color>
+    <color name="tone_popup">#FFFFFF</color>
+    <color name="tone_popup_amoled">#262827</color>
+    <color name="tone_sheet">#FFFFFF</color>
+    <!-- The theme colours as they are, for the coloured bars and their picker -->
+    <color name="vivid_throne">#3C8524</color>
+    <color name="wash_button">#2B1B1D1C</color>
+    <color name="wash_control">#171B1D1C</color>
+    <color name="wash_field">#3A1B1D1C</color>
+    <color name="wash_line">#211B1D1C</color>
+    <!-- Washes of the ink over a surface -->
+    <color name="wash_selected">#241B1D1C</color>
+    <dimen name="floating_corner_radius">18dp</dimen>
+    <dimen name="profile_row_corner_radius">10dp</dimen>
+    <dimen name="profile_row_lead">40dp</dimen>
+    <dimen name="sheet_corner_radius">16dp</dimen>
+    <dimen name="throne_button_corner_radius">12dp</dimen>
+    <dimen name="throne_dialog_corner_radius">28dp</dimen>
+    <string name="group_list_all">All groups</string>
+    <string name="group_list_filter">Filter groups</string>
+    <string name="lan_network_bluetooth">Bluetooth</string>
+    <string name="lan_network_hotspot">Hotspot</string>
+    <string name="lan_network_usb">USB</string>
+    <string name="network_actions_paused">Paused on %s</string>
+    <string name="profiles_order_change_message">The order from before sorting can no longer be restored.</string>
+    <string name="profiles_order_change_title">Change the order?</string>
+    <string name="profiles_pinned">Pinned</string>
+    <string name="service_category_ai">AI</string>
+    <string name="service_category_other">Other</string>
+    <string name="service_category_reputation">IP reputation</string>
+    <string name="service_category_social">Social</string>
+    <string name="service_category_streaming">Streaming</string>
+    <string name="stats_mixed">Mixed: %s</string>
+    <string name="subinfo_auto_update_every">Every %1$s (%2$s)</string>
+    <string name="subinfo_auto_update_global">global setting</string>
+    <string name="subinfo_auto_update_group">set for this group</string>
+    <string name="subinfo_auto_update_server">set by the server</string>
+    <string name="subinfo_details">Subscription details</string>
+    <string name="subinfo_details_new">Subscription details, new announcement</string>
+    <string name="subinfo_hide">Hide card</string>
+    <string name="subinfo_hide_tip">Hide this card; the group\'s settings can show it again</string>
+    <string name="subinfo_label_announcement">Announcement</string>
+    <string name="subinfo_label_auto_update">Auto-update</string>
+    <string name="subinfo_label_expires">Expires</string>
+    <string name="subinfo_label_last_update">Last update</string>
+    <string name="subinfo_label_provider">Provider</string>
+    <string name="subinfo_label_traffic">Traffic</string>
+    <string name="subinfo_label_traffic_resets">Traffic resets</string>
+    <string name="subinfo_traffic_resets_on">Traffic resets on %1$s</string>
+    <string name="subinfo_traffic_unlimited">%s used, no limit</string>
+    <string name="subinfo_traffic_used">%1$s of %2$s used (%3$d%%)</string>
+    <string name="subinfo_website">Website</string>
+    <string name="test_stalls_hint">Passes the test, but freezes once data flows.</string>
+    <string name="test_unknown_hint">The network was down during the test, so it says nothing about this profile.</string>
+    <style name="MaterialAlertDialog.Throne" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearance">@style/ShapeAppearanceOverlay.Throne.Dialog</item>
+    </style>
+    <style name="MaterialAlertDialog.Throne.Title.Text" parent="MaterialAlertDialog.MaterialComponents.Title.Text">
+        <item name="android:textAppearance">?attr/textAppearanceHeadline6</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+    <style name="Preference.Category.Throne" parent="Preference.Category.Material">
+        <item name="android:layout">@layout/throne_layout_preference_category</item>
+    </style>
+    <!-- Section notes (category summaries) wrap instead of being cut to one line -->
+    <style name="PreferenceThemeOverlay.Throne" parent="PreferenceThemeOverlay">
+        <item name="preferenceCategoryStyle">@style/Preference.Category.Throne</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.Throne.BottomSheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">@dimen/throne_dialog_corner_radius</item>
+        <item name="cornerSizeTopRight">@dimen/throne_dialog_corner_radius</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.Throne.Button" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/throne_button_corner_radius</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.Throne.Chip" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">8dp</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.Throne.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/throne_dialog_corner_radius</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.Throne.Input" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/input_corner_radius</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.Throne.Pill" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+    <!-- Material 2 spaces its letters out -->
+    <style name="TextAppearance.Throne.Body1" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="TextAppearance.Throne.Body2" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <!-- Sentence case with Material 3's label spacing instead of spaced-out capitals: textAppearanceButton (buttons,
+         snackbar actions), the dialog buttons and the tabs -->
+    <style name="TextAppearance.Throne.Button" parent="TextAppearance.MaterialComponents.Button">
+        <item name="android:textAllCaps">false</item>
+        <item name="textAllCaps">false</item>
+        <item name="android:letterSpacing">0.00714</item>
+    </style>
+    <style name="TextAppearance.Throne.Caption" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="TextAppearance.Throne.RowDetail" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+    <style name="TextAppearance.Throne.RowResult" parent="TextAppearance.Throne.RowDetail">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <!-- The profile rows: the name, the latency beside it, everything else -->
+    <style name="TextAppearance.Throne.RowTitle" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+    <style name="TextAppearance.Throne.Subtitle1" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="TextAppearance.Throne.Subtitle2" parent="TextAppearance.MaterialComponents.Subtitle2">
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <!-- Home group tabs: slightly larger label than the shared button text -->
+    <style name="TextAppearance.Throne.Tab" parent="TextAppearance.Throne.Button">
+        <item name="android:textSize">15sp</item>
+    </style>
+    <!-- Base application theme. -->
+    <style name="Theme.Throne" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="actionBarStyle">@style/Widget.MaterialComponents.ActionBar.Solid</item>
+        <item name="actionModeCloseDrawable">@drawable/ic_navigation_close</item>
+        <item name="android:colorBackground">@color/tone_sheet</item>
+        <item name="android:windowBackground">@color/tone_sheet</item>
+        <item name="colorSurface">@color/tone_popup</item>
+        <item name="cardToneColor">@color/tone_card</item>
+        <item name="elevationOverlayEnabled">false</item>
+
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorError">@color/tint_red</item>
+        <item name="colorOnBackground">@color/ink</item>
+        <item name="android:colorControlHighlight">@color/wash_selected</item>
+        <item name="colorControlHighlight">@color/wash_selected</item>
+
+        <!-- Theme.apply replaces these with the chosen accent (ThemeOverlay.Throne.Accent) -->
+        <item name="colorPrimary">@color/accent_throne</item>
+        <item name="colorPrimaryDark">?colorPrimary</item>
+        <item name="colorAccent">?colorPrimary</item>
+        <item name="colorSecondary">?colorPrimary</item>
+        <item name="colorButtonNormal">?colorPrimary</item>
+        <item name="editTextBackground">@drawable/bg_text_field</item>
+        <item name="android:editTextBackground">@drawable/bg_text_field</item>
+        <item name="switchStyle">@style/Widget.Throne.Switch</item>
+        <item name="android:switchStyle">@style/Widget.Throne.Switch</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorOnSecondary">@color/on_accent</item>
+        <item name="vividColor">@color/vivid_throne</item>
+        <item name="onVividColor">@color/white</item>
+
+        <!-- The app bar, its tabs and the bar of the connection -->
+        <item name="barColor">@color/tone_back</item>
+        <item name="onBarColor">@color/ink</item>
+        <item name="onBarMutedColor">@color/ink_muted</item>
+        <item name="floatingBarColor">@color/tone_bar_floating</item>
+        <item name="barTintBlue">@color/tint_blue</item>
+        <item name="barTintGreen">@color/tint_green</item>
+        <item name="actionBarTheme">@style/ThemeOverlay.Throne.Bar</item>
+
+        <item name="windowActionModeOverlay">true</item>
+
+        <!-- Remove ActionBar but keep styles and themes -->
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+
+        <item name="chipStyle">@style/Widget.Throne.Chip.Action</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.Throne.Button.Toggle</item>
+        <item name="borderlessButtonStyle">@style/Widget.Throne.Button.TextButton</item>
+
+        <item name="itemShapeAppearance">
+            @style/ShapeAppearance.MaterialComponents.MediumComponent
+        </item>
+
+        <item name="alertDialogTheme">
+            @style/ThemeOverlay.Throne.AlertDialog
+        </item>
+
+        <item name="materialAlertDialogTheme">
+            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.Throne
+        </item>
+
+        <item name="materialCardViewStyle">@style/Widget.Throne.CardView</item>
+        <item name="textInputStyle">@style/Widget.Throne.TextInputLayout</item>
+        <item name="popupMenuStyle">@style/Widget.Throne.PopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/Widget.Throne.PopupMenu.Overflow</item>
+        <item name="actionOverflowButtonStyle">@style/Widget.Throne.OverflowButton</item>
+        <item name="homeAsUpIndicator">@drawable/baseline_arrow_back_24</item>
+        <item name="searchViewStyle">@style/Widget.Throne.SearchView</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Throne.BottomSheetDialog</item>
+        <item name="materialButtonStyle">@style/Widget.Throne.Button</item>
+        <item name="textAppearanceButton">@style/TextAppearance.Throne.Button</item>
+        <item name="textAppearanceBody1">@style/TextAppearance.Throne.Body1</item>
+        <item name="textAppearanceBody2">@style/TextAppearance.Throne.Body2</item>
+        <item name="textAppearanceSubtitle1">@style/TextAppearance.Throne.Subtitle1</item>
+        <item name="textAppearanceSubtitle2">@style/TextAppearance.Throne.Subtitle2</item>
+        <item name="textAppearanceCaption">@style/TextAppearance.Throne.Caption</item>
+        <item name="tabStyle">@style/Widget.Throne.TabLayout</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay.Throne</item>
+
+    </style>
+    <style name="Theme.Throne.Dialog" parent="Theme.MaterialComponents.DayNight.Dialog.Alert">
+        <item name="actionBarStyle">@style/Widget.MaterialComponents.ActionBar.Solid</item>
+        <item name="actionModeCloseDrawable">@drawable/ic_navigation_close</item>
+        <item name="android:colorBackground">@color/tone_sheet</item>
+        <item name="android:windowBackground">@color/tone_sheet</item>
+        <item name="colorSurface">@color/tone_popup</item>
+        <item name="cardToneColor">@color/tone_card</item>
+        <item name="elevationOverlayEnabled">false</item>
+
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorError">@color/tint_red</item>
+        <item name="colorOnBackground">@color/ink</item>
+        <item name="android:colorControlHighlight">@color/wash_selected</item>
+        <item name="colorControlHighlight">@color/wash_selected</item>
+
+        <!-- Theme.apply replaces these with the chosen accent (ThemeOverlay.Throne.Accent) -->
+        <item name="colorPrimary">@color/accent_throne</item>
+        <item name="colorPrimaryDark">?colorPrimary</item>
+        <item name="colorAccent">?colorPrimary</item>
+        <item name="colorSecondary">?colorPrimary</item>
+        <item name="colorButtonNormal">?colorPrimary</item>
+        <item name="editTextBackground">@drawable/bg_text_field</item>
+        <item name="android:editTextBackground">@drawable/bg_text_field</item>
+        <item name="switchStyle">@style/Widget.Throne.Switch</item>
+        <item name="android:switchStyle">@style/Widget.Throne.Switch</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorOnSecondary">@color/on_accent</item>
+        <item name="vividColor">@color/vivid_throne</item>
+        <item name="onVividColor">@color/white</item>
+
+        <!-- The app bar, its tabs and the bar of the connection -->
+        <item name="barColor">@color/tone_back</item>
+        <item name="onBarColor">@color/ink</item>
+        <item name="onBarMutedColor">@color/ink_muted</item>
+        <item name="floatingBarColor">@color/tone_bar_floating</item>
+        <item name="barTintBlue">@color/tint_blue</item>
+        <item name="barTintGreen">@color/tint_green</item>
+        <item name="actionBarTheme">@style/ThemeOverlay.Throne.Bar</item>
+
+        <item name="windowActionModeOverlay">true</item>
+
+        <!-- Remove ActionBar but keep styles and themes -->
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+
+        <item name="chipStyle">@style/Widget.Throne.Chip.Action</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.Throne.Button.Toggle</item>
+        <item name="borderlessButtonStyle">@style/Widget.Throne.Button.TextButton</item>
+
+        <item name="itemShapeAppearance">
+            @style/ShapeAppearance.MaterialComponents.MediumComponent
+        </item>
+
+        <item name="alertDialogTheme">
+            @style/ThemeOverlay.Throne.AlertDialog
+        </item>
+
+        <item name="materialAlertDialogTheme">
+            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.Throne
+        </item>
+
+        <item name="materialCardViewStyle">@style/Widget.Throne.CardView</item>
+        <item name="textInputStyle">@style/Widget.Throne.TextInputLayout</item>
+        <item name="popupMenuStyle">@style/Widget.Throne.PopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/Widget.Throne.PopupMenu.Overflow</item>
+        <item name="actionOverflowButtonStyle">@style/Widget.Throne.OverflowButton</item>
+        <item name="homeAsUpIndicator">@drawable/baseline_arrow_back_24</item>
+        <item name="searchViewStyle">@style/Widget.Throne.SearchView</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Throne.BottomSheetDialog</item>
+        <item name="materialButtonStyle">@style/Widget.Throne.Button</item>
+        <item name="textAppearanceButton">@style/TextAppearance.Throne.Button</item>
+        <item name="textAppearanceBody1">@style/TextAppearance.Throne.Body1</item>
+        <item name="textAppearanceBody2">@style/TextAppearance.Throne.Body2</item>
+        <item name="textAppearanceSubtitle1">@style/TextAppearance.Throne.Subtitle1</item>
+        <item name="textAppearanceSubtitle2">@style/TextAppearance.Throne.Subtitle2</item>
+        <item name="textAppearanceCaption">@style/TextAppearance.Throne.Caption</item>
+        <item name="tabStyle">@style/Widget.Throne.TabLayout</item>
+
+        <item name="android:dialogCornerRadius">@dimen/throne_dialog_corner_radius</item>
+
+        <item name="windowFixedHeightMajor" type="dimen">95%</item>
+
+    </style>
+    <!-- Every alert dialog: MaterialAlertDialogBuilder, and AppCompat's builder (the preference dialogs) through
+         ThemeOverlay.Throne.AlertDialog. The Material 3 layout keeps the buttons on the 24dp content margins. -->
+    <style name="ThemeOverlay.MaterialComponents.MaterialAlertDialog.Throne">
+        <item name="alertDialogStyle">@style/MaterialAlertDialog.Throne</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Throne.Dialog</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/MaterialAlertDialog.Throne.Title.Text</item>
+        <item name="buttonBarButtonStyle">@style/Widget.Throne.Button.TextButton.Dialog</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Throne.Button.TextButton.Dialog</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Throne.Button.TextButton.Dialog</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Throne.Button.TextButton.Dialog.Flush</item>
+    </style>
+    <!-- The accents: muted colours for text and controls, the vivid one for coloured bars -->
+    <style name="ThemeOverlay.Throne.Accent.Throne" parent="">
+        <item name="colorPrimary">@color/accent_throne</item>
+        <item name="vividColor">@color/vivid_throne</item>
+        <item name="onVividColor">@color/white</item>
+    </style>
+    <style name="ThemeOverlay.Throne.AlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog.Throne">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+    </style>
+    <!-- Black content at night: the bars and menus stay a shade above it -->
+    <style name="ThemeOverlay.Throne.Amoled" parent="">
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="colorSurface">@color/tone_popup_amoled</item>
+        <item name="cardToneColor">@color/tone_card_amoled</item>
+        <item name="barColor">@color/tone_back_amoled</item>
+        <item name="floatingBarColor">@color/tone_bar_floating_amoled</item>
+    </style>
+    <!-- Text and icons of the bars; the menus they open are on the popup surface again -->
+    <style name="ThemeOverlay.Throne.Bar" parent="ThemeOverlay.AppCompat.ActionBar">
+        <item name="android:textColorPrimary">?onBarColor</item>
+        <item name="android:textColorSecondary">?onBarMutedColor</item>
+        <item name="android:textColorHint">?onBarMutedColor</item>
+        <item name="colorControlNormal">?onBarColor</item>
+        <item name="colorControlActivated">?onBarColor</item>
+    </style>
+    <style name="ThemeOverlay.Throne.BottomSheetDialog" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Throne.BottomSheet</item>
+    </style>
+    <style name="Widget.Throne.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Throne.BottomSheet</item>
+    </style>
+    <!-- Washes with plain text, as on the desktop: the main action is only the stronger one -->
+    <style name="Widget.Throne.Button" parent="Widget.MaterialComponents.Button.UnelevatedButton">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Throne.Button</item>
+        <item name="android:textColor">@color/button_text</item>
+        <item name="iconTint">@color/button_text</item>
+        <item name="backgroundTint">@color/button_background</item>
+        <item name="rippleColor">@color/throne_chip_ripple_color</item>
+    </style>
+    <style name="Widget.Throne.Button.Secondary">
+        <item name="backgroundTint">@color/wash_control</item>
+    </style>
+    <style name="Widget.Throne.Button.TextButton" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Throne.Button</item>
+        <item name="android:textColor">@color/throne_dialog_button_text</item>
+        <item name="rippleColor">@color/throne_dialog_button_ripple</item>
+    </style>
+    <style name="Widget.Throne.Button.TextButton.Dialog" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textAppearance">@style/TextAppearance.Throne.Button</item>
+        <item name="android:textColor">@color/throne_dialog_button_text</item>
+        <item name="rippleColor">@color/throne_dialog_button_ripple</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Throne.Pill</item>
+    </style>
+    <style name="Widget.Throne.Button.TextButton.Dialog.Flush">
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:layout_marginLeft">0dp</item>
+    </style>
+    <style name="Widget.Throne.Button.Toggle" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:textColor">@color/button_text</item>
+        <item name="strokeColor">@color/toggle_stroke</item>
+        <item name="backgroundTint">@color/toggle_background</item>
+        <item name="rippleColor">@color/throne_chip_ripple_color</item>
+    </style>
+    <style name="Widget.Throne.CardView" parent="Widget.MaterialComponents.CardView">
+        <item name="cardElevation">0dp</item>
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="cardBackgroundColor">?attr/cardToneColor</item>
+    </style>
+    <style name="Widget.Throne.Chip.Action" parent="Widget.MaterialComponents.Chip.Action">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Throne.Chip</item>
+        <item name="chipSurfaceColor">@android:color/transparent</item>
+        <item name="chipBackgroundColor">@color/throne_chip_background</item>
+        <item name="android:textColor">@color/button_text</item>
+        <item name="checkedIconTint">?android:attr/textColorPrimary</item>
+        <item name="rippleColor">@color/throne_chip_ripple_color</item>
+    </style>
+    <style name="Widget.Throne.OverflowButton" parent="Widget.AppCompat.ActionButton.Overflow">
+        <item name="srcCompat">@drawable/ic_baseline_more_vert_24</item>
+    </style>
+    <style name="Widget.Throne.PopupMenu" parent="Widget.MaterialComponents.PopupMenu">
+        <item name="android:popupBackground">@drawable/throne_bg_popup_menu</item>
+        <item name="android:popupAnimationStyle">@style/PopupMenuAnimation</item>
+    </style>
+    <style name="Widget.Throne.PopupMenu.Overflow" parent="Widget.MaterialComponents.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/throne_bg_popup_menu</item>
+        <item name="android:popupAnimationStyle">@style/PopupMenuAnimation</item>
+    </style>
+    <style name="Widget.Throne.SearchView" parent="Widget.AppCompat.SearchView">
+        <item name="searchIcon">@drawable/ic_line_search</item>
+        <item name="searchHintIcon">@null</item>
+        <item name="closeIcon">@drawable/ic_navigation_close</item>
+    </style>
+    <!-- For the framework's switch (settings) and the libraries' ones. -->
+    <style name="Widget.Throne.Switch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:minHeight">?attr/minTouchTargetSize</item>
+        <item name="android:track">@drawable/switch_track</item>
+        <item name="track">@drawable/switch_track</item>
+        <item name="android:thumb">@drawable/switch_thumb</item>
+        <item name="android:switchMinWidth">42dp</item>
+        <item name="switchMinWidth">42dp</item>
+        <item name="android:switchPadding">12dp</item>
+        <item name="switchPadding">12dp</item>
+        <item name="android:showText">false</item>
+        <item name="showText">false</item>
+        <item name="useMaterialThemeColors">false</item>
+    </style>
+    <style name="Widget.Throne.TabLayout" parent="Widget.MaterialComponents.TabLayout">
+        <item name="tabTextAppearance">@style/TextAppearance.Throne.Button</item>
+        <item name="tabIndicatorColor">?colorPrimary</item>
+        <item name="tabSelectedTextColor">?android:textColorPrimary</item>
+        <item name="tabTextColor">?android:textColorSecondary</item>
+    </style>
+    <style name="Widget.Throne.TextInputLayout" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Throne.Input</item>
+    </style>
+    <string name="profiles_show_in_rows">Show in rows</string>
+    <string name="profiles_show_latency">Latency</string>
+    <string name="service_check_services">Services</string>
+    <string name="profiles_clear_results">Clear results</string>
+    <string name="profiles_clear_results_all">All</string>
+    <string name="go_to_running_profile">Go to running profile</string>
+    <string name="service_check_current">Service check current connection</string>
+    <string name="throne_show_card">Subscription card</string>
+    <string name="throne_connections">Current connections</string>
+    <style name="Widget.Throne.PanelAction" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:drawablePadding">14dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textAlignment">viewStart</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="TextAppearance.Throne.NavItem" parent="TextAppearance.MaterialComponents.Subtitle2">
+        <item name="android:textSize">15sp</item>
+    </style>
+    <style name="ShapeAppearance.Throne.NavItem" parent="ShapeAppearance.MaterialComponents.SmallComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/nav_item_corner_radius</item>
+    </style>
+</resources>

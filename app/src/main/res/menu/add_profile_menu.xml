@@ -23,6 +23,9 @@
                 <item
                     android:id="@+id/action_import_file"
                     android:title="@string/action_import_file" />
+                    <item
+                        android:id="@+id/action_add_group"
+                        android:title="@string/qmobile_new_group" />
                 <item android:title="@string/add_profile_methods_manual_settings">
                     <menu>
                         <item
@@ -169,8 +172,26 @@
                 </group>
                 <group android:id="@+id/group_menu_cleanup">
                     <item
-                        android:id="@+id/action_clear_test_results"
-                        android:title="@string/connection_test_clear_results" />
+                        android:id="@+id/action_clear_results"
+                        android:title="@string/profiles_clear_results">
+                        <menu>
+                            <item
+                                android:id="@+id/action_clear_results_latency"
+                                android:title="@string/profiles_show_latency" />
+                            <item
+                                android:id="@+id/action_clear_results_speed"
+                                android:title="@string/profiles_show_speed" />
+                            <item
+                                android:id="@+id/action_clear_results_exit_ip"
+                                android:title="@string/profiles_show_out_ip" />
+                            <item
+                                android:id="@+id/action_clear_results_services"
+                                android:title="@string/service_check_services" />
+                            <item
+                                android:id="@+id/action_clear_test_results"
+                                android:title="@string/profiles_clear_results_all" />
+                        </menu>
+                    </item>
                     <item
                         android:id="@+id/action_clear_traffic_statistics"
                         android:title="@string/clear_traffic_statistics" />
@@ -273,18 +294,54 @@
                     </item>
                     <item
                         android:id="@+id/action_show"
-                        android:title="@string/profiles_show">
+                        android:title="@string/profiles_show_in_rows">
                         <menu>
+                            <item
+                                android:id="@+id/action_show_latency"
+                                android:checkable="true"
+                                android:title="@string/profiles_show_latency" />
+                            <item
+                                android:id="@+id/action_show_speed"
+                                android:checkable="true"
+                                android:title="@string/profiles_show_speed" />
                             <item
                                 android:id="@+id/action_show_out_ip"
                                 android:checkable="true"
                                 android:title="@string/profiles_show_out_ip" />
                             <item
-                                android:id="@+id/action_show_speed"
+                                android:id="@+id/action_show_services"
                                 android:checkable="true"
-                                android:title="@string/profiles_show_speed" />
+                                android:title="@string/service_check_services" />
+                            <item
+                                android:id="@+id/action_show_traffic"
+                                android:checkable="true"
+                                android:title="@string/profiles_sort_traffic" />
+                            <item
+                                android:id="@+id/action_show_card"
+                                android:checkable="true"
+                                android:title="@string/throne_show_card" />
                         </menu>
                     </item>
+                </group>
+                <group android:id="@+id/group_menu_rawline">
+                    <item
+                        android:id="@+id/action_rawline_mode"
+                        android:title="@string/service_mode" />
+                    <item
+                        android:id="@+id/action_rawline_route"
+                        android:title="@string/route_profile_quick_switch" />
+                    <item
+                        android:id="@+id/action_rawline_connections"
+                        android:title="@string/throne_connections" />
+                    <item
+                        android:id="@+id/action_rawline_update_all"
+                        android:title="@string/update_all_subscription" />
+                    <item
+                        android:id="@+id/action_rawline_updates"
+                        android:title="@string/qmobile_updates" />
+                    <item
+                        android:id="@+id/action_rawline_copy_json"
+                        android:title="@string/qmobile_copy_json" />
                 </group>
             </menu>
         </item>

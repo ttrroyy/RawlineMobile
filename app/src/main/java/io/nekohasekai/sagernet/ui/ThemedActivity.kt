@@ -37,7 +37,11 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
 
     /** The new style's icons live in res/drawable-mcc999: only its screens ask for that country code, notifications and widgets never do. */
     override fun attachBaseContext(newBase: android.content.Context) {
-        super.attachBaseContext(newBase.createConfigurationContext(Configuration(newBase.resources.configuration).apply { mcc = 999 }))
+        if (MobileStyle.throne) {
+            // Before AppCompat takes the night mode: the colours of this theme come from values-night.
+            Theme.applyNightTheme()
+            super.attachBaseContext(newBase)
+        } else super.attachBaseContext(newBase.createConfigurationContext(Configuration(newBase.resources.configuration).apply { mcc = 999 }))
         app.rawline.mobile.utils.RuText.refresh(this)
     }
 
@@ -47,14 +51,16 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
         if (!isDialog) enableEdgeToEdge(statusBarStyle(), navigationBarStyle())
 
         // MobileNavigationStrip is what lies under the buttons; the system's own veil would only grey it.
-        if (!isDialog && android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        if (!isDialog && !MobileStyle.throne && android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         super.onCreate(savedInstanceState)
         MobileScreenMotion.fullFrameRate(window)
         MobileFocusRing.attach(window)
-        if (!isDialog) MobileScreenMotion.open(this)
+        if (!isDialog && !MobileStyle.throne) MobileScreenMotion.open(this)
         if (!isDialog) MobileScreenMotion.fadeAfterRecreate(this)
-        if (!isDialog) {
+        if (MobileStyle.throne) {
+            // The theme's own window, a dialog's included.
+        } else if (!isDialog) {
             window.setBackgroundDrawable(MobileHomeBackdrop())
         } else {
             window.setBackgroundDrawableResource(android.R.color.transparent)
@@ -66,7 +72,7 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
                 }
             }
         }
-        if (!isDialog) MobileNavigationStrip.attach(window)
+        if (!isDialog && !MobileStyle.throne) MobileNavigationStrip.attach(window)
         if (!isDialog && MobileStyle.winter) MobileSnow.attach(this)
 
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
@@ -98,13 +104,13 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-        MobileFeedback.onTouchDown(window.decorView, event)
+        if (!MobileStyle.throne) MobileFeedback.onTouchDown(window.decorView, event)
         return super.dispatchTouchEvent(event)
     }
 
     override fun finish() {
         super.finish()
-        if (!isDialog) MobileScreenMotion.close(this)
+        if (!isDialog && !MobileStyle.throne) MobileScreenMotion.close(this)
     }
 
     override fun onPreferenceDisplayDialog(caller: androidx.preference.PreferenceFragmentCompat, pref: androidx.preference.Preference): Boolean =
@@ -116,7 +122,7 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
 
     /** Status bar icons in contrast to the toolbar colour (dark icons on light bars such as the white theme's). */
     private fun statusBarStyle(): SystemBarStyle {
-        val toolbar = MaterialColors.getColor(this, R.attr.colorPrimary, Color.BLACK)
+        val toolbar = if (MobileStyle.throne) MobilePalette.toolbar else MaterialColors.getColor(this, R.attr.colorPrimary, Color.BLACK)
         lightStatusBar = ColorUtils.calculateLuminance(toolbar) > 0.5
         return if (lightStatusBar) {
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -127,7 +133,7 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
 
     /** Navigation bar icons follow the window background. Android 7 has only white buttons: they keep the dark scrim. */
     private fun navigationBarStyle() =
-        if (android.os.Build.VERSION.SDK_INT < 26) SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { !MobilePalette.light }
+        if (android.os.Build.VERSION.SDK_INT < 26 || MobileStyle.throne) SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { !MobilePalette.light }
         else SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !MobilePalette.light }
 
     override fun onContentChanged() {
@@ -214,6 +220,10 @@ abstract class ThemedActivity : AppCompatActivity, androidx.preference.Preferenc
                 }
             }
             swiping
+        }
+        if (MobileStyle.throne) {
+            view.findViewById<TextView>(com.google.android.material.R.id.snackbar_text).maxLines = 10
+            return@apply
         }
         setTextColor(MobilePalette.text)
         setActionTextColor(MobilePalette.accent(this@ThemedActivity))

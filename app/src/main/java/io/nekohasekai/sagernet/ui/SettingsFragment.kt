@@ -10,6 +10,7 @@ import androidx.fragment.app.Fragment
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import app.rawline.mobile.R
+import app.rawline.mobile.ktx.openNavigation
 import app.rawline.mobile.ui.settings.SettingsScreenFragment
 import app.rawline.mobile.utils.Theme
 import app.rawline.mobile.widget.applyListInsets
@@ -57,7 +58,7 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        view.findViewById<View>(R.id.appbar)?.setBackgroundColor(MobilePalette.toolbar)
+        if (!MobileStyle.throne) view.findViewById<View>(R.id.appbar)?.setBackgroundColor(MobilePalette.toolbar)
 
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
         childFragmentManager.addOnBackStackChangedListener(backStackListener)
@@ -95,11 +96,13 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
         }
         childFragmentManager.beginTransaction()
             .setReorderingAllowed(true)
-            .setCustomAnimations(
-                if (first) 0 else R.anim.settings_enter,
-                if (first) 0 else R.anim.settings_exit,
-                R.anim.settings_pop_enter,
-                R.anim.settings_pop_exit)
+            .apply {
+                if (!MobileStyle.throne) setCustomAnimations(
+                    if (first) 0 else R.anim.settings_enter,
+                    if (first) 0 else R.anim.settings_exit,
+                    R.anim.settings_pop_enter,
+                    R.anim.settings_pop_exit)
+            }
             .replace(R.id.settings, fragment)
             .addToBackStack(null)
             .commit()
@@ -121,9 +124,12 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
 
     private fun syncToolbar() {
         val toolbar = toolbar ?: return
-        toolbar.setBackgroundColor(MobilePalette.toolbar)
-        toolbar.setTitleTextColor(MobilePalette.text)
-        toolbar.navigationIcon?.setTint(MobilePalette.text)
+        val throne = MobileStyle.throne
+        if (!throne) {
+            toolbar.setBackgroundColor(MobilePalette.toolbar)
+            toolbar.setTitleTextColor(MobilePalette.text)
+            toolbar.navigationIcon?.setTint(MobilePalette.text)
+        }
         val nested = childFragmentManager.backStackEntryCount > 0
         backCallback.isEnabled = nested
         val current = childFragmentManager.findFragmentById(R.id.settings)
@@ -137,6 +143,10 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
             toolbar.setNavigationIcon(R.drawable.baseline_arrow_back_24)
             toolbar.setNavigationContentDescription(R.string.navigation_back)
             toolbar.setNavigationOnClickListener { back() }
+        } else if (throne) {
+            toolbar.setNavigationIcon(R.drawable.ic_navigation_menu)
+            toolbar.setNavigationContentDescription(R.string.navigation_open_drawer)
+            toolbar.setNavigationOnClickListener { (activity as? MainActivity)?.binding?.drawerLayout?.openNavigation() }
         } else {
             toolbar.setNavigationIcon(R.drawable.baseline_arrow_back_24)
             toolbar.setNavigationContentDescription(R.string.navigation_back)
@@ -144,6 +154,7 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
                 requireActivity().onBackPressedDispatcher.onBackPressed()
             }
         }
+        if (throne) return
         toolbar.navigationIcon?.setTint(MobilePalette.text)
         // White theme: the toolbar is white, so the navigation icon turns dark
         if (MobilePalette.light) {

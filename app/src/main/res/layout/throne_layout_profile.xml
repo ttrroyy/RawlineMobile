@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One profile. RowDecor draws the selection and the row's number or light around it. -->
+<app.rawline.mobile.ui.profiles.ProfileRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/content"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_profile_row"
+    android:clickable="true"
+    android:focusable="true"
+    android:minHeight="44dp"
+    android:orientation="horizontal"
+    tools:background="?android:colorBackground">
+
+    <FrameLayout
+        android:id="@+id/lead"
+        android:layout_width="@dimen/profile_row_lead"
+        android:layout_height="match_parent">
+
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/select_check"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:clickable="false"
+            android:focusable="false"
+            android:importantForAccessibility="no"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/texts"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="true"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/profile_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:breakStrategy="simple"
+                android:drawablePadding="5dp"
+                android:ellipsize="end"
+                android:hyphenationFrequency="none"
+                android:lineBreakStyle="loose"
+                android:lineBreakWordStyle="phrase"
+                android:maxLines="2"
+                android:textAlignment="viewStart"
+                android:textAppearance="@style/TextAppearance.Throne.RowTitle"
+                tools:text="Frankfurt 1" />
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/test_progress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="8dp"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:indicatorSize="12dp"
+                app:trackThickness="2dp" />
+
+            <TextView
+                android:id="@+id/profile_result"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:maxWidth="170dp"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Throne.RowResult"
+                android:visibility="gone"
+                tools:text="86 ms"
+                tools:visibility="visible" />
+        </LinearLayout>
+
+        <app.rawline.mobile.ui.profiles.EndsLineLayout
+            android:id="@+id/upper_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:id="@+id/upper_start"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Throne.RowDetail"
+                tools:text="VLESS · 203.0.113.10:443" />
+
+            <TextView
+                android:id="@+id/upper_end"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Throne.RowDetail"
+                tools:text="🇩🇪 203.0.113.10" />
+        </app.rawline.mobile.ui.profiles.EndsLineLayout>
+
+        <TextView
+            android:id="@+id/profile_services"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/TextAppearance.Throne.RowDetail"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/profile_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="@style/TextAppearance.Throne.RowDetail"
+            android:visibility="gone"
+            tools:text="context deadline exceeded"
+            tools:visibility="visible" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <app.rawline.mobile.ui.profiles.EndsLineLayout
+            android:id="@+id/lower_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp">
+
+            <TextView
+                android:id="@+id/lower_start"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Throne.RowDetail"
+                tools:text="↓312 ↑48.1 Mbps" />
+
+            <TextView
+                android:id="@+id/lower_end"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Throne.RowDetail"
+                tools:text="↓3.2 GB ↑182 MB" />
+        </app.rawline.mobile.ui.profiles.EndsLineLayout>
+    </LinearLayout>
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/more"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="center_vertical"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/profiles_more_options"
+        android:focusable="true"
+        android:scaleType="center"
+        app:srcCompat="@drawable/ic_line_more" />
+
+</app.rawline.mobile.ui.profiles.ProfileRowLayout>

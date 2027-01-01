@@ -434,8 +434,17 @@ object ProfileManager {
         app.rawline.mobile.ui.test.TestSessionClient.clearResults(profileIds)
     }
 
-    fun clearGroupTestResults(groupId: Long) {
-        dao.clearGroupTestResults(groupId)
+    enum class ResultKind { LATENCY, EXIT_IP, SPEED, SERVICES }
+
+    /** The results of [kind] in a group, every result when null. */
+    fun clearGroupTestResults(groupId: Long, kind: ResultKind? = null) {
+        when (kind) {
+            null -> dao.clearGroupTestResults(groupId)
+            ResultKind.LATENCY -> dao.clearGroupLatency(groupId)
+            ResultKind.EXIT_IP -> dao.clearGroupExitIp(groupId)
+            ResultKind.SPEED -> dao.clearGroupSpeed(groupId)
+            ResultKind.SERVICES -> dao.clearGroupServiceChecks(groupId)
+        }
         app.rawline.mobile.ui.test.TestSessionClient.clearResults(memberIds(groupId))
     }
 
