@@ -862,7 +862,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         fragment.onMain { applyTraffic(data) }
     }
 
-    override suspend fun onUpdated(profile: ProxyEntity) {
+    override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
         if (profile.groupId == groupId) fragment.onMain { reload() }
     }
 

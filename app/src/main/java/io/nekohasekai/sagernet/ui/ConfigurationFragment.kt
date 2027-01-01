@@ -1,5 +1,6 @@
 package app.rawline.mobile.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
@@ -46,6 +47,7 @@ import app.rawline.mobile.ktx.runOnDefaultDispatcher
 import app.rawline.mobile.ktx.runOnMainDispatcher
 import app.rawline.mobile.ui.profiles.GroupListPopup
 import app.rawline.mobile.ui.profiles.GroupMenu
+import app.rawline.mobile.ui.profiles.GroupView
 import app.rawline.mobile.ui.profiles.ProfileImports
 import app.rawline.mobile.ui.profiles.ProfileItemMenu
 import app.rawline.mobile.ui.profiles.ProfileListFragment
@@ -242,7 +244,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         card.view.applyInsetMargin(horizontal = true)
         infoCard = card
         header = ProfilesHeader(
-            view, view.findViewById(R.id.toolbar), tabBar, runtimeStatus, card.view,
+            view as ViewGroup, view.findViewById(R.id.toolbar), tabBar, runtimeStatus, card.view,
             autoHide = config.screenHeightDp < COMPACT_HEIGHT_DP && !SagerNet.isTv,
             pinned = ::headerPinned,
             frozen = { lists.any { it.adapter.dragging } },

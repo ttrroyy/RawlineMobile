@@ -134,6 +134,15 @@ object GroupRepo {
         return group
     }
 
+    /** Runs [change] on the stored row in one transaction, so what the other process wrote stays. Tells no listener; null when the group is gone. */
+    fun edit(id: Long, change: (ProxyGroup) -> Unit): ProxyGroup? = SagerDatabase.instance.runInTransaction(Callable {
+        val group = dao.getById(id) ?: return@Callable null
+        val before = group.copy()
+        change(group)
+        if (group != before) dao.update(group)
+        group
+    })
+
     suspend fun save(group: ProxyGroup) {
         dao.update(group)
         notify { groupUpdated(group) }

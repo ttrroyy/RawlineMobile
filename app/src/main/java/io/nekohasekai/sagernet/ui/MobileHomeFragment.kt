@@ -1504,6 +1504,7 @@ class MobileHomeFragment : ToolbarFragment() {
                     },LinearLayout.LayoutParams(dp(32),dp(32)))
                     head.addView(traffic)
                     if (quota.expire > 0) head.addView(text(getString(R.string.qmobile_expiry,java.text.DateFormat.getDateInstance().format(java.util.Date(quota.expire*1000))),11f,muted).apply { setPadding(dp(14),0,dp(14),dp(8)) })
+                    if (quota.refill > 0) head.addView(text(getString(R.string.subinfo_traffic_resets_on,java.text.DateFormat.getDateInstance().format(java.util.Date(quota.refill*1000))),11f,muted).apply { setPadding(dp(14),0,dp(14),dp(8)) })
                     if (quota.announce.isNotBlank()) head.addView(text(quota.announce,12f,muted).apply {
                         setPadding(dp(14),0,dp(14),dp(10))
                         ellipsize=android.text.TextUtils.TruncateAt.END

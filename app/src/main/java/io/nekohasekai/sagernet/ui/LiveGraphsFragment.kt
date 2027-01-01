@@ -295,20 +295,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     // ------------------------------------------------------------------------------------------------ data
 
     private suspend fun pull() {
-        val service = (activity as? MainActivity)?.connection?.service ?: return
-        val session = LiveHistory.session
-        val serial = LiveHistory.serial
-        val batch = withContext(Dispatchers.IO) {
-            try {
-                service.liveStats(session, serial)
-            } catch (_: RemoteException) {
-                null
-            } catch (e: Exception) {
-                Logs.w(e)
-                null
-            }
-        } ?: return
-        LiveHistory.merge(batch)
+        LiveHistory.pull((activity as? MainActivity)?.connection?.service ?: return)
     }
 
     private fun render() {
@@ -336,7 +323,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 }
 
 /** This process's copy of the service's live history, so a later visit only pulls what is new. Main thread. */
-private object LiveHistory {
+internal object LiveHistory {
 
     val series = LiveSeries(LiveStatsRecorder.CAPACITY, LiveStatsBatch.FIELDS)
 
@@ -349,6 +336,20 @@ private object LiveHistory {
 
     /** Clear history drops what came before; the service still has it, so its events are left out from here on. */
     private var clearedAt = 0L
+
+    suspend fun pull(service: app.rawline.mobile.aidl.ISagerNetService) {
+        val batch = withContext(Dispatchers.IO) {
+            try {
+                service.liveStats(session, serial)
+            } catch (_: RemoteException) {
+                null
+            } catch (e: Exception) {
+                Logs.w(e)
+                null
+            }
+        } ?: return
+        merge(batch)
+    }
 
     fun merge(batch: LiveStatsBatch) {
         if (batch.session != session) {
