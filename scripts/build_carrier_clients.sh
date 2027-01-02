@@ -53,7 +53,8 @@ OLC=$(sed -n 's/^olcRTC //p' "$olc_dir/SOURCES.txt")
 [[ "$OLC" =~ ^[0-9a-f]{40}$ ]]
 cp "$olc_dir/libolcrtc.so" "$olc_dir/OLCRTC-LICENSE" "$OUT/"
 # The client runs through OpenFlux's own mobile package, as the original Android app does.
-FLUX=f492a1a33b7581ad8f88118f97e0b866adda3cdc
+# The DNS engines archive builds the same revision and is the one the app takes (import_native_transports.py).
+FLUX=0a4e645da6b38efea019ed92c7b46e4b17634d1b
 fetch_source "$SOURCE/openflux" https://github.com/p1neappleXpress/OpenFlux.git "$FLUX"
 mkdir -p "$SOURCE/openflux/mobile/cmd/rawline-openflux"
 cp "$ROOT/carriers/openflux/"*.go "$SOURCE/openflux/mobile/cmd/rawline-openflux/"

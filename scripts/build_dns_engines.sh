@@ -57,6 +57,8 @@ cp "$SOURCE/openflux/LICENSE" "$OUT/OpenFlux-LICENSE"
 # The fork's exit nodes frame traffic their own way: its profiles run through the fork's own bridge.
 FLUXKEY=be7482d04eb7f80d87530226243cf86030225a0e
 fetch_source "$SOURCE/openfluxkey" https://github.com/wlruscfd/openflux-server.git "$FLUXKEY"
+# DION, Kontur.Talk and OK come from the fork's current version, which dropped the older carriers.
+python3 "$ROOT/carriers/openfluxkey/graft.py" "$SOURCE/openfluxkey"
 mkdir -p "$SOURCE/openfluxkey/cmd/rawline-openfluxkey"
 cp "$ROOT/carriers/openfluxkey/"*.go "$SOURCE/openfluxkey/cmd/rawline-openfluxkey/"
 cp "$ROOT/carriers/openfluxkey/bridge/"*.go "$SOURCE/openfluxkey/bridge/"

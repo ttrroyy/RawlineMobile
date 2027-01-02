@@ -79,7 +79,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         }
         if(type == "openflux" && !document.contains("context")) document["context"]=""
         if(type == "openfluxkey")
-            for((key,value) in mapOf("transport" to "boards","doc_url" to "","doc_urls" to JsonArray(),"max_uid" to 0L,"max_token" to "","key_token" to "","e2e_encryption" to false))
+            for((key,value) in mapOf("transport" to "boards","doc_url" to "","doc_urls" to JsonArray(),"max_uid" to 0L,"max_token" to "","dion_guests" to 1,"ok_auth_token" to "","key_token" to "","e2e_encryption" to false))
                 if(!document.contains(key)) document[key]=value
         if(type in dnsTypes) {
             val defaults=linkedMapOf<String,Any>("domain" to "","resolvers" to JsonArray())
@@ -176,7 +176,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "ikev2" -> listOf("name", "server", "server_port", "username", "password", "psk", "local_id", "remote_id", "ca")
             "freeturn" -> listOf("name","server","server_port","provider") + (1..freeturnSlots()).map { "hash_$it" } + listOf("wg_config","tunnel_mode","bond","relay_transport","threads","streams_per_cred",
                 "obf_profile","obf_key","obf_timing","client_id","dns_mode","dns_servers","turn_host")
-            "openfluxkey" -> listOf("name","transport","doc_url","doc_urls","max_uid","max_token","key_token","e2e_encryption")
+            "openfluxkey" -> listOf("name","transport","doc_url","doc_urls","max_uid","max_token","dion_guests","ok_auth_token","key_token","e2e_encryption")
             "aivpn" -> listOf("name","key","mask","polymorphic","adaptive_level","dns")
             "s3bypass" -> listOf("name") + listOf("endpoint","region","bucket","prefix","sessionsDir","accessKey","secretKey").map { "storage.$it" } +
                 listOf("pollIntervalMs","writeIntervalMs","idleTimeoutSec","maxFileSizeBytes").map { "tuning.$it" }
@@ -294,10 +294,13 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         if(type in dnsTypes) for(key in listOf("cert","idle_timeout","keepalive")) if(result.string(key).isBlank()) result.remove(key)
         // Only what the profile carries: empty fields of the other OpenFlux carriers stay out of the profile and its link.
         if(type=="openfluxkey") {
-            for(key in listOf("doc_url","key_token","max_token")) if(result.string(key).isBlank()) result.remove(key)
+            for(key in listOf("doc_url","key_token","max_token","ok_auth_token")) if(result.string(key).isBlank()) result.remove(key)
             if(result.integer("max_uid")==0L) result.remove("max_uid")
             if(result.array("doc_urls").isEmpty()) result.remove("doc_urls")
             if(!result.bool("e2e_encryption")) result.remove("e2e_encryption")
+            if(result.string("transport")!="dion" || result.integer("dion_guests")==1L) result.remove("dion_guests")
+            if(result.string("transport")!="ok") { result.remove("ok_auth_token");result.remove("ok_cookies") }
+            else if(result.string("ok_auth_token").isNotBlank()) result.remove("ok_cookies")
             // Hidden fields of another transport stay in the draft only: the saved profile keeps this transport's.
             when(result.string("transport")) {
                 "max" -> { result.remove("doc_url");result.remove("doc_urls") }
@@ -365,6 +368,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "idleTimeoutSec" to ru("Тайм-аут простоя, с"), "maxFileSizeBytes" to ru("Наибольший объект, байт"),
             "doc_url" to ru("Ссылка на документ или доску"), "key_token" to ru("Ключ доступа"), "e2e_encryption" to ru("Сквозное шифрование ключом"),
             "doc_urls" to ru("Ссылки на документы (по одной в строке, минимум две)"), "max_uid" to ru("ID собеседника MAX"), "max_token" to ru("Токен аккаунта MAX"),
+            "dion_guests" to ru("Гостей в комнате DION"), "ok_auth_token" to ru("Токен или cookies Одноклассников (необязательно)"),
             "options" to ru("Другие параметры MasterDNS (JSON)"),
             "RESOLVER_BALANCING_STRATEGY" to ru("Выбор резолверов"), "PACKET_DUPLICATION_COUNT" to ru("Дублирование пакетов (1–10)"),
             "SETUP_PACKET_DUPLICATION_COUNT" to ru("Дублирование пакетов установки потока"), "UPLOAD_COMPRESSION_TYPE" to ru("Сжатие отправки"),
@@ -415,7 +419,8 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         }
         if(editingOutbound.type=="openfluxkey") {
             choices["transport"]=app.rawline.mobile.outbound.types.OpenFluxKey.TRANSPORTS
-            captions["transport"]=listOf(ru("Яндекс Документы"),ru("Яндекс Волга"),"MAX",ru("Яндекс Доски"),"Mail.ru",ru("МТС Линк"),ru("Телемост"),"Cups.online",ru("Авито"),ru("Яндекс Документы, несколько"))
+            captions["transport"]=listOf(ru("Яндекс Документы"),ru("Яндекс Волга"),"MAX",ru("Яндекс Доски"),"Mail.ru",ru("МТС Линк"),ru("Телемост"),"Cups.online",ru("Авито"),ru("Яндекс Документы, несколько"),"DION",ru("Контур.Толк"),ru("Одноклассники"))
+            choices["dion_guests"]=listOf("1","2","3","4")
         }
         if(editingOutbound.type=="mrtt") {
             choices["provider"]=listOf("vk","max","teams")
@@ -533,6 +538,8 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 editors["doc_urls"]?.isVisible=carrier=="yandex_multistream"
                 editors["max_uid"]?.isVisible=carrier=="max"
                 editors["max_token"]?.isVisible=carrier=="max"
+                editors["dion_guests"]?.isVisible=carrier=="dion"
+                editors["ok_auth_token"]?.isVisible=carrier=="ok"
                 val supported=app.rawline.mobile.outbound.types.OpenFluxKey.e2eSupported(carrier)
                 val hasKey=DataStore.profileCacheStore.getString(cache("key_token")).orEmpty().isNotBlank()
                 (editors["e2e_encryption"] as? SwitchPreference)?.apply {
@@ -625,7 +632,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                 else -> (if(path in listOf("go_dns","dns")) AnchoredTextPreference(requireContext())
                     else if(path.startsWith("hash_") && path!="hash_source") HashTextPreference(requireContext())
                     else EditTextPreference(requireContext())).apply {
-                    summaryProvider = if (key in listOf("password", "secret", "diag_key", "psk", "max_token") || path.endsWith(".password")) {
+                    summaryProvider = if (key in listOf("password", "secret", "diag_key", "psk", "max_token", "ok_auth_token") || path.endsWith(".password")) {
                         androidx.preference.Preference.SummaryProvider<EditTextPreference> { pref ->
                             val text = pref.text
                             if (text.isNullOrEmpty()) ru("Не указано") else "••••••••"
@@ -638,7 +645,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
                     setOnBindEditTextListener {
                         it.inputType = when {
                             value is Number || path.startsWith("mdns.") -> InputType.TYPE_CLASS_NUMBER
-                                key in listOf("password","secret","diag_key","psk","max_token") -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                                key in listOf("password","secret","diag_key","psk","max_token","ok_auth_token") -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                                 key == "ca" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                             key in listOf("hashes","cert","pk","links","wg_config") || value is JsonArray || value is JsonObject -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                             else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
