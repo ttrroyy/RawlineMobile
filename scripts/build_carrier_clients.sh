@@ -65,6 +65,7 @@ VAYDNS=56d744083cfbb4b96d7c9b81f740e29e67ad2a59
 fetch_source "$SOURCE/vaydns" https://github.com/net2share/vaydns.git "$VAYDNS"
 mkdir -p "$SOURCE/vaydns/cmd/rawline-dnstun"
 cp "$ROOT/carriers/dnstun/"*.go "$SOURCE/vaydns/cmd/rawline-dnstun/"
+python3 "$ROOT/carriers/dnstun/old_records.py" "$SOURCE/vaydns"
 (cd "$SOURCE/vaydns"; go get github.com/shadowsocks/go-shadowsocks2@v0.1.5; go build -trimpath -buildmode=pie -ldflags='-s -w' -o "$OUT/libdnstun.so" ./cmd/rawline-dnstun)
 cp "$SOURCE/vaydns/COPYING" "$OUT/VayDNS-LICENSE"
 MASTERDNS=7198b45b86c7def2e226e41bcca3eca8ca2ea502

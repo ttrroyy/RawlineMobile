@@ -60,7 +60,7 @@ class Snell : Outbound("snell") {
         psk = url.userName
         if (psk.isEmpty() && q.has("psk")) psk = q.valueFully("psk")
 
-        if (q.has("version")) version = QtStrings.toInt(q.value("version"))
+        if (q.has("version")) version = served(QtStrings.toInt(q.value("version")))
         if (!supportedVersion(version)) return false
 
         if (q.has("userkey")) userkey = q.valueFully("userkey")
@@ -82,7 +82,7 @@ class Snell : Outbound("snell") {
         baseParseFromClash(proxy)
         psk = proxy.string("psk")
         val clashVersion = proxy.int("version")
-        if (clashVersion > 0) version = clashVersion
+        if (clashVersion > 0) version = served(clashVersion)
         if (!supportedVersion(version)) return false
         val obfsOpts = proxy.obj("obfs-opts")
         obfs_mode = importObfsMode(obfsOpts.string("mode"))
@@ -96,7 +96,7 @@ class Snell : Outbound("snell") {
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("type") != "snell") return false
         super.parseFromJson(obj)
-        if (obj.contains("version")) version = obj.int("version")
+        if (obj.contains("version")) version = served(obj.int("version"))
         if (!supportedVersion(version)) return false
         if (obj.contains("psk")) psk = obj.string("psk")
         if (obj.contains("userkey")) userkey = obj.string("userkey")
@@ -206,7 +206,10 @@ class Snell : Outbound("snell") {
     }
 
     companion object {
-        /** supportedVersion (snell.cpp): the core registers a v4 and a v6 client only; no outbound exists for v1-v3 / v5. */
+        /** Snell 5 servers serve version 4 clients, so such a profile runs as 4. */
+        private fun served(version: Int) = if (version == 5) 4 else version
+
+        /** supportedVersion (snell.cpp): the core registers a v4 and a v6 client only; no outbound exists for v1-v3. */
         @JvmStatic
         fun supportedVersion(version: Int): Boolean {
             if (version == 4 || version == 6) return true

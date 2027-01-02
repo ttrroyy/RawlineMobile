@@ -43,6 +43,7 @@
     "scripts/prepare_mobile_slipstream.py": "06b88a1e866e3786948eacd42b00d1938e39d0d7c8c3b61a6a40ea96d65420f3",
     "carriers/dnstun/backend.go": "83fad3c7108fcff420ad33f962944c9294584f8edc4129c12874d9567cdcffd5",
     "carriers/dnstun/main.go": "6f58ad4748f7487d80163f4b2888ccffc585a03d9b29cd3a931d7cc105334824",
+    "carriers/dnstun/old_records.py": "",
     "carriers/dnstun/slipstream.go": "510c2d018b6ee17f6828d6e82d58210a58bfad81a6706268c644b4f16e478292",
     "carriers/dnstun/socks.go": "3403b057215d03aeb701be21cac3047f855a6a96a50841b5b27f2c00ed95d9d7",
     "carriers/dnstun/tunnel.go": "14934adea51d82e3a7dc8f6bdc6a8e6d111580320a449b30eae8d00df30cd50b",
