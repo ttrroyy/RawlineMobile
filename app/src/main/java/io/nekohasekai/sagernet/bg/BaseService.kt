@@ -390,6 +390,23 @@ class BaseService {
             }
         }
 
+        /** Turns sharing off once no other device has used it for ten minutes, when the user asked for that. */
+        private fun watchLanSharing(proxy: ProxyInstance) {
+            CoroutineScope(Dispatchers.Default).launch {
+                while (data.proxy === proxy && data.state.started) {
+                    delay(60_000L)
+                    if (!DataStore.lanSharingEnabled || !DataStore.lanSharingAutoOff) continue
+                    val idle = runCatching { proxy.boxOrNull?.lanIdleSeconds() }.getOrNull() ?: continue
+                    if (idle < 600L || data.proxy !== proxy || data.state != State.Connected) continue
+                    DataStore.lanSharingEnabled = false
+                    if (DataStore.serviceMode == Key.MODE_PROXY) DataStore.inboundAddress = SettingsRegistry.LOOPBACK_ADDRESS
+                    moe.matsuri.nb4a.utils.CoreLog.write("[Info] " + app.rawline.mobile.utils.ru("Раздача VPN выключена: 10 минут никто не подключался."))
+                    runOnMainDispatcher { reload() }
+                    return@launch
+                }
+            }
+        }
+
         /** Runs [id] instead of the current profile, staying in the foreground; the running profile is left alone. */
         fun switchProfile(id: Long) {
             if (id <= 0L) return
@@ -858,6 +875,7 @@ class BaseService {
                     withContext(coreDispatcher) { startProcesses() }
                     data.changeState(State.Connected)
                     runCatching { watchWifiRules(proxy) }.onFailure { Logs.w(it) }
+                    watchLanSharing(proxy)
 
                     lateInit()
                 } catch (_: CancellationException) { // if the job was cancelled, it is canceller's responsibility to call stopRunner

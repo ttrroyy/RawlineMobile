@@ -244,6 +244,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var vpnTunIpv6Cidr by SettingsRegistry.VPN_TUN_IPV6_CIDR
     var disablePrivateRangeBypass by SettingsRegistry.DISABLE_PRIVATE_RANGE_BYPASS
     var lanSharingEnabled by SettingsRegistry.LAN_SHARING_ENABLED
+    var lanSharingAutoOff by SettingsRegistry.LAN_SHARING_AUTO_OFF
     var vpnPrivateRanges by SettingsRegistry.VPN_PRIVATE_RANGES
     var enableTunRouting by SettingsRegistry.ENABLE_TUN_ROUTING
     var killSwitch by SettingsRegistry.KILL_SWITCH

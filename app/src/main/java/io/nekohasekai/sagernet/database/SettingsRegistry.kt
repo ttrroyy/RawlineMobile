@@ -189,6 +189,8 @@ object SettingsRegistry {
     }
     @JvmField val DISABLE_PRIVATE_RANGE_BYPASS = bool("disable_private_range_bypass", false)
     @JvmField val LAN_SHARING_ENABLED = bool("lan_sharing_enabled", false)
+    /** Sharing stops by itself after ten minutes without another device. */
+    @JvmField val LAN_SHARING_AUTO_OFF = bool("lan_sharing_auto_off", false)
     @JvmField val VPN_PRIVATE_RANGES = stringList("vpn_private_ranges", DEFAULT_PRIVATE_RANGES) { ranges ->
         ranges.all { SettingValidators.isPrivateRange(it) }
     }
@@ -420,7 +422,7 @@ object SettingsRegistry {
     /** The Android-only keys of the same table (camelCase, never read by the desktop). */
     @JvmField
     val ANDROID_KEYS: Set<String> = setOf(
-        LAN_SHARING_ENABLED.key, INBOUND_HTTP_PORT.key, "openconnect_private_networks", // Legacy beta 1 key; no longer used by the generator.
+        LAN_SHARING_ENABLED.key, LAN_SHARING_AUTO_OFF.key, INBOUND_HTTP_PORT.key, "openconnect_private_networks", // Legacy beta 1 key; no longer used by the generator.
         Key.SERVICE_MODE, Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL, Key.APPEND_HTTP_PROXY, Key.HTTP_PROXY_BYPASS,
         Key.METERED_NETWORK, Key.ALLOW_BYPASS, Key.WAKE_RESET_CONNECTIONS, Key.NETWORK_CHANGE_RESET_CONNECTIONS,
         Key.SHOW_DIRECT_SPEED, Key.SHOW_GROUP_IN_NOTIFICATION, Key.NOTIFICATION_ACTIONS,
@@ -443,7 +445,7 @@ object SettingsRegistry {
      */
     @JvmField
     val DEVICE_LOCAL_KEYS: Set<String> = setOf(
-        LAN_SHARING_ENABLED.key,
+        LAN_SHARING_ENABLED.key, LAN_SHARING_AUTO_OFF.key,
         Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
         Key.BATTERY_PROMPT_SHOWN, Key.HWID_FALLBACK, Key.RESUME_AFTER_UPDATE, Key.UPDATE_SKIPPED_VERSION_CODE,
         Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR, Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO,

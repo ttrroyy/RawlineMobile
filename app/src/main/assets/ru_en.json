@@ -1,4 +1,10 @@
 {
+"Общий ключ IPsec (пусто: обычный L2TP без шифрования)": "IPsec pre-shared key (empty: plain L2TP without encryption)",
+"Выключать без устройств": "Turn off without devices",
+"Раздача выключится сама через 10 минут, если никто не подключён": "Sharing turns itself off after 10 minutes if nobody is connected",
+"Раздача VPN выключена: 10 минут никто не подключался.": "VPN sharing is off: nobody connected for 10 minutes.",
+"Сейчас VPN выключен. Запустите сервер, иначе устройство не подключится.": "The VPN is off now. Start a server, otherwise the device will not connect.",
+"К какой сети подключится другое устройство": "Which network the other device will use",
 "Привязка не меняет источник TURN в профилях: выберите аккаунт в самом профиле. Что берут новые профили, задаётся в «Режимах TURN протоколов».": "Binding does not change the TURN source of your profiles: choose the account in the profile itself. What new profiles take is set in “TURN protocol modes”.",
 "Аккаунт привязан. Чтобы работать через него, выберите его в «Источнике TURN».": "Account bound. To work through it, choose it in “TURN source”.",
 "Показать привязку аккаунтов": "Show account binding",

@@ -16,7 +16,12 @@ class Ipsec(private val l2tp: Boolean) : Outbound(if (l2tp) "l2tp" else "ikev2")
 
     init { serverPort = 500 }
 
-    override fun displayType() = if (l2tp) "L2TP/IPsec" else "IKEv2"
+    override fun displayType() = when {
+        !l2tp -> "IKEv2"
+        // Without a key it is the plain protocol of home routers and providers.
+        psk.isEmpty() -> "L2TP"
+        else -> "L2TP/IPsec"
+    }
 
     override fun supportsCredentialStrip() = true
 
@@ -42,8 +47,8 @@ class Ipsec(private val l2tp: Boolean) : Outbound(if (l2tp) "l2tp" else "ikev2")
     private fun validationError(): String = when {
         server.isBlank() || Hosts.normalizeHost(server, false) == null || serverPort !in 1..65535 ->
             "Enter a valid server address and port."
-        l2tp && (psk.isEmpty() || username.isEmpty() || password.isEmpty()) ->
-            "L2TP/IPsec requires a pre-shared key, username and password."
+        l2tp && (username.isEmpty() || password.isEmpty()) ->
+            "L2TP requires a username and password."
         !l2tp && (if (psk.isEmpty()) username.isEmpty() || password.isEmpty()
             else localId.isEmpty() || username.isNotEmpty() || password.isNotEmpty()) ->
             "IKEv2 requires a username and password, or a pre-shared key with a local identity."

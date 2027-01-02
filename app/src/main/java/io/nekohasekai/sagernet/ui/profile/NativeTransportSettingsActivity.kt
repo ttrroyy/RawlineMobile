@@ -405,6 +405,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             }
             choices["BASE_ENCODE_DATA"]=listOf("","true","false"); captions["BASE_ENCODE_DATA"]=listOf(ru("По умолчанию"),ru("Включено"),ru("Выключено"))
         }
+        if(editingOutbound.type == "l2tp") labels["psk"]=ru("Общий ключ IPsec (пусто: обычный L2TP без шифрования)")
         if(editingOutbound.type=="aivpn") {
             choices["mask"]=app.rawline.mobile.outbound.types.Aivpn.MASKS
             captions["mask"]=listOf(ru("Автоматически"))+app.rawline.mobile.outbound.types.Aivpn.MASKS.drop(1)

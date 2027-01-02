@@ -288,6 +288,8 @@ class RemoteLanAndSharingTest {
             },
         )
         for (profile in profiles) checkLocalLanBypass(profile)
+        assertTrue(app.rawline.mobile.outbound.types.Ipsec(true).parseFromJson(jsonObjectOf("type" to "l2tp",
+            "server" to "vpn.example.org", "username" to "user", "password" to "secret")))
     }
 
     private fun checkLocalLanBypass(profile: app.rawline.mobile.outbound.Outbound) {

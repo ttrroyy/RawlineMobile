@@ -1625,6 +1625,13 @@ class ConfigGenerator @JvmOverloads constructor(
         if (!state.forTest && pre.needProxyDnsRules && useDirectFinalDns) {
             appendDnsRoutingRules(rules, pre.proxyDns, remoteDnsTag, settings.remoteDnsDisableIpv6)
         }
+        // Only the router itself knows these names: any other resolver gives a stranger's address or none.
+        if (!state.forTest && settings.bypassLan) {
+            val names = JsonArray.of("my.keenetic.net", "tplinkwifi.net", "tplinklogin.net", "tplinkmodem.net", "router.asus.com", "asusrouter.com", "miwifi.com", "routerlogin.net", "routerlogin.com", "tendawifi.com", "netis.cc", "mwlogin.net", "fritz.box")
+            // Inside a VPN to another network, or behind WireGuard with a DNS of its own, they may just as well be its own.
+            if (!state.remotePrivateNetworks && state.wireGuardDns.isEmpty()) for (suffix in listOf("lan", "local", "home.arpa")) names.add(suffix)
+            rules.add(jsonObjectOf("domain_suffix" to names, "action" to "route", "server" to Tags.DNS_LOCAL))
+        }
         appendDnsRoute(
             rules, JsonObject(),
             if (useDirectFinalDns) Tags.DNS_DIRECT else remoteDnsTag,
@@ -1856,15 +1863,24 @@ class ConfigGenerator @JvmOverloads constructor(
         }
         append(jsonObjectOf("protocol" to "dns", "action" to "hijack-dns"), RouteRuleOriginKind.DNS_HIJACK)
         if (!state.forTest) append(jsonObjectOf("inbound" to Tags.DNS_IN, "action" to "reject"), RouteRuleOriginKind.DNS_INBOUND_REJECT)
+        // A device the proxy is shared with reaches the network, never this phone's own services.
+        if (!state.forTest && if (settings.vpnMode) settings.lanSharingEnabled else settings.inboundAddress != "127.0.0.1") append(jsonObjectOf("type" to "logical", "mode" to "and", "action" to "reject", "rules" to JsonArray.of(
+            jsonObjectOf("inbound" to JsonArray.of(Tags.MIXED_IN, "http-in")),
+            jsonObjectOf("source_ip_cidr" to JsonArray.of("127.0.0.0/8", "::1/128"), "invert" to true),
+            jsonObjectOf("domain_suffix" to JsonArray.of("localhost"), "ip_cidr" to JsonArray.of("127.0.0.0/8", "::1/128", "0.0.0.0/32", "::/128")),
+        )), RouteRuleOriginKind.DNS_INBOUND_REJECT)
         val quicGuardFrom = rules.size
         for (rule in profileRules) rules.add(rule)
+        // my.keenetic.net: the router answers for this public address itself.
+        if (!state.forTest && settings.bypassLan) append(jsonObjectOf("ip_cidr" to JsonArray.of("78.47.125.180/32"),
+            "action" to "route", "outbound" to Tags.DIRECT), RouteRuleOriginKind.REMOTE_NETWORK)
         if (state.remotePrivateNetworks) {
             // Server-advertised include/exclude routes are matched dynamically by the endpoint.
             // Only use the primary egress: auxiliary route endpoints and inner hops must not bypass a chain.
             val primaryVpn = state.endpoints.filterIsInstance<JsonObject>().firstOrNull {
                 it.string("tag") == Tags.PROXY && it.string("type") in listOf("openconnect", "openvpn-client")
             }
-            if (primaryVpn != null && settings.bypassLan) {
+            if ((primaryVpn != null || state.sstpRemoteLan) && settings.bypassLan) {
                 // A server can include a range covering the local router. Keep explicit
                 // user rules first, then only the connected private subnet, then VPN routes.
                 val privateRanges = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16").mapNotNull { Cidrs.parse(it) }
