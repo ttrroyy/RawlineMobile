@@ -383,7 +383,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "congestion_control" to listOf("bbr","dcubic"), "encryption" to listOf("0","1","2","3","4","5"),
             "configPreset" to app.rawline.mobile.outbound.types.DnsTunnel.COTTEN_PRESETS,
             "method" to listOf("chacha20-ietf-poly1305","aes-256-gcm","aes-128-gcm"),
-            "engine" to listOf("wdttplus","qwdtt"), "csqtt_version" to app.rawline.mobile.outbound.types.Csqtt.VERSIONS,
+            "engine" to listOf("wdttplus","qwdtt",""), "csqtt_version" to app.rawline.mobile.outbound.types.Csqtt.VERSIONS+"",
             "tunnel_mode" to listOf("udp","tcp"), "relay_transport" to listOf("tcp","udp"),
             "obf_profile" to app.rawline.mobile.outbound.types.Freeturn.OBF_PROFILES, "dns_mode" to listOf("auto","plain","doh"))
         if(editingOutbound.type=="freeturn") choices["provider"]=listOf("vk","direct")
@@ -391,7 +391,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
             "congestion_control" to listOf("BBR","DCUBIC"),"encryption" to listOf(ru("Нет"),"XOR","ChaCha20","AES-128-GCM","AES-192-GCM","AES-256-GCM"),"configPreset" to listOf("Default","Speed","Survival","TCP Survival","Master/Storm"),"hash_source" to listOf(ru("Вручную"),ru("Созданные в клиенте")),"mode" to listOf("RAW","WG"),"turn_tcp" to listOf("UDP","TCP"),
             "vk_anon_path" to listOf(ru("Звонок VK"),ru("Капча")),"captcha_mode" to listOf(ru("Автоматически, с переходом в браузер"),ru("Окно браузера"),ru("Автоматически")),
             "provider" to listOf("Jitsi",ru("Телемост"),"WBStream","VK Calls","VK Teams","MTS Link","DION","SaluteJazz","MAX","Kontur Talk","Bitrix24"),"obfs" to listOf(ru("Аудио"),ru("Видео")),
-            "engine" to listOf("TARVIS (WDTT Plus)","qWDTT"),"csqtt_version" to app.rawline.mobile.outbound.types.Csqtt.ENGINES,
+            "engine" to listOf("TARVIS (WDTT Plus)","qWDTT",ru("Спрашивать при подключении (???)")),"csqtt_version" to app.rawline.mobile.outbound.types.Csqtt.ENGINES+ru("Спрашивать при подключении (???)"),
             "tunnel_mode" to listOf(ru("UDP: встроенный WireGuard"),ru("TCP: первое звено цепочки")),"relay_transport" to listOf("TCP/TLS","UDP"),
             "dns_mode" to listOf(ru("Автоматически"),"UDP/53","DNS-over-HTTPS"))
         if(editingOutbound.type=="qwdtt") captions["obfs"]=listOf(ru("Аудио"),ru("Видео"),ru("Аудио + видео"))

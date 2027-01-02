@@ -84,9 +84,15 @@ class WdttPlusLinkTest {
         assertEquals(plain.exportToJson().also { it.remove("device_id") }.toCompact(), again.exportToJson().also { it.remove("device_id") }.toCompact())
     }
 
-    @Test fun plainWdttLinksRunOnQwdttByDefault() {
+    @Test fun plainWdttLinksAskForTheirEngine() {
         val profile = ProfileImport.parse("wdtt://31.76.50.112:56000:56001:9000:secret:$hash").outbounds.single() as WdttPlus
-        assertEquals("WDTT · qWDTT (WG)", profile.displayType())
+        assertEquals("WDTT ???", profile.displayType())
+        assertEquals(listOf("qwdtt", "wdttplus"), profile.unknownVersion().map { it.first })
+        val chosen = WdttPlus().apply { assertTrue(parseFromJson(profile.exportToJson())); assertEquals("", engine); chooseVersion("qwdtt") }
+        assertEquals("WDTT · qWDTT (WG)", chosen.displayType())
+        val updated = WdttPlus().apply { assertTrue(parseFromJson(profile.exportToJson())) }
+        app.rawline.mobile.bg.carrier.NativeHashPolicy.preserve(updated, listOf(chosen))
+        assertEquals("qwdtt", updated.engine)
         assertEquals("wdtt://31.76.50.112:56000:56001:9000:secret:$hash", profile.exportToLink())
         assertTrue(WdttPlus().apply { assertTrue(parseFromJson(profile.exportToJson())) }.legacy)
         assertEquals("31.76.50.112", profile.server)
@@ -117,7 +123,22 @@ class WdttPlusLinkTest {
 
     @Test fun csqttVersionPicksTheClient() {
         val profile = Csqtt().apply { assertTrue(parseFromLink("csqtt://connect?v=2&host=203.0.113.7&peer=46000&password=s&hashes=$hash")) }
-        assertEquals("2.5.0", profile.version)
+        // The link does not say: ??? on the profile, no start without a choice, and the choice survives an update.
+        assertEquals("", profile.version)
+        assertEquals("CSQTT ??? (UDP)", profile.displayType())
+        assertEquals(5, profile.unknownVersion().size)
+        assertTrue(runCatching { profile.privateConfig(1080, 1081, app.rawline.mobile.bg.carrier.CarrierBridgeCredentials("u", "pw")) }.isFailure)
+        assertEquals("", Csqtt().apply { assertTrue(parseFromJson(profile.exportToJson())) }.version)
+        assertEquals("", Csqtt().apply { assertTrue(parseFromLink(profile.exportToLink())) }.version)
+        val chosen = Csqtt().apply { assertTrue(parseFromJson(profile.exportToJson())); chooseVersion("2.6.0") }
+        assertEquals("CSQTT Sanity (UDP)", chosen.displayType())
+        val updated = Csqtt().apply { assertTrue(parseFromJson(profile.exportToJson())) }
+        app.rawline.mobile.bg.carrier.NativeHashPolicy.preserve(updated, listOf(chosen))
+        assertEquals("2.6.0", updated.version)
+        val named = Csqtt().apply { assertTrue(parseFromJson(profile.exportToJson())); version = "3.0.0" }
+        app.rawline.mobile.bg.carrier.NativeHashPolicy.preserve(named, listOf(profile))
+        assertEquals("3.0.0", named.version)
+        profile.chooseVersion("2.5.0")
         assertEquals("legacy", profile.privateConfig(1080, 1081, app.rawline.mobile.bg.carrier.CarrierBridgeCredentials("u", "pw")).string("protocol_variant"))
         profile.version = "2.1.9"
         val stored = Csqtt().apply { assertTrue(parseFromJson(profile.exportToJson())) }

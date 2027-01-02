@@ -3,7 +3,7 @@ set -euo pipefail
 ABI=${1:?Android ABI is required}
 ROOT=$(pwd)
 REF=$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.properties | tr -d '\r[:space:]')
-WDTTPLUS=dac381251e803d94092a329af0674201649e2643
+WDTTPLUS=838e36beaa97d08c12c1448d9c9d97918eed78d3
 CSQTT=2066156119a5afe7d63e104aefdc8e0849999d03
 SOURCE=$(mktemp -d "${RUNNER_TEMP:?}/secure-carriers.XXXXXX")
 OUT="$ROOT/deployment/secure-carriers/$ABI"

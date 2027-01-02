@@ -43,11 +43,11 @@ class RelayImportDefaultsTest {
     }
 
     @Test fun theChosenVersionReachesLinksThatNameNone() {
-        // Both forms of the link leave the version to «Режимы по умолчанию»; outside an import it is 2.5.0.
+        // Both forms of the link leave the version to «Режимы по умолчанию»; outside an import it stays open (???).
         for (link in listOf(csqtt, app.rawline.mobile.outbound.link.formatCsqttLink("vpn.example.org", 46000, "p1"))) {
             val profile = Csqtt()
             assertTrue(profile.parseFromLink(link))
-            assertEquals("2.5.0", profile.version)
+            assertEquals("", profile.version)
             assertEquals("off", profile.dpiSplit)
         }
         assertEquals("", app.rawline.mobile.outbound.link.parseCsqttLink(app.rawline.mobile.outbound.link.formatCsqttLink("vpn.example.org", 46000, "p1"))!!.version)

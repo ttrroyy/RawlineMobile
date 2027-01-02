@@ -100,7 +100,7 @@ object NativeHashPolicy {
             if(incoming is Csqtt && it is Csqtt) {
                 incoming.turnTransport=it.turnTransport;incoming.srtpMode=it.srtpMode;incoming.obfs=it.obfs
                 incoming.vkAnonPath=it.vkAnonPath;incoming.fingerprint=it.fingerprint;incoming.clientIds=it.clientIds
-                incoming.customTurnIps=it.customTurnIps;incoming.version=it.version;incoming.dpiSplit=it.dpiSplit
+                incoming.customTurnIps=it.customTurnIps;if(it.version.isNotEmpty()) incoming.version=it.version;incoming.dpiSplit=it.dpiSplit
                 // An updated token in the subscription wins; a locally entered one survives an absent one.
                 if(incoming.vkAccessToken.isBlank()) incoming.vkAccessToken=it.vkAccessToken
             }
@@ -119,7 +119,7 @@ object NativeHashPolicy {
                 incoming.tcpOnly=it.tcpOnly;incoming.turnSni=it.turnSni;incoming.rtMasque=it.rtMasque
                 incoming.rtMasqueServerBootstrap=it.rtMasqueServerBootstrap;incoming.fingerprint=it.fingerprint
                 incoming.clientIds=it.clientIds;incoming.vkCallsPreflight=it.vkCallsPreflight
-                incoming.engine=it.engine;incoming.rawPort=it.rawPort
+                if(it.engine.isNotEmpty()) incoming.engine=it.engine;incoming.rawPort=it.rawPort
             }
             incoming.workers=when(incoming) {
                 is Csqtt -> Csqtt.normalizeWorkers(it.workers)

@@ -25,6 +25,8 @@ object RelayImportDefaults {
     private val tarvisFingerprints = listOf(Option("firefox", "Firefox"), Option("chrome", "Chrome"), Option("safari", "Safari"),
         Option("ios", "iOS"), Option("android", "Android"), Option("random", "Случайный"))
 
+    /** A link of these protocols does not say which engine its server runs: the profile shows ??? and asks once. */
+    private val ask = Option("", "Спрашивать при подключении (???)")
     val protocols = listOf(
         Protocol("qwdtt", "qWDTT", listOf(
             Field("prefer_teams", "Вход", teams, false, listOf("prefer_max")),
@@ -39,7 +41,7 @@ object RelayImportDefaults {
         )),
         Protocol("wdttplus", "TARVIS (WDTT Plus)", listOf(
             Field("prefer_teams", "Вход", teams, false, listOf("prefer_max")),
-            Field("engine", "Движок", listOf(Option("qwdtt", "qWDTT"), Option("wdttplus", "TARVIS (WDTT Plus)")), "qwdtt",
+            Field("engine", "Движок", listOf(ask, Option("qwdtt", "qWDTT"), Option("wdttplus", "TARVIS (WDTT Plus)")), "",
                 hint = "Для ссылок wdtt:// старого формата"),
             Field("mode", "Режим qWDTT", listOf(Option("wg", "WG"), Option("raw", "RAW")), "wg", hint = "Когда профиль работает на движке qWDTT"),
             Field("captcha_mode", "Обработка капчи", captcha, "auto"),
@@ -64,7 +66,7 @@ object RelayImportDefaults {
             Field("captcha_mode", "Обработка капчи", captcha, "auto"),
             Field("fingerprint", "Отпечаток TLS", listOf(Option("firefox", "Firefox"), Option("chrome", "Chrome"), Option("safari", "Safari"),
                 Option("edge", "Edge"), Option("opera", "Opera")), "firefox"),
-            Field("csqtt_version", "Движок", Csqtt.VERSIONS.zip(Csqtt.ENGINES, ::Option), "2.5.0", hint = "Если ссылка не называет движок"),
+            Field("csqtt_version", "Движок", listOf(ask) + Csqtt.VERSIONS.zip(Csqtt.ENGINES, ::Option), "", hint = "Если ссылка не называет движок"),
             Field("workers", "Потоки", numbers(5, 10, 20, 30, 40, 50, 100), 10),
             Field("dpi_split", "Дробление TCP/TLS", listOf(Option("off", "Выключено"), Option("light", "Лёгкое"), Option("medium", "Среднее"),
                 Option("heavy", "Сильное")), "off", hint = "Для движка Sanity с транспортом TCP/TLS"),
@@ -130,7 +132,10 @@ object RelayImportDefaults {
     /** The chosen value, or the built-in one when nothing (valid) is chosen. */
     fun value(kind: String, key: String): Any? {
         val f = field(kind, key) ?: return null
-        val chosen = stored().obj(kind)[key]
+        val set = stored().obj(kind)
+        val chosen = set[key]
+        // Before the client could ask, every saved set carried the then built-in version, chosen or not.
+        if (!set.bool("version_asks") && ("$kind.$key=$chosen" == "csqtt.csqtt_version=2.5.0" || "$kind.$key=$chosen" == "wdttplus.engine=qwdtt")) return f.builtin
         offered(f, chosen)?.let { return it.value }
         offered(f, legacy(kind, key))?.let { return it.value }
         return f.builtin
@@ -157,6 +162,7 @@ object RelayImportDefaults {
             set[f.key] = option.value
             storeLegacy(kind, f.key, option.value)
         }
+        if (kind == "csqtt" || kind == "wdttplus") set["version_asks"] = true
         all[kind] = set
         DataStore.relayImportDefaults = all.toCompact()
     }
@@ -184,11 +190,15 @@ object RelayImportDefaults {
         }
     }
 
-    /** A copy of [obj] with what it leaves out filled in, during an import only. */
-    fun apply(kind: String, obj: JsonObject): JsonObject {
+    /**
+     * A copy of [obj] with what it leaves out filled in, during an import only. An empty [version] key counts as left
+     * out: a shared profile whose sender never chose one names none.
+     */
+    fun apply(kind: String, obj: JsonObject, version: String? = null): JsonObject {
         if (!active) return obj
         val protocol = find(kind) ?: return obj
         val result = obj.copy()
+        if (version != null && result.string(version).isEmpty()) result.remove(version)
         for (f in protocol.fields) {
             if (result.contains(f.key) || f.aliases.any(result::contains)) continue
             result[f.key] = value(kind, f.key)

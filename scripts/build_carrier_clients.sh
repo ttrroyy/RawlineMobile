@@ -39,7 +39,7 @@ python3 scripts/prepare_android_qwdtt.py "$SOURCE/Rawline/qwdtt"
 (cd "$SOURCE/Rawline/qwdtt"; gofmt -w creds.go csqtt_bridge.go bridge_config.go vk_account.go; go build -trimpath -buildmode=pie -ldflags='-s -w -checklinkname=0' -o "$OUT/libqwdtt.so" .)
 cp "$SOURCE/Rawline/qwdtt/LICENSE" "$OUT/qWDTT-LICENSE"
 # WDTT Plus: its own native client, built as its Gradle task builds libclient.so.
-WDTTPLUS=f706ccd373685bbde20cae33b2b7f400e8335ecc
+WDTTPLUS=838e36beaa97d08c12c1448d9c9d97918eed78d3
 fetch_source "$SOURCE/wdttplus" https://github.com/Ivan4537/WDTT-Plus.git "$WDTTPLUS"
 # The bound VK account gives its TURN through the Rawline bridge, as on desktop.
 python3 "$SOURCE/Rawline/script/prepare_wdttplus_account.py" "$SOURCE/wdttplus/go_client"
@@ -60,7 +60,7 @@ cp "$ROOT/carriers/openflux/"*.go "$SOURCE/openflux/mobile/cmd/rawline-openflux/
 (cd "$SOURCE/openflux/mobile"; go build -trimpath -buildmode=pie -ldflags='-s -w -checklinkname=0' -o "$OUT/libopenflux.so" ./cmd/rawline-openflux)
 cp "$SOURCE/openflux/LICENSE" "$OUT/OpenFlux-LICENSE"
 # DNSTT and VayDNS: VayDNS's client library (DNSTT in its wire compatibility mode).
-VAYDNS=a0ff70110d5e96686ab8f4c8e1c44cd09be07a75
+VAYDNS=56d744083cfbb4b96d7c9b81f740e29e67ad2a59
 fetch_source "$SOURCE/vaydns" https://github.com/net2share/vaydns.git "$VAYDNS"
 mkdir -p "$SOURCE/vaydns/cmd/rawline-dnstun"
 cp "$ROOT/carriers/dnstun/"*.go "$SOURCE/vaydns/cmd/rawline-dnstun/"

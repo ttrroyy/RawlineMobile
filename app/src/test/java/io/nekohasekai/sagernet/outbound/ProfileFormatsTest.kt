@@ -30,7 +30,7 @@ class ProfileFormatsTest {
     @Test fun everyProtocolKeepsItsFields() {
         val text = javaClass.getResourceAsStream("/fixtures/profile_formats.json")!!.bufferedReader().use { it.readText() }
         val problems = mutableListOf<String>()
-        val list = JsonInput.parse(text) as JsonArray
+        val list = JsonInput.parseValue(text) as JsonArray
         assertTrue(list.size > 50)
         for (item in list) {
             val entry = item as JsonObject

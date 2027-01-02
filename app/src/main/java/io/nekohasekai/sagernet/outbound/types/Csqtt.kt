@@ -12,20 +12,16 @@ class Csqtt:Qwdtt() {
     var srtpMode = "auto"
     var fingerprint = "firefox"
     var clientIds = "8202606,6287487"
-    /** The engine the server works with: CSQTT "2.5.0" and "2.1.9", the original device-bound one, csqttr "3.0.0" and "2.5.3", Sanity "2.6.0". */
+    /** The engine the server works with: CSQTT "2.5.0" and "2.1.9", the original device-bound one, csqttr "3.0.0" and "2.5.3", Sanity "2.6.0". Empty: the link did not say, ask on connect. */
     var version = "2.5.0"
     /** Sanity over TCP/TLS: how the start of the TURN stream is split. */
     var dpiSplit = "off"
     init { type="csqtt";serverPort=46000;workers=10;turnTcp=false;obfs="unified";preferTeams=defaultTeams("csqtt");preferMax=defaultMax("csqtt") }
-    override fun displayType()=(when(version) {
-        "2.1.9" -> "CSQTT 2.1.9 ("
-        "2.5.3" -> "csqttr 2.5.3 ("
-        "3.0.0" -> "csqttr 3.1 ("
-        "2.6.0" -> "Sanity ("
-        else -> "CSQTT 2.5.0 ("
-    })+turnTransport.uppercase()+")"
+    override fun displayType()=versionName(version)+" ("+turnTransport.uppercase()+")"
+    override fun unknownVersion()=if(version.isEmpty()) VERSIONS.zip(ENGINES) else emptyList()
+    override fun chooseVersion(value:String) { version=value }
     override fun parseFromJson(source:JsonObject):Boolean {
-        val obj=app.rawline.mobile.outbound.RelayImportDefaults.apply("csqtt",source)
+        val obj=app.rawline.mobile.outbound.RelayImportDefaults.apply("csqtt",source,"csqtt_version")
         if(obj.string("type")!="csqtt") return false
         val copy=obj.copy();copy["type"]="qwdtt"
         if(!copy.contains("turn_tcp")) copy["turn_tcp"]=false
@@ -47,14 +43,15 @@ class Csqtt:Qwdtt() {
         fingerprint = obj.string("fingerprint").ifEmpty { "firefox" }
         clientIds = obj.string("client_ids").ifEmpty { "8202606,6287487" }
         customTurnIps = obj.string("custom_turn_ips")
-        version = obj.string("csqtt_version").ifEmpty { "2.5.0" }
+        // A profile stored before the version existed runs 2.5.0; an empty one is not chosen yet.
+        version = if(obj.contains("csqtt_version")) obj.string("csqtt_version") else "2.5.0"
         dpiSplit = obj.string("dpi_split").ifEmpty { "off" }
         obfs = obj.string("obfs").ifEmpty { "unified" }
         hashes=obj.array("hashes").strings().take(6).map(VkCallHash::strip).filter { it.isNotEmpty() }
         workers=normalizeWorkers(if(obj.contains("workers")) obj.int("workers") else 18)
         return obfs in listOf("audio","video","unified") && vkAnonPath in listOf("vkcalls","legacy","auto_js") &&
             captchaMode in listOf("auto","wv","rjs") && turnTransport in listOf("udp","tcp","tcp_tls") &&
-            srtpMode in listOf("auto","wrap","dtls") && version in VERSIONS && dpiSplit in DPI_SPLITS && vkAccessToken.length <= 4096 && vkAccessToken.none(Char::isWhitespace)
+            srtpMode in listOf("auto","wrap","dtls") && (version.isEmpty() || version in VERSIONS) && dpiSplit in DPI_SPLITS && vkAccessToken.length <= 4096 && vkAccessToken.none(Char::isWhitespace)
     }
     override fun parseFromLink(link:String):Boolean {
         parseCsqttLink(link)?.let { decoded ->
@@ -63,8 +60,8 @@ class Csqtt:Qwdtt() {
                 "vk_access_token" to decoded.vkAccessToken,
                 "hash_source" to if(decoded.vkAccessToken.isNotEmpty()) "auto_js" else "manual",
                 "vk_anon_path" to if(decoded.vkAccessToken.isNotEmpty()) "auto_js" else "vkcalls").also {
-                    // Left out rather than filled in: a default chosen in «Режимы по умолчанию» then applies.
-                    if(decoded.version.isNotEmpty()) it["csqtt_version"]=decoded.version
+                    // Left out during an import: a default chosen in «Режимы по умолчанию» then applies.
+                    if(decoded.version.isNotEmpty() || !app.rawline.mobile.outbound.RelayImportDefaults.active) it["csqtt_version"]=decoded.version
                     if(decoded.teams) it["prefer_teams"]=true
                 })
         }
@@ -99,6 +96,7 @@ class Csqtt:Qwdtt() {
             obj["password"]=url.userName + if(url.password.isNotEmpty()) ":"+url.password else ""
         }
         if((obj.string("server")+obj.string("password")).any(Char::isWhitespace) || obj.string("password").isEmpty()) return false
+        if(!obj.contains("csqtt_version") && !app.rawline.mobile.outbound.RelayImportDefaults.active) obj["csqtt_version"]=""
         return parseFromJson(obj)
     }
     override fun exportToJson()=super.exportToJson().also {
@@ -112,6 +110,7 @@ class Csqtt:Qwdtt() {
             if(hashSource=="auto_js") vkAccessToken else "",name,version)
     }
     override fun privateConfig(port:Int,udpPort:Int,credentials:CarrierBridgeCredentials):JsonObject {
+        app.rawline.mobile.outbound.requireVersion(this,"CSQTT")
         require(server.isNotBlank() && serverPort in 1..65535)
         require(password.isNotEmpty() && (password+deviceId).none { it=='|' || it=='\n' || it=='\r' })
         require(teams || turnAccount != null || hashSource in listOf("auto","auto_js") || hashes.isNotEmpty()) { "Добавьте хеши VK в профиль или выберите автоматический источник" }
@@ -140,6 +139,11 @@ class Csqtt:Qwdtt() {
     companion object {
         val VERSIONS = listOf("2.5.0","2.1.9","3.0.0","2.5.3","2.6.0")
         val ENGINES = listOf("CSQTT 2.5.0","CSQTT 2.1.9","csqttr 3.1","csqttr 2.5.3","Sanity")
+        /** The name on a profile: the protocol, then the version or the engine; "CSQTT ???" while it is unknown. */
+        fun versionName(version:String):String {
+            val engine=ENGINES.getOrNull(VERSIONS.indexOf(version)) ?: return "CSQTT ???"
+            return if(engine.startsWith("CSQTT")) engine else "CSQTT $engine"
+        }
         val DPI_SPLITS = listOf("off","light","medium","heavy")
         const val TEAMS_HASH = "rawlinevkteamsguest"
         private val generation=java.util.concurrent.atomic.AtomicLong()

@@ -13,7 +13,7 @@ import java.util.TimeZone
  * stdin (START_CONFIG), the tunnel is offered as an authenticated SOCKS5 for this launch only.
  */
 class WdttPlus : Qwdtt() {
-    override val carrierKind get() = if (legacy && engine == "qwdtt") CarrierKind.QWDTT else CarrierKind.WDTTPLUS
+    override val carrierKind get() = if (legacy && engine != "wdttplus") CarrierKind.QWDTT else CarrierKind.WDTTPLUS
     var wgPort = 56001
     var localPort = 9000
     var maxWorkers = 0
@@ -26,18 +26,25 @@ class WdttPlus : Qwdtt() {
     var vkCallsPreflight = true
     /** Imported from a plain wdtt:// link: shown as WDTT and shared in the same form. */
     var legacy = false
-    /** A plain WDTT link names no client: "wdttplus" (original WDTT protocol) or "qwdtt" for servers that speak its WRAP. */
+    /** A plain WDTT link names no client: "wdttplus" (original WDTT protocol) or "qwdtt" for servers that speak its WRAP. Empty: ask on connect. */
     var engine = "qwdtt"
     init { type = "wdttplus"; preferTeams = defaultTeams("wdttplus"); preferMax = defaultMax("wdttplus"); serverPort = 56000; workers = 18; mode = "wg" }
 
     override fun displayType() = when {
         !legacy -> "TARVIS (WDTT Plus)"
+        engine.isEmpty() -> "WDTT ???"
         engine == "qwdtt" -> "WDTT · qWDTT (" + (if (mode == "raw") "RAW" else "WG") + ")"
         else -> "TARVIS (WDTT Plus)"
     }
 
+    override fun unknownVersion() = if (legacy && engine.isEmpty()) listOf("qwdtt" to "qWDTT", "wdttplus" to "TARVIS (WDTT Plus)") else emptyList()
+    override fun chooseVersion(value: String) {
+        engine = value
+        if (carrierKind == CarrierKind.WDTTPLUS) hashes = hashes.take(4)
+    }
+
     override fun parseFromJson(source: JsonObject): Boolean {
-        val obj = app.rawline.mobile.outbound.RelayImportDefaults.apply("wdttplus", source)
+        val obj = app.rawline.mobile.outbound.RelayImportDefaults.apply("wdttplus", source, "engine")
         if (obj.string("type") != "wdttplus") return false
         val copy = obj.copy(); copy["type"] = "qwdtt"; copy.remove("mode"); copy.remove("raw_port"); copy.remove("turn_tcp")
         val requestedWorkers = if (obj.contains("workers")) obj.int("workers") else 18
@@ -46,7 +53,7 @@ class WdttPlus : Qwdtt() {
         localPort = if (obj.contains("local_port")) obj.int("local_port") else 9000
         maxWorkers = if (obj.contains("max_workers")) obj.int("max_workers") else 0
         legacy = obj.bool("legacy")
-        engine = obj.string("engine").ifEmpty { "qwdtt" }
+        engine = if (obj.contains("engine")) obj.string("engine") else "qwdtt"
         if (carrierKind == CarrierKind.WDTTPLUS) hashes = hashes.take(4)
         mode = if (obj.string("mode").ifEmpty { runCatching { app.rawline.mobile.database.DataStore.relayDefaultWdttPlusMode }.getOrDefault("wg") } == "raw") "raw" else "wg"
         rawPort = if (obj.contains("raw_port")) obj.int("raw_port") else 56003
@@ -58,7 +65,7 @@ class WdttPlus : Qwdtt() {
         clientIds = obj.string("client_ids").ifBlank { "6287487,8202606" }
         vkCallsPreflight = !obj.contains("vkcalls_preflight") || obj.bool("vkcalls_preflight")
         workers = normalizeWorkers(requestedWorkers, maxWorkers)
-        return wgPort in 1..65535 && localPort in 1..65535 && rawPort in 1..65535 && engine in listOf("wdttplus", "qwdtt") && captchaMode in listOf("auto", "wv", "rjs") &&
+        return wgPort in 1..65535 && localPort in 1..65535 && rawPort in 1..65535 && engine in listOf("wdttplus", "qwdtt", "") && captchaMode in listOf("auto", "wv", "rjs") &&
             fingerprint in listOf("firefox", "chrome", "safari", "ios", "android", "random") &&
             clientIds.matches(Regex("[0-9]+(?:,[0-9]+){0,15}"))
     }
@@ -78,7 +85,7 @@ class WdttPlus : Qwdtt() {
                 if (text("ip", "add").isEmpty() || dtls !in 1..65535) return false
                 return parseFromJson(jsonObjectOf("type" to "wdttplus", "legacy" to true, "peer" to Hosts.displayAddress(text("ip", "add"), dtls),
                     "wg_port" to dtls + 1, "local_port" to 9000, "password" to text("pass", "id"), "hashes" to text("hash"),
-                    "tag" to text("name", "ps", "vpn")).also { if (text("did").isNotEmpty()) it["device_id"] = text("did") })
+                    "tag" to text("name", "ps", "vpn")).also { if (text("did").isNotEmpty()) it["device_id"] = text("did"); leaveEngineOpen(it) })
             }
             // wdtt://<server>:<dtls>:<wg>:<local>:<password>[:<hashes>] — the original WDTT form; 0 ports take the defaults.
             val parts = value.substringBefore('#').split(':')
@@ -89,7 +96,7 @@ class WdttPlus : Qwdtt() {
             return parseFromJson(jsonObjectOf("type" to "wdttplus", "legacy" to true, "peer" to Hosts.displayAddress(parts[0], dtls),
                 "wg_port" to (if (wg == 0) dtls + 1 else wg), "local_port" to (if (local == 0) 9000 else local),
                 "password" to LinkCodec.decodeFully(parts[4]), "hashes" to if (parts.size == 6) LinkCodec.decodeFully(parts[5]) else "",
-                "tag" to if (value.contains('#')) LinkCodec.decodeFully(value.substringAfter('#')) else ""))
+                "tag" to if (value.contains('#')) LinkCodec.decodeFully(value.substringAfter('#')) else "").also(::leaveEngineOpen))
         }
         // wdtt://connect?v=1&host&dtls&wg&local&password&hashes[&name][&max_workers]
         val url = LinkParser.parse("wdtt://connect?" + link.substring(15))
@@ -118,6 +125,11 @@ class WdttPlus : Qwdtt() {
             obj[key] = when (q.valueFully(key).lowercase(Locale.ROOT)) { "1", "true" -> true; "0", "false" -> false; else -> return false }
         }
         return parseFromJson(obj)
+    }
+
+    /** The old link names no engine; during an import the chosen default fills it. */
+    private fun leaveEngineOpen(obj: JsonObject) {
+        if (!app.rawline.mobile.outbound.RelayImportDefaults.active) obj["engine"] = ""
     }
 
     override fun exportToJson() = super.exportToJson().also {
@@ -157,6 +169,7 @@ class WdttPlus : Qwdtt() {
     }
 
     override fun privateConfig(port: Int, udpPort: Int, credentials: CarrierBridgeCredentials): JsonObject {
+        app.rawline.mobile.outbound.requireVersion(this, "WDTT")
         if (legacy && engine == "qwdtt") return asQwdtt().also { it.turnAccount = turnAccount; it.teams=teams }.privateConfig(port, udpPort, credentials)
         val account = turnAccount
         require(server.isNotBlank() && serverPort in 1..65535)

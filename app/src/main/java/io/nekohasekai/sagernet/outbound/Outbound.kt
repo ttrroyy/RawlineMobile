@@ -175,6 +175,13 @@ abstract class Outbound(@JvmField var type: String) {
 
     open fun displayType(): String = ""
 
+    /**
+     * What the server may speak (value to name) when the profile's link could not say and nobody has chosen: these
+     * versions share one link format but do not work with each other. Empty when the profile knows.
+     */
+    open fun unknownVersion(): List<Pair<String, String>> = emptyList()
+    open fun chooseVersion(value: String) {}
+
     fun displayTypeAndName(): String = "[${displayType()}] ${displayName()}"
 
     /** Whether the profile rides a stream transport (VLESS, VMess, Trojan), so the list names transport and security. */

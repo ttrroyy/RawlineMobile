@@ -81,7 +81,7 @@ class CsqttRebirthTest {
         fun sealed(rest:String)=Csqtt().also { assertTrue(rest,it.parseFromLink("csqtt://"+encryptCsqttPayload(base+rest))) }
         fun plain(rest:String)=Csqtt().also { assertTrue(rest,it.parseFromLink("csqtt://"+base+rest)) }
         for(read in listOf(::sealed,::plain)) {
-            assertEquals("2.5.0",read("").version)
+            assertEquals("",read("").version)
             assertEquals("2.1.9",read("&mcrf_generation=1").version)
             val teams=read("&calls=server&teams=https%3A%2F%2Fteams.example%2Fa+https%3A%2F%2Fteams.example%2Fb")
             assertEquals("2.6.0",teams.version);assertTrue(teams.preferTeams)

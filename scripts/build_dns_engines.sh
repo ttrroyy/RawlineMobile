@@ -40,7 +40,7 @@ mkdir -p "$SOURCE/masterdns/cmd/rawline-masterdns"
 cp "$ROOT/carriers/masterdns/"*.go "$SOURCE/masterdns/cmd/rawline-masterdns/"
 (cd "$SOURCE/masterdns"; python3 "$ROOT/carriers/masterdns/patch/prepare_masterdns.py"; env -u GOARM -u CC GOOS= GOARCH= CGO_ENABLED=0 go test ./internal/arq)
 (cd "$SOURCE/masterdns"; go build -trimpath -buildvcs=false -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libmasterdns.so" ./cmd/rawline-masterdns)
-SOAR=8e947a7733796954418fbc0027d6f81ea8ec71fb
+SOAR=5beedbb3b14b966fff8045ee0892b66ca035dcfb
 fetch_source "$SOURCE/soar" https://github.com/getlantern/soar.git "$SOAR"
 mkdir -p "$SOURCE/soar/cmd/rawline-soar"
 cp "$ROOT/carriers/soar/"*.go "$SOURCE/soar/cmd/rawline-soar/"

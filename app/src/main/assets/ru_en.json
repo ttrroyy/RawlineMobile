@@ -1958,5 +1958,10 @@
 "Цепочка · Сервер → WARP (напрямую)": "Chain · Server → WARP (direct)",
 "Цепочка · Сервер → WARP": "Chain · Server → WARP",
 "Неверные настройки движка qWDTT": "Wrong settings of the qWDTT engine",
-"PPTP работает только в Rawline для компьютера: Android не даёт приложениям нужных ему соединений (GRE)": "PPTP works only in Rawline for computers: Android gives apps no access to the connections it needs (GRE)"
+"PPTP работает только в Rawline для компьютера: Android не даёт приложениям нужных ему соединений (GRE)": "PPTP works only in Rawline for computers: Android gives apps no access to the connections it needs (GRE)",
+"Спрашивать при подключении (???)": "Ask on connect (???)",
+"По ссылке не видно, с какой версией работает сервер, а между собой они несовместимы. Выберите версию: она сохранится в профиле и останется после обновления подписки.": "The link does not say which version the server runs, and the versions do not work with each other. Choose one: it is kept in the profile, also after a subscription update.",
+"Если подключение не пойдёт, смените версию в настройках профиля.": "If the connection does not work, change the version in the profile's settings.",
+"Подключить": "Connect",
+"%1$s: не выбрана версия сервера. Подключите этот профиль кнопкой и выберите её в окне или укажите в его настройках.": "%1$s: the server version is not chosen. Connect this profile with the button and choose it in the window, or set it in the profile's settings."
 }
