@@ -857,6 +857,8 @@ object ProfileImport {
                     json(out, out.toCompact(), jsonDepth + 1)
                     if (produced.size + reports.size != before) return
                     val message = if (type.isEmpty()) vtr(R.string.validation_import_missing_type)
+                    // Its packets are GRE, and Android gives an app no socket for them.
+                    else if (type == "pptp") app.rawline.mobile.utils.ru("PPTP работает только в Rawline для компьютера: Android не даёт приложениям нужных ему соединений (GRE)")
                     else vtr(R.string.validation_import_singbox_unsupported, type)
                     report(source, false, listOf(parserWarning(message)))
                     return

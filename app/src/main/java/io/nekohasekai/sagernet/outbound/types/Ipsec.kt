@@ -14,7 +14,10 @@ class Ipsec(private val l2tp: Boolean) : Outbound(if (l2tp) "l2tp" else "ikev2")
     private var remoteId = ""
     private var ca = ""
 
-    init { serverPort = 500 }
+    // The core takes 1701 and 500 alike for L2TP: the key exchange of IPsec is always on 500, the plain protocol on 1701.
+    private val defaultPort = if (l2tp) 1701 else 500
+
+    init { serverPort = defaultPort }
 
     override fun displayType() = when {
         !l2tp -> "IKEv2"
@@ -34,7 +37,7 @@ class Ipsec(private val l2tp: Boolean) : Outbound(if (l2tp) "l2tp" else "ikev2")
         if (obj.string("type") != type) return false
         super.parseFromJson(obj)
         name = obj.string("name").ifEmpty { obj.string("tag") }
-        serverPort = if (obj.contains("server_port")) obj.int("server_port") else 500
+        serverPort = if (obj.contains("server_port")) obj.int("server_port") else defaultPort
         username = obj.string("username").trim()
         password = obj.string("password")
         psk = obj.string("psk")

@@ -47,7 +47,7 @@ android {
         assets.srcDir(generatedLicenseAssets)
         jniLibs.srcDir(rootProject.layout.projectDirectory.dir("deployment/carriers"))
     }
-    sourceSets.named("androidTest") { assets.srcDir("schemas") }
+    sourceSets.named("androidTest") { assets.srcDirs("schemas", "src/test/resources/fixtures") }
 }
 
 tasks.matching { it.name == "preBuild" }.configureEach {

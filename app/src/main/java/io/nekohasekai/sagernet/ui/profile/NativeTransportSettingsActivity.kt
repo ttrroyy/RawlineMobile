@@ -113,7 +113,7 @@ class NativeTransportSettingsActivity : ProfileSettingsActivity<Outbound>() {
         }
         if (type in listOf("l2tp", "ikev2")) {
             if (!document.contains("server")) document["server"] = ""
-            if (!document.contains("server_port")) document["server_port"] = 500
+            if (!document.contains("server_port")) document["server_port"] = if (type == "l2tp") 1701 else 500
         }
         if(type == "sstp") {
             for((key,value) in mapOf("server" to "","server_port" to 443,"username" to "","password" to "","sni" to "","allow_insecure" to false,"use_server_dns" to false))

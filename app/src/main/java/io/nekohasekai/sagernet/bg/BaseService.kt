@@ -28,11 +28,13 @@ import app.rawline.mobile.database.DataStore
 import app.rawline.mobile.database.ProfileOrder
 import app.rawline.mobile.database.ProxyEntity
 import app.rawline.mobile.database.SagerDatabase
+import app.rawline.mobile.database.SettingsRegistry
 import app.rawline.mobile.ktx.*
 import app.rawline.mobile.outbound.json.jsonObjectOf
 import app.rawline.mobile.utils.DefaultNetworkListener
 import app.rawline.mobile.utils.PlatformNotifications
 import app.rawline.mobile.utils.WifiStateAccess
+import app.rawline.mobile.utils.ru
 import app.rawline.core.mobile.Instance
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -400,7 +402,7 @@ class BaseService {
                     if (idle < 600L || data.proxy !== proxy || data.state != State.Connected) continue
                     DataStore.lanSharingEnabled = false
                     if (DataStore.serviceMode == Key.MODE_PROXY) DataStore.inboundAddress = SettingsRegistry.LOOPBACK_ADDRESS
-                    moe.matsuri.nb4a.utils.CoreLog.write("[Info] " + app.rawline.mobile.utils.ru("Раздача VPN выключена: 10 минут никто не подключался."))
+                    moe.matsuri.nb4a.utils.CoreLog.write("[Info] " + ru("Раздача VPN выключена: 10 минут никто не подключался."))
                     runOnMainDispatcher { reload() }
                     return@launch
                 }

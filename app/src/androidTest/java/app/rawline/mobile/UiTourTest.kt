@@ -350,6 +350,7 @@ class UiTourTest {
         "rule-sets" to { open(RuleSetPickerActivity::class.java) },
         "apps" to { open(AppListActivity::class.java) },
         "app-manager" to { open(AppManagerActivity::class.java) },
+        "profile-formats" to { profileFormats() },
         "group-editor" to { val (group, _) = fixtures(); open(GroupSettingsActivity::class.java) { putExtra(GroupSettingsActivity.EXTRA_GROUP_ID, group.id) } },
         "subscription-editor" to { val (group, _) = fixtures(); open(SubscriptionEditorActivity::class.java) { putExtra(GroupSettingsActivity.EXTRA_GROUP_ID, group.id) } },
         "profile-editor" to { val (_, proxy) = fixtures(); open(proxy.profileSettingsIntent(context, false)) },
@@ -1062,6 +1063,40 @@ class UiTourTest {
         MobileHomeLayout.tilesNearList = false
         MobileHomeLayout.tilesBottom = false
         MobileHomeLayout.joinAll()
+    }
+
+    /** Every protocol opened in its editor and saved untouched: the profile must stay as it was. */
+    private fun profileFormats() {
+        val text = instrumentation.context.assets.open("profile_formats.json").bufferedReader().use { it.readText() }
+        val list = org.json.JSONArray(text)
+        val group = fixtures().first
+        val problems = mutableListOf<String>()
+        fun leaves(path: String, value: Any?, out: MutableMap<String, String>) {
+            if (value is org.json.JSONObject) value.keys().forEach { leaves("$path.$it", value.get(it), out) } else out[path] = value.toString()
+        }
+        for (index in 0 until list.length()) {
+            val entry = list.getJSONObject(index)
+            val name = entry.getString("name")
+            val source = entry.getJSONObject("profile")
+            val outbound = app.rawline.mobile.outbound.import.ProfileImport.parse(source.toString()).outbounds.singleOrNull() ?: continue
+            val before = outbound.exportToJson().toCompact()
+            val entity = ProxyEntity(groupId = group.id, userOrder = 100L + index).putOutbound(outbound)
+            entity.id = SagerDatabase.proxyDao.insert(listOf(entity)).single()
+            runCatching {
+                val intent = entity.profileSettingsIntent(context, false)
+                val monitor = instrumentation.addMonitor(intent.component?.className, null, false)
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                current = instrumentation.waitForMonitorWithTimeout(monitor, 10_000)
+                instrumentation.removeMonitor(monitor)
+                Thread.sleep(1500)
+                val editor = resumed() as app.rawline.mobile.ui.profile.ProfileSettingsActivity<*>
+                kotlinx.coroutines.runBlocking { editor.saveAndExit() }
+                val a = sortedMapOf<String, String>().also { leaves("", org.json.JSONObject(before), it) }
+                val b = sortedMapOf<String, String>().also { leaves("", org.json.JSONObject(requireNotNull(SagerDatabase.proxyDao.getById(entity.id)).outbound.exportToJson().toCompact()), it) }
+                (a.keys + b.keys).filter { a[it] != b[it] }.forEach { problems += "$name: $it=${a[it]} -> ${b[it]}" }
+            }.onFailure { problems += "$name: $it" }
+        }
+        check(problems.isEmpty()) { "${problems.size} problems\n" + problems.joinToString("\n") }
     }
 
     @Test fun photographOneScreen() {

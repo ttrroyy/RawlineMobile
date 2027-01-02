@@ -1957,5 +1957,6 @@
 "Цепочка · Сервер → Psiphon ({}) → WARP": "Chain · Server → Psiphon ({}) → WARP",
 "Цепочка · Сервер → WARP (напрямую)": "Chain · Server → WARP (direct)",
 "Цепочка · Сервер → WARP": "Chain · Server → WARP",
-"Неверные настройки движка qWDTT": "Wrong settings of the qWDTT engine"
+"Неверные настройки движка qWDTT": "Wrong settings of the qWDTT engine",
+"PPTP работает только в Rawline для компьютера: Android не даёт приложениям нужных ему соединений (GRE)": "PPTP works only in Rawline for computers: Android gives apps no access to the connections it needs (GRE)"
 }
