@@ -1,5 +1,7 @@
 package app.rawline.mobile.bg
 
+import app.rawline.mobile.outbound.ServerVersions
+import app.rawline.mobile.ui.ServerVersionActivity
 import app.rawline.mobile.group.SubscriptionScheduler
 import android.app.Service
 import android.content.Context
@@ -798,15 +800,15 @@ class BaseService {
                 return
             }
             PlatformNotifications.cancelAlwaysOnNoProfile(this)
-            val undecided = app.rawline.mobile.outbound.ServerVersions.missing(profile).firstOrNull()
+            val undecided = ServerVersions.missing(profile).firstOrNull()
             if (undecided != null) {
                 if (data.notification == null) data.notification = createNotification("")
                 // Without an open window of the app Android may refuse this; the message then says what to do.
                 runCatching {
-                    startActivity(Intent(this, app.rawline.mobile.ui.ServerVersionActivity::class.java)
-                        .putExtra(app.rawline.mobile.ui.ServerVersionActivity.EXTRA_PROFILE, profile.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    startActivity(Intent(this, ServerVersionActivity::class.java)
+                        .putExtra(ServerVersionActivity.EXTRA_PROFILE, profile.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.onFailure { Logs.w(it) }
-                stopRunner(false, app.rawline.mobile.outbound.ServerVersions.message(undecided.displayName()))
+                stopRunner(false, ServerVersions.message(undecided.displayName()))
                 return
             }
 
