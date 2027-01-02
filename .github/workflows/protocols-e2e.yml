@@ -1,0 +1,60 @@
+name: Protocols E2E (manual)
+# The installed app on an emulator against our own test servers, one of every protocol: a page and a file through the VPN,
+# and UDP. Their profiles are a secret. Started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: CI run containing the debug APK and the tests
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  protocols:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: RawlineMobile-debug
+          path: apk
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: RawlineMobile-security-tests
+          path: tests
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Emulator
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"; ADB="$ANDROID_HOME/platform-tools/adb"; IMAGE='system-images;android-35;google_apis;x86_64'
+          yes | "$SDK/sdkmanager" "$IMAGE" emulator platform-tools > /dev/null || test -d "$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+          "$SDK/avdmanager" create avd -n e2e -k "$IMAGE" --device pixel_6 --force
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd e2e -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 "$ADB" wait-for-device
+          for attempt in $(seq 1 120); do
+            if test "$(timeout 10 "$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1; then break; fi
+            sleep 3
+          done
+          sleep 20
+          "$ADB" install "$(find apk -name '*x86_64*.apk' -print -quit)"
+          "$ADB" install "$(find tests -name '*.apk' -print -quit)"
+      - name: Every protocol
+        env:
+          E2E_PROTOCOLS: ${{ secrets.E2E_PROTOCOLS }}
+        run: |
+          set -uo pipefail
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          TEST_PACKAGE=$("$ADB" shell pm list packages | sed -n 's/^package:\(app.rawline.mobile[^[:space:]]*\.test\).*/\1/p' | tr -d '\r')
+          PACKAGE=${TEST_PACKAGE%.test}
+          "$ADB" shell appops set "$PACKAGE" ACTIVATE_VPN allow
+          "$ADB" shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS || true
+          printf %s "$E2E_PROTOCOLS" | "$ADB" shell "run-as $PACKAGE sh -c 'mkdir -p files; cat > files/protocols.b64'"
+          "$ADB" shell am instrument -w -e class app.rawline.mobile.ProtocolsLiveTest "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/instrument.txt"
+          "$ADB" exec-out run-as "$PACKAGE" cat files/protocols.txt
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/instrument.txt" || { grep -E '^(Error|Process|INSTRUMENTATION_(RESULT: short|CODE|FAILED))|^\s*at app\.rawline' "$RUNNER_TEMP/instrument.txt" | head -20; exit 1; }
